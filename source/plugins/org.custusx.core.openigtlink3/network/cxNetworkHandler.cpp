@@ -1,33 +1,12 @@
 /*=========================================================================
 This file is part of CustusX, an Image Guided Therapy Application.
-
-Copyright (c) 2008-2014, SINTEF Department of Medical Technology
+                 
+Copyright (c) SINTEF Department of Medical Technology.
 All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice,
-   this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its contributors
-   may be used to endorse or promote products derived from this software
-   without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+                 
+CustusX is released under a BSD 3-Clause license.
+                 
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 
 #include "cxNetworkHandler.h"
@@ -81,14 +60,33 @@ igtlio::SessionPointer NetworkHandler::requestConnectToServer(std::string server
 	return mSession;
 }
 
+void NetworkHandler::disconnectFromServer()
+{
+	if (mSession->GetConnector() && mSession->GetConnector()->GetState()!=igtlio::Connector::STATE_OFF)
+	{
+		CX_LOG_DEBUG() << "NetworkHandler: Disconnecting from server" << mSession->GetConnector()->GetName();
+		igtlio::ConnectorPointer connector = mSession->GetConnector();
+		connector->Stop();
+		mLogic->RemoveConnector(connector);
+	}
+	mProbeDefinitionFromStringMessages->reset();
+}
+
 void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, unsigned long event , void*)
 {
+	Q_UNUSED(unknown);
+	Q_UNUSED(event);
 	vtkSmartPointer<igtlio::Device> receivedDevice(reinterpret_cast<igtlio::Device*>(caller_device));
 
 	igtlio::BaseConverter::HeaderData header = receivedDevice->GetHeader();
 	std::string device_type = receivedDevice->GetDeviceType();
 
 //	CX_LOG_DEBUG() << "Device is modified, device type: " << device_type << " on device: " << receivedDevice->GetDeviceName() << " equipmentId: " << header.equipmentId;
+
+	// Currently the only id available is the Device name defined in PLUS xml. Looking like this: Probe_sToReference_s
+	// Use this for all message types for now, instead of equipmentId.
+	// Anser integration may send equipmentId, so this is checked for when we get a transform.
+	QString deviceName(receivedDevice->GetDeviceName().c_str());
 
 	if(device_type == igtlio::ImageConverter::GetIGTLTypeName())
 	{
@@ -97,11 +95,11 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 		igtlio::ImageConverter::ContentData content = imageDevice->GetContent();
 
 //		QString deviceName(header.deviceName.c_str());
-		QString deviceName(header.equipmentId.c_str());//Use equipmentId
+//		QString deviceName(header.equipmentId.c_str());//Use equipmentId
 		ImagePtr cximage = ImagePtr(new Image(deviceName, content.image));
 		// get timestamp from igtl second-format:;
 		double timestampMS = header.timestamp * 1000;
-		cximage->setAcquisitionTime( QDateTime::fromMSecsSinceEpoch(timestampMS));
+		cximage->setAcquisitionTime( QDateTime::fromMSecsSinceEpoch(qint64(timestampMS)));
 		//this->decode_rMd(msg, retval);
 
 		mProbeDefinitionFromStringMessages->setImage(cximage);
@@ -109,10 +107,9 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 		if (mProbeDefinitionFromStringMessages->haveValidValues() && mProbeDefinitionFromStringMessages->haveChanged())
 		{
 //			QString deviceName(header.deviceName.c_str());
-			QString deviceName(header.equipmentId.c_str());//Use equipmentId instead?
-//			emit probedefinition(deviceName, header.equipmentType, mProbeDefinitionFromStringMessages->createProbeDefintion(deviceName));
-			//test: Set all messages as type TRACKED_US_PROBE for now
-			emit probedefinition(deviceName, igtlio::BaseConverter::TRACKED_US_PROBE, mProbeDefinitionFromStringMessages->createProbeDefintion(deviceName));
+//			QString deviceName(header.equipmentId.c_str());//Use equipmentId instead?
+
+			emit probedefinition(deviceName, mProbeDefinitionFromStringMessages->createProbeDefintion(deviceName));
 		}
 
 
@@ -124,7 +121,7 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 		igtlio::TransformConverter::ContentData content = transformDevice->GetContent();
 
 //		QString deviceName(content.deviceName.c_str());
-		QString deviceName(header.equipmentId.c_str());//Use equipmentId
+//		QString deviceName(header.equipmentId.c_str());//Use equipmentId
 		//QString streamIdTo(content.streamIdTo.c_str());
 		//QString streamIdFrom(content.streamIdFrom.c_str());
 		Transform3D cxtransform = Transform3D::fromVtkMatrix(content.transform);
@@ -132,12 +129,24 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 //		CX_LOG_DEBUG() << "TRANSFORM: "	<< " equipmentId: " << header.equipmentId
 //										<< " streamIdTo: " << content.streamIdTo
 //										<< " streamIdFrom: " << content.streamIdFrom
+//										<< " deviceName: " << deviceName
 //										<< " transform: " << cxtransform;
 
 		double timestamp = header.timestamp;
 //		emit transform(deviceName, header.equipmentType, cxtransform, timestamp);
 		//test: Set all messages as type TRACKED_US_PROBE for now
-		emit transform(deviceName, igtlio::BaseConverter::TRACKED_US_PROBE, cxtransform, timestamp);
+//		emit transform(deviceName, igtlio::BaseConverter::TRACKED_US_PROBE, cxtransform, timestamp);
+
+		// Try to use equipmentId from OpenIGTLink meta data. If not presnet use deviceName.
+		// Having equipmentId in OpenIGTLink meta data is something we would like to have a part of the OpenIGTLinkIO standard,
+		// and added to the messages from PLUS.
+		std::string openigtlinktransformid;
+		bool gotTransformId = receivedDevice->GetMetaDataElement("equipmentId", openigtlinktransformid);
+
+		if (gotTransformId)
+			emit transform(qstring_cast(openigtlinktransformid), cxtransform, timestamp);
+		else
+			emit transform(deviceName, cxtransform, timestamp);
 	}
 	else if(device_type == igtlio::CommandConverter::GetIGTLTypeName())
 	{
@@ -188,6 +197,8 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 
 void NetworkHandler::onConnectionEvent(vtkObject* caller, void* connector, unsigned long event , void*)
 {
+	Q_UNUSED(caller);
+	Q_UNUSED(connector);
 	if (event==igtlio::Logic::ConnectionAddedEvent)
 	{
 		emit connected();
@@ -200,6 +211,8 @@ void NetworkHandler::onConnectionEvent(vtkObject* caller, void* connector, unsig
 
 void NetworkHandler::onDeviceAddedOrRemoved(vtkObject* caller, void* void_device, unsigned long event, void* callData)
 {
+	Q_UNUSED(caller);
+	Q_UNUSED(callData);
 	if (event==igtlio::Logic::NewDeviceEvent)
 	{
 		igtlio::DevicePointer device(reinterpret_cast<igtlio::Device*>(void_device));

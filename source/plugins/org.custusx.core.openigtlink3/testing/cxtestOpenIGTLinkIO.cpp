@@ -1,33 +1,12 @@
 /*=========================================================================
 This file is part of CustusX, an Image Guided Therapy Application.
-
-Copyright (c) 2008-2014, SINTEF Department of Medical Technology
+                 
+Copyright (c) SINTEF Department of Medical Technology.
 All rights reserved.
-
-Redistribution and use in source and binary forms, with or without 
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, 
-   this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice, 
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its contributors 
-   may be used to endorse or promote products derived from this software
-   without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" 
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE 
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE 
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE 
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL 
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR 
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER 
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, 
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE 
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+                 
+CustusX is released under a BSD 3-Clause license.
+                 
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "catch.hpp"
 
@@ -49,37 +28,38 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "cxtestPlusReceiver.h"
 #include "cxtestIOReceiver.h"
 
+namespace
+{
+class igtlioServerClientFixture
+{
+public:
+	igtlio::LogicPointer logic;
+	igtlio::SessionPointer server;
+	igtlio::SessionPointer client;
+
+	void startServerAndClientAndConnect()
+	{
+		std::string ip = "localhost";
+		int port = 18944;
+
+		logic = igtlio::LogicPointer::New();
+
+		// Server default port should be 18944
+		// Verify this by not setting port on explicitly on server
+		server = logic->StartServer();
+		client = logic->ConnectToServer(ip, port);
+		REQUIRE(server);
+		REQUIRE(client);
+	}
+};
+}
+
 namespace cxtest
 {
 
-
-void checkIfConnected(igtlio::LogicPointer logic)
-{
-	double timeout = 2;
-	double starttime = vtkTimerLog::GetUniversalTime();
-
-	igtlio::ConnectorPointer connector = logic->GetConnector(0);
-
-	while (vtkTimerLog::GetUniversalTime() - starttime < timeout)
-	{
-		logic->PeriodicProcess();
-
-		if (connector->GetState() == igtlio::Connector::STATE_CONNECTED)
-		{
-			REQUIRE(true);
-			break;
-		}
-		if (connector->GetState() == igtlio::Connector::STATE_OFF)
-		{
-			REQUIRE(false);
-		}
-	}
-
-	REQUIRE(connector->GetState() == static_cast<int>(igtlio::Connector::STATE_CONNECTED));
-}
-
 void tryToReceiveEvents(igtlio::LogicPointer logic, Receiver &receiver)
 {
+	Q_UNUSED(receiver);
 	igtlio::ConnectorPointer connector = logic->GetConnector(0);
 
 	double timeout = 1;
@@ -92,8 +72,8 @@ void tryToReceiveEvents(igtlio::LogicPointer logic, Receiver &receiver)
 
 void listenToAllDevicesToCountMessages(igtlio::LogicPointer logic, Receiver &receiver)
 {
-	int index = logic->GetNumberOfDevices();
-	for(int i=0; i<index; ++i)
+	unsigned index = logic->GetNumberOfDevices();
+	for(unsigned i=0; i<index; ++i)
 	{
 		receiver.listen(logic->GetDevice(i), true);
 	}
@@ -174,6 +154,61 @@ TEST_CASE("Can connect to a igtlioQtClient server", "[plugins][org.custusx.core.
 
 }
 
+TEST_CASE("Connect client to server", "[plugins][org.custusx.core.openigtlink3][integration]")
+{
+	igtlioServerClientFixture fixture;
+	fixture.startServerAndClientAndConnect();
 
+	REQUIRE(fixture.client->GetConnector()->IsConnected());
+	REQUIRE(fixture.client->GetConnector()->Stop());
+	REQUIRE_FALSE(fixture.client->GetConnector()->IsConnected());
+}
+
+TEST_CASE("Stop and remove client and server connectors works", "[plugins][org.custusx.core.openigtlink3][integration]")
+{
+	igtlioServerClientFixture fixture;
+	fixture.startServerAndClientAndConnect();
+
+	igtlio::ConnectorPointer connector = fixture.client->GetConnector();
+	REQUIRE(connector);
+
+	REQUIRE(connector->GetState() == igtlio::Connector::STATE_CONNECTED);
+
+	REQUIRE(connector->IsConnected());
+	REQUIRE(connector->Stop());
+	REQUIRE_FALSE(connector->IsConnected());
+	REQUIRE_FALSE(connector->Stop());
+
+	REQUIRE(connector->GetState() == igtlio::Connector::STATE_OFF);
+
+	connector = fixture.server->GetConnector();
+	REQUIRE(connector);
+	//Server connector is not connected?
+
+	REQUIRE(fixture.logic->RemoveConnector(fixture.client->GetConnector()));
+	REQUIRE_FALSE(fixture.logic->RemoveConnector(fixture.client->GetConnector()));
+
+	REQUIRE(fixture.logic->RemoveConnector(fixture.server->GetConnector()));
+	REQUIRE_FALSE(fixture.logic->RemoveConnector(fixture.server->GetConnector()));
+}
+
+TEST_CASE("Connect/disconnect using NetworkHandler, use default network port", "[plugins][org.custusx.core.openigtlink3][integration]")
+{
+	igtlio::LogicPointer logic = igtlio::LogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler= cx::NetworkHandlerPtr(new cx::NetworkHandler(logic));
+
+	std::string ip = "localhost";
+
+	igtlio::SessionPointer server = logic->StartServer();
+
+	igtlio::SessionPointer client = networkHandler->requestConnectToServer(ip);
+	REQUIRE(client);
+	REQUIRE(client->GetConnector());
+	REQUIRE(client->GetConnector()->IsConnected());
+
+	networkHandler->disconnectFromServer();
+	REQUIRE(client->GetConnector());
+	REQUIRE_FALSE(client->GetConnector()->IsConnected());
+}
 
 } //namespace cxtest
