@@ -241,7 +241,7 @@ void ImageLandmarksWidget::importPointMetricsToLandmarkButtonClickedSlot()
         metric_point_present_in_landmarks = false;
 
         CoordinateSystem metricCoordinatSystem = point_metric->getSpace();
-        if(metricCoordinatSystem.mId != COORDINATE_SYSTEM::csREF) {
+        if(metricCoordinatSystem.mId != csREF) {
             CX_LOG_WARNING() << QString("Metric point %1 not imported - coordinates are not in REFERENCE coordinate system.")
                                 .arg(point_metric_name);
             continue;
