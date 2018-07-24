@@ -12,6 +12,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImageLandmarksWidget.h"
 
 #include <sstream>
+#include <queue>
+#include "cxLandmark.h"
 #include <QVBoxLayout>
 #include <QPushButton>
 #include <QTableWidget>
@@ -220,29 +222,49 @@ void ImageLandmarksWidget::importPointMetricsToLandmarkButtonClickedSlot()
 		return;
 
 	std::map<QString, DataPtr> point_metrics = mServices->patient()->getChildren(image->getUid(), "pointMetric");
-	std::map<QString, DataPtr>::iterator it = point_metrics.begin();
+    std::map<QString, DataPtr>::iterator iter_point_metrics = point_metrics.begin();
+    std::map<QString, LandmarkProperty> existing_landmarks_Prop = mServices->patient()->getLandmarkProperties();
+    std::map<QString, LandmarkProperty>::iterator iter_landmarks_Prop;
 
-	//Make sure we have enough landmarks
-	int number_of_landmarks = mServices->patient()->getLandmarkProperties().size();
-	int number_of_metrics = point_metrics.size();
-	for(int i=number_of_landmarks; i<number_of_metrics; ++i)
-	{
-		QString uid = mServices->patient()->addLandmark();
-	}
+    // Check existing landmarks for instances with same name as metric - update coordinate data
+    // Add Landmark instances for new metric names
+    bool            metric_point_present_in_landmarks = false;
 
-	for(; it != point_metrics.end(); ++it)
-	{
-		PointMetricPtr point_metric = boost::static_pointer_cast<PointMetric>(it->second);
-		if(!point_metric)
-			continue;
+    for(; iter_point_metrics!=point_metrics.end();++iter_point_metrics)
+    {
+        PointMetricPtr  point_metric = boost::static_pointer_cast<PointMetric>(iter_point_metrics->second);
+        QString         point_metric_uid = iter_point_metrics->first;
+        QString         point_metric_name = point_metric->getName();
+        Vector3D        pos_x = point_metric->getCoordinate();
+        Vector3D        pos_d = image->get_rMd().inv().coord(pos_x);
 
-		Vector3D pos_x = point_metric->getCoordinate();
-		//Transform3D d_M_x = mServices->spaceProvider()->get_toMfrom(CoordinateSystem::fromString(image->getSpace()), point_metric->getSpace());
-		//Vector3D pos_d = d_M_x.coord(pos_x);
-		QString point_metric_name = point_metric->getName();
-		image->getLandmarks()->setLandmark(Landmark(point_metric_name, pos_x));
-		this->activateLandmark(point_metric_name);
-	}
+        metric_point_present_in_landmarks = false;
+
+        CoordinateSystem metricCoordinatSystem = point_metric->getSpace();
+        if(metricCoordinatSystem.mId != COORDINATE_SYSTEM::csREF) {
+            CX_LOG_WARNING() << QString("Metric point %1 not imported - coordinates are not in REFERENCE coordinate system.")
+                                .arg(point_metric_name);
+            continue;
+        }
+
+        iter_landmarks_Prop=existing_landmarks_Prop.begin();
+        // Iterate through existing landmarks to search for same metric name
+        while (!metric_point_present_in_landmarks && (iter_landmarks_Prop!=existing_landmarks_Prop.end())) {
+            QString             uid = iter_landmarks_Prop->first;
+            LandmarkProperty    landmarkProp = iter_landmarks_Prop->second;
+            if(QString::compare(point_metric_name,landmarkProp.getName(), Qt::CaseInsensitive) == 0) {
+                metric_point_present_in_landmarks = true;
+                image->getLandmarks()->setLandmark(Landmark(uid, pos_d));
+            }
+            ++iter_landmarks_Prop;
+        }
+        if(!metric_point_present_in_landmarks) {
+            QString uid = mServices->patient()->addLandmark();
+            mServices->patient()->setLandmarkName(uid, point_metric_name);
+            image->getLandmarks()->setLandmark(Landmark(uid, pos_d));
+        }
+    }
+
 }
 
 void ImageLandmarksWidget::cellClickedSlot(int row, int column)
