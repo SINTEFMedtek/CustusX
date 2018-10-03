@@ -226,9 +226,9 @@ void ImageLandmarksWidget::importPointMetricsToLandmarkButtonClickedSlot()
     std::map<QString, LandmarkProperty> existing_landmarks_Prop = mServices->patient()->getLandmarkProperties();
     std::map<QString, LandmarkProperty>::iterator iter_landmarks_Prop;
 
-    // Check existing landmarks for instances with same name as metric - update coordinate data
-    // Add Landmark instances for new metric names
-    bool            metric_point_present_in_landmarks = false;
+    // Check existing landmarks for instances with same name as metric - in that case just update coordinate data
+    // If metric name not found in existing landmarks - Add new Landmark instance
+    bool  metric_point_name_found_in_landmarks = false;
 
     for(; iter_point_metrics!=point_metrics.end();++iter_point_metrics)
     {
@@ -238,7 +238,7 @@ void ImageLandmarksWidget::importPointMetricsToLandmarkButtonClickedSlot()
         Vector3D        pos_x = point_metric->getCoordinate();
         Vector3D        pos_d = image->get_rMd().inv().coord(pos_x);
 
-        metric_point_present_in_landmarks = false;
+        metric_point_name_found_in_landmarks = false;
 
         CoordinateSystem metricCoordinatSystem = point_metric->getSpace();
         if(metricCoordinatSystem.mId != csREF) {
@@ -249,16 +249,16 @@ void ImageLandmarksWidget::importPointMetricsToLandmarkButtonClickedSlot()
 
         iter_landmarks_Prop=existing_landmarks_Prop.begin();
         // Iterate through existing landmarks to search for same metric name
-        while (!metric_point_present_in_landmarks && (iter_landmarks_Prop!=existing_landmarks_Prop.end())) {
+        while (!metric_point_name_found_in_landmarks && (iter_landmarks_Prop!=existing_landmarks_Prop.end())) {
             QString             uid = iter_landmarks_Prop->first;
             LandmarkProperty    landmarkProp = iter_landmarks_Prop->second;
             if(QString::compare(point_metric_name,landmarkProp.getName(), Qt::CaseInsensitive) == 0) {
-                metric_point_present_in_landmarks = true;
+                metric_point_name_found_in_landmarks = true;
                 image->getLandmarks()->setLandmark(Landmark(uid, pos_d));
             }
             ++iter_landmarks_Prop;
         }
-        if(!metric_point_present_in_landmarks) {
+        if(!metric_point_name_found_in_landmarks) {
             QString uid = mServices->patient()->addLandmark();
             mServices->patient()->setLandmarkName(uid, point_metric_name);
             image->getLandmarks()->setLandmark(Landmark(uid, pos_d));
