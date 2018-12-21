@@ -221,7 +221,7 @@ void ImageLandmarksWidget::importPointMetricsToLandmarkButtonClickedSlot()
 	if(!image)
 		return;
 
-	std::map<QString, DataPtr> point_metrics = mServices->patient()->getChildren(image->getUid(), "pointMetric");
+    std::map<QString, DataPtr> point_metrics = mServices->patient()->getChildren(image->getUid(), DATATYPE_POINT_METRIC);
     std::map<QString, DataPtr>::iterator iter_point_metrics = point_metrics.begin();
     std::map<QString, LandmarkProperty> existing_landmarks_Prop = mServices->patient()->getLandmarkProperties();
     std::map<QString, LandmarkProperty>::iterator iter_landmarks_Prop;
