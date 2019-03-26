@@ -10,7 +10,7 @@ import os.path
 import cxUtilities
 import platform
 import getpass
-import pkg_resources
+#import pkg_resources
 
 class RemoteServerID:
     '''
