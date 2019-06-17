@@ -32,19 +32,19 @@ Image / volume data:
 | ----------------------- | -----------------------------------------   | -------------------------------------------------- |
 | DICOM                   | 8, 16, or 32 bit (signed or unsigned)       | http://dicom.nema.org/standard.html                |
 | .mhd                    | VTK mhd reader (with some CX additions)     | https://itk.org/Wiki/ITK/MetaIO/Documentation      |
-| .nii                    | VTK NIfTI reader                            | NIfTI file format                                  |
-| .png                    | VTK png reader                              | 2D pictures                                        |
+| .nii                    | VTK NIfTI reader                            | https://nifti.nimh.nih.gov                      |
+| .png                    | VTK png reader                              | https://en.wikipedia.org/wiki/Portable_Network_Graphics         |
 
 
 Polydata / Surface models:
 | Input datatype          | Allowed variants                            | Description                                        |
 | ----------------------- | -----------------------------               | -------------------------------------------------- |
-| .stl                    | VTK stl reader                              |                                                    |
-| .vtk                    | VTK vtk format                              | www.vtk.org/VTK/img/file-formats.pdf               |
-| .vtp                    | VTK vtp format                              | www.vtk.org/VTK/img/file-formats.pdf               |
+| .stl                    | VTK stl reader                              |   https://en.wikipedia.org/wiki/STL_(file_format)            |
+| .vtk                    | VTK vtk format                              | http://www.vtk.org/VTK/img/file-formats.pdf               |
+| .vtp                    | VTK vtp format                              | http://www.vtk.org/VTK/img/file-formats.pdf               |
 
 
 PointMetrics:
 | Input datatype          | Allowed variants                            | Description                                        |
 | ----------------------- | -----------------------------               | -------------------------------------------------- |
-| .tag                    | VTK MNI tag point reader                    | MNI tag files.                                     |
+| .tag                    | VTK MNI tag point reader                    | https://en.wikibooks.org/wiki/MINC/SoftwareDevelopment/Tag_file_format_reference         |
