@@ -20,6 +20,8 @@ Several metrics use the same preferences
 Point Metrics {#utility_metrics_point}
 -----------------------------------------------------------
 Point in selected coordinate system. Used by several other metrics.
+Point metrics can be imported from file containing point annotations from other radiology tools.
+See \ref org_custusx_resource_core_metrics_export_import
 
 \addindex frame_metric
 Frame Metric
@@ -67,13 +69,13 @@ Region Of Interest Metric
 Used for setting ROI for Camera Style. Experimental.
 
 \addindex export_import_metric
-Export and Import metrics to and from a file
+Export and Import metrics to and from a file {#org_custusx_resource_core_metrics_export_import}
 -----------------------------------------------------------
 It is possible to export all the metrics in the model to an XML file.
 Metrics can also be imported from such a file or a regular patient XML file. Point coordinates exported from third
-party tools like OsiriX/Horos etc. can also be imported as point metrics with same label names in CustusX. The only file format for such import for now
-is the [MINC/tag file format](https://en.wikibooks.org/wiki/MINC/SoftwareDevelopment/Tag_file_format_reference). The imported point coordinates
-can be specified in LPS (DICOM) or RAS (Neuro imaging) coordinate system.
+party tools like [OsiriX/Horos](https://horosproject.org) etc. can also be imported as point metrics with same annotated label names in CustusX.
+The only file format supported for such import for now is the [MINC/tag file format](https://en.wikibooks.org/wiki/MINC/SoftwareDevelopment/Tag_file_format_reference).
+The imported point coordinates can be specified in LPS (DICOM) or RAS (Neuro imaging) coordinate system.
 During import the user also needs to specify which data set the points belong to.
 
 Caution has to be used if there are metrics in the model of the same types as in the file, at the time of import.
