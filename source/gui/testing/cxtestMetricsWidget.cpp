@@ -17,9 +17,12 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLogicManager.h"
 #include "cxDataLocations.h"
 #include "cxSessionStorageService.h"
+#include "cxPatientModelService.h"
 #include "cxErrorObserver.h"
 #include "cxtestMetricManager.h"
 #include "cxFileManagerServiceProxy.h"
+#include "cxPointMetric.h"
+
 
 namespace cxtest
 {
@@ -128,31 +131,63 @@ TEST_CASE("Import metrics from a patient XML file", "[integration][metrics][widg
 	cx::LogicManager::shutdown();
 }
 
-//TEST_CASE("Import point metrics from MNI Tag Point file", "[integration][metrics]")
-//{
-//	cx::LogicManager::initialize();
-//	cx::DataLocations::setTestMode();
 
-//	//scope here to delete the metric manager before shutting down the logic manager.
-//	{
-//		QString dataPath = cx::DataLocations::getTestDataPath();
-//		cx::FileManagerServicePtr filemanager = cx::FileManagerServiceProxy::create(cx::logicManager()->getPluginContext());
-//		cx::MetricManager manager(cx::logicManager()->getViewService(), cx::logicManager()->getPatientModelService(), cx::logicManager()->getTrackingService(), cx::logicManager()->getSpaceProvider(), filemanager);
+TEST_CASE("Import tag file with labeled point metrics", "[integration][metrics]")
+{
+    // This test reads a tag file with labeled point metric coordinates
+    cx::LogicManager::initialize();
+    cx::DataLocations::setTestMode();
+    QString dataPath = cx::DataLocations::getTestDataPath();
+    QString fileName = QString("/testing/metrics_export_import/metric_tags_with_labels.tag");
+    QString tagFile = dataPath + fileName;
+    cx::FileManagerServicePtr filemanager = cx::FileManagerServiceProxy::create(cx::logicManager()->
+                                                                                getPluginContext());
 
-//		//MetricFixture fixture;
+    std::vector<cx::DataPtr> newData = filemanager->read(tagFile);
+    REQUIRE(newData.size()==6);
+    for(unsigned i=0; i<newData.size(); ++i) {
+        QString type = newData[i]->getType();
+        QString space = boost::dynamic_pointer_cast<cx::PointMetric>(newData[i])->getSpace().toString();
+        QString parentspace = newData[i]->getParentSpace();
+        QString name = newData[i]->getName();
+        cx::CoordinateSystem coordSystem = boost::dynamic_pointer_cast<cx::PointMetric>(newData[i])->getSpace();
+        cx::Vector3D coordinates = boost::dynamic_pointer_cast<cx::PointMetric>(newData[i])->getCoordinate();
+        REQUIRE(type == cx::PointMetric::getTypeName());
+        REQUIRE(name.at(0).isLetter());
+        REQUIRE(coordSystem.mId == cx::csREF);
+        REQUIRE(coordinates.norm() > 1);
+    }
+    cx::LogicManager::shutdown();
+}
 
-//		int number_of_metrics_before_import = manager.getNumberOfMetrics();
-//		QString tagFile = dataPath + "/testing/metrics_export_import/Case1-MRI-beforeUS.tag";
-//		bool testmode = true;
-//		manager.importMetricsFromMNITagFile(tagFile, testmode);
+TEST_CASE("Import tag file with non-labeled point metrics", "[integration][metrics]")
+{
+    // This test reads a tag file with non-labeled point metric coordinates
+    cx::LogicManager::initialize();
+    cx::DataLocations::setTestMode();
+    QString dataPath = cx::DataLocations::getTestDataPath();
+    QString fileName = QString("/testing/metrics_export_import/metric_tags_without_labels.tag");
+    QString tagFile = dataPath + fileName;
+    cx::FileManagerServicePtr filemanager = cx::FileManagerServiceProxy::create(cx::logicManager()->
+                                                                                getPluginContext());
 
-//		int number_of_metrics_in_file = 4;
-//		int number_of_metrics_after_import = manager.getNumberOfMetrics();
-//		CHECK(number_of_metrics_after_import == (number_of_metrics_before_import+number_of_metrics_in_file));
-//	}
+    std::vector<cx::DataPtr> newData = filemanager->read(tagFile);
+    REQUIRE(newData.size()==6);
+    for(unsigned i=0; i<newData.size(); ++i) {
+        QString type = newData[i]->getType();
+        QString space = boost::dynamic_pointer_cast<cx::PointMetric>(newData[i])->getSpace().toString();
+        QString parentspace = newData[i]->getParentSpace();
+        QString name = newData[i]->getName();
+        cx::CoordinateSystem coordSystem = boost::dynamic_pointer_cast<cx::PointMetric>(newData[i])->getSpace();
+        cx::Vector3D coordinates = boost::dynamic_pointer_cast<cx::PointMetric>(newData[i])->getCoordinate();
+        REQUIRE(type == cx::PointMetric::getTypeName());
+        REQUIRE(name.at(0).isNumber());
+        REQUIRE(coordSystem.mId == cx::csREF);
+        REQUIRE(coordinates.norm() > 1);
+    }
+    cx::LogicManager::shutdown();
+}
 
-//	cx::LogicManager::shutdown();
-//}
 
 //TEST_CASE("Import labeled point metrics from MNI Tag Point file - LPS coordinates", "[integration][metrics]")
 //{
