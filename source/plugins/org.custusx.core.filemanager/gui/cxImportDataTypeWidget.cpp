@@ -45,6 +45,7 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mFilename(filename),
 	mParentCandidates(parentCandidates),
 	mSelectedIndexInTable(0),
+    mShouldConvertDataToUnsigned(NULL),
 	mImageTypeCombo(NULL),
 	mModalityCombo(NULL)
 
@@ -62,8 +63,6 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 
 	mParentCandidatesCB = new QComboBox();
 
-	mShouldConvertDataToUnsigned = new QCheckBox();
-	mShouldConvertDataToUnsigned->setCheckState(Qt::Unchecked);
 
 	mTableWidget = new QTableWidget();
 	mTableWidget->setRowCount(0);
@@ -123,9 +122,11 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	gridLayout->addWidget(mShouldImportParentTransform, 2, 1);
 	gridLayout->addWidget(new QLabel("Set parent"), 3, 0);
 	gridLayout->addWidget(mParentCandidatesCB, 3, 1);
-	gridLayout->addWidget(new QLabel("Convert data to unsigned?"), 4, 0);
-	gridLayout->addWidget(mShouldConvertDataToUnsigned, 4,1);
-	gridLayout->addWidget(mTableWidget, 5, 0, 1, 2);
+    gridLayout->addWidget(mTableWidget, 4, 0, 1, 2);
+    if(mShouldConvertDataToUnsigned) {
+        gridLayout->addWidget(new QLabel("Convert data to unsigned?"), 5, 0);
+        gridLayout->addWidget(mShouldConvertDataToUnsigned, 5,1);
+    }
 	if(mModalityCombo)
 		gridLayout->addWidget(mModalityCombo);
 	if(mImageTypeCombo)
@@ -151,7 +152,10 @@ void ImportDataTypeWidget::createDataSpecificGui(DataPtr data)
 
 	if(image)
 	{
-		mModalityAdapter = StringPropertyDataModality::New(mServices->patient());
+        mShouldConvertDataToUnsigned = new QCheckBox();
+        mShouldConvertDataToUnsigned->setCheckState(Qt::Unchecked);
+
+        mModalityAdapter = StringPropertyDataModality::New(mServices->patient());
 		mModalityCombo = new LabeledComboBoxWidget(this, mModalityAdapter);
 		mModalityAdapter->setData(image);
 
