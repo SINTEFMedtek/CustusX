@@ -22,6 +22,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPatientModelService.h"
 #include "cxRegistrationTransform.h"
 #include "cxDataInterface.h"
+#include "cxSpaceProperty.h"
 
 class QTableWidget;
 
@@ -43,14 +44,14 @@ public slots:
 
 private slots:
 	virtual void showEvent(QShowEvent *event);
-	void pointMetricGroupSpaceChanged(int index);
 	void updateImageType();
+    void coordSystemSpaceSelected();
 
 private:
 	void createDataSpecificGui(DataPtr data);
+    SpacePropertyPtr createCoordinateSysSelector() const;
 	std::map<QString, QString> getParentCandidateList();
 
-	void updateSpaceComboBox(QComboBox *box, QString space);
 	void updateParentCandidatesComboBox();
 
 	void importAllData();
@@ -78,7 +79,6 @@ private:
 	QString mFilename;
 	std::vector<DataPtr> &mParentCandidates;
 
-	std::map<QString, QComboBox *> mSpaceCBs;
 	std::map<QString, std::vector<DataPtr> > mPointMetricGroups;
 
 	QComboBox *mAnatomicalCoordinateSystems;

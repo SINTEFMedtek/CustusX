@@ -33,6 +33,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxViewService.h"
 #include "cxImportWidget.h"
 #include "cxCustomMetaImage.h"
+#include "cxSpaceEditWidget.h"
+#include "cxSpaceProperty.h"
 
 namespace cx
 {
@@ -47,7 +49,7 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mSelectedIndexInTable(0),
     mShouldConvertDataToUnsigned(NULL),
 	mImageTypeCombo(NULL),
-	mModalityCombo(NULL)
+    mModalityCombo(NULL)
 
 {
 	mAnatomicalCoordinateSystems = new QComboBox();
@@ -66,8 +68,8 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 
 	mTableWidget = new QTableWidget();
 	mTableWidget->setRowCount(0);
-	mTableWidget->setColumnCount(4);
-	mTableHeader<<"#"<<"Type"<<"Name"<<"Space";
+    mTableWidget->setColumnCount(4);
+    mTableHeader<<"#"<<"Name"<<"Type"<<"Space";
 	mTableWidget->setHorizontalHeaderLabels(mTableHeader);
 	mTableWidget->horizontalHeader()->setStretchLastSection(true);
 	mTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -168,14 +170,42 @@ void ImportDataTypeWidget::createDataSpecificGui(DataPtr data)
 			mModalityAdapter->setValue(enum2string(imMR));
 			updateImageType();
 		}
-	}
+    }
 }
+
+SpacePropertyPtr ImportDataTypeWidget::createCoordinateSysSelector() const
+{
+    SpacePropertyPtr retval;
+    retval = SpaceProperty::initialize(" ", "", "Select coordinate system for the specified metrics");
+    connect(retval.get(), &SpaceProperty::valueWasSet, this, &ImportDataTypeWidget::coordSystemSpaceSelected);
+    retval->setSpaceProvider(mServices->spaceProvider());
+    return retval;
+}
+
 
 void ImportDataTypeWidget::updateImageType()
 {
 	// Test code: Trying to use convertToImageSubType on file name to find correct subtype.
 	IMAGE_SUBTYPE imageSubType = convertToImageSubType(mFilename);
-	mImageTypeAdapter->setValue(enum2string(imageSubType));
+    mImageTypeAdapter->setValue(enum2string(imageSubType));
+}
+
+void ImportDataTypeWidget::coordSystemSpaceSelected()
+{
+    SpaceProperty* spaceSelector = qobject_cast<SpaceProperty*>(QObject::sender());
+    Space coordSysSelected = spaceSelector->getValue();
+    std::map<QString, std::vector<DataPtr> >::iterator it = mPointMetricGroups.begin();
+
+    for(; it != mPointMetricGroups.end(); ++it)
+    {
+        QString space = it->first;
+        std::vector<DataPtr> datas = it->second;
+        foreach(DataPtr data, datas)
+        {
+            boost::dynamic_pointer_cast<PointMetric>(data)->setSpace(coordSysSelected);
+        }
+    }
+
 }
 
 std::map<QString, QString> ImportDataTypeWidget::getParentCandidateList()
@@ -189,20 +219,6 @@ std::map<QString, QString> ImportDataTypeWidget::getParentCandidateList()
 	return parentCandidates;
 }
 
-void ImportDataTypeWidget::updateSpaceComboBox(QComboBox *box, QString pointMetricGroupId)
-{
-	box->clear();
-	std::map<QString, QString> parentCandidates = this->getParentCandidateList();
-	std::map<QString, QString>::iterator it;
-	for(it= parentCandidates.begin(); it != parentCandidates.end(); ++it)
-	{
-		QVariant id(it->second);
-		box->addItem(it->first, id);
-	}
-	std::vector<DataPtr> pointMetricGroup = mPointMetricGroups[pointMetricGroupId];
-	QString currentSpace = pointMetricGroup[0]->getSpace();
-	box->setCurrentText(currentSpace);
-}
 
 void ImportDataTypeWidget::updateParentCandidatesComboBox()
 {
@@ -272,17 +288,6 @@ void ImportDataTypeWidget::applyParentTransformImport()
 		report("Assigned rMd from data [" + parent->getName() + "] to data [" + data->getName() + "]");
 	}
 
-	/*
-	if (!mTransformFromParentFrameCheckBox->isChecked())
-	return;
-	if(!mData)
-	return;
-	DataPtr parent = mPatientModelService->getData(mData->getParentSpace());
-	if (!parent)
-	return;
-	mData->get_rMd_History()->setRegistration(parent->get_rMd());
-	report("Assigned rMd from data [" + parent->getName() + "] to data [" + mData->getName() + "]");
-	*/
 }
 
 void ImportDataTypeWidget::applyConversionLPS()
@@ -365,20 +370,13 @@ void ImportDataTypeWidget::applyConversionToUnsigned()
 void ImportDataTypeWidget::update()
 {
 	this->updateParentCandidatesComboBox();
-
-	std::map<QString, QComboBox *>::iterator it;
-	for(it=mSpaceCBs.begin(); it != mSpaceCBs.end(); ++it)
-	{
-		QString id = it->first;
-		QComboBox *box = it->second;
-		this->updateSpaceComboBox(box,id);
-	}
 }
 
 void ImportDataTypeWidget::prepareDataForImport()
 {
-	if(mShouldConvertDataToUnsigned->isChecked())
-		this->applyConversionToUnsigned();
+    if(mShouldConvertDataToUnsigned)
+        if(mShouldConvertDataToUnsigned->isChecked())
+            this->applyConversionToUnsigned();
 
 	this->importAllData();
 
@@ -392,26 +390,6 @@ void ImportDataTypeWidget::showEvent(QShowEvent *event)
 {
 	BaseWidget::showEvent(event);
 	this->update();
-}
-
-void ImportDataTypeWidget::pointMetricGroupSpaceChanged(int index)
-{
-	QComboBox *box = qobject_cast<QComboBox*>(QObject::sender());
-	QString newSpace = box->currentData().toString();
-
-	QString pointMetricsGroupId;
-	std::map<QString, QComboBox *>::iterator it;
-	for(it = mSpaceCBs.begin(); it != mSpaceCBs.end(); ++it)
-	{
-		if(it->second == box)
-			pointMetricsGroupId = it->first;
-	}
-	std::vector<DataPtr> pointMetricGroup = mPointMetricGroups[pointMetricsGroupId];
-	for(unsigned i=0; i<pointMetricGroup.size(); ++i)
-	{
-		CoordinateSystem cs(csDATA, newSpace);
-		boost::dynamic_pointer_cast<PointMetric>(pointMetricGroup[i])->setSpace(cs);
-	}
 }
 
 QString ImportDataTypeWidget::getInitialGuessForParentFrame()
@@ -511,7 +489,7 @@ void ImportDataTypeWidget::addPointMetricGroupsToTable()
 {
 	QString type, name;
 	int groupnr = 0;
-	std::map<QString, std::vector<DataPtr> >::iterator it = mPointMetricGroups.begin();
+    std::map<QString, std::vector<DataPtr> >::iterator it = mPointMetricGroups.begin();
 	for(; it != mPointMetricGroups.end(); ++it)
 	{
 		groupnr +=1;
@@ -524,11 +502,6 @@ void ImportDataTypeWidget::addPointMetricGroupsToTable()
 			continue;
 		}
 
-		QComboBox *spaceCB = new QComboBox();
-		mSpaceCBs[space] = spaceCB;
-		connect(spaceCB, SIGNAL(currentIndexChanged(int)), this, SLOT(pointMetricGroupSpaceChanged(int)));
-		this->updateSpaceComboBox(spaceCB, space);
-
 		type = data->getType();
 		name = "Point metric group "+QString::number(groupnr);
 
@@ -537,8 +510,10 @@ void ImportDataTypeWidget::addPointMetricGroupsToTable()
 		mTableWidget->setItem(newRowIndex, 0, new QTableWidgetItem(QString::number(datas.size())));
 		mTableWidget->setItem(newRowIndex, 1, new QTableWidgetItem(name));
 		mTableWidget->setItem(newRowIndex, 2, new QTableWidgetItem(type));
-		mTableWidget->setCellWidget(newRowIndex, 3, spaceCB);
-	}
+        SpacePropertyPtr coordSysSelector = this->createCoordinateSysSelector();
+        SpaceEditWidget *coordSysSelWidget = new SpaceEditWidget(mTableWidget, coordSysSelector);
+        mTableWidget->setCellWidget(newRowIndex, 3, coordSysSelWidget);
+    }
 }
 
 bool ImportDataTypeWidget::isInputFileInNiftiFormat()
