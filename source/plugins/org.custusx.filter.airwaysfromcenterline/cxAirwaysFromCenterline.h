@@ -30,12 +30,17 @@ class org_custusx_filter_airwaysfromcenterline_EXPORT AirwaysFromCenterline
 public:
     AirwaysFromCenterline();
     virtual ~AirwaysFromCenterline();
+    void setTypeToBloodVessel(bool bloodVessel);
     Eigen::MatrixXd getCenterlinePositions(vtkPolyDataPtr centerline_r);
+    void setBranches(BranchListPtr branches);
     void processCenterline(vtkPolyDataPtr centerline_r);
-    vtkPolyDataPtr generateTubes();
+    void processCenterline(Eigen::MatrixXd CLpoints_r);
+		BranchListPtr getBranchList();
+    vtkPolyDataPtr generateTubes(double staticRadius = 0);
     vtkImageDataPtr initializeAirwaysVolume();
-    vtkImageDataPtr addSpheresAlongCenterlines(vtkImageDataPtr airwaysVolumePtr);
+    vtkImageDataPtr addSpheresAlongCenterlines(vtkImageDataPtr airwaysVolumePtr, double staticRadius = 0);
     vtkImageDataPtr addSphereToImage(vtkImageDataPtr airwaysVolumePtr, double position[3], double radius);
+		void smoothAllBranchesForVB();
     vtkPolyDataPtr addVTKPoints(std::vector< Eigen::Vector3d > positions);
     vtkPolyDataPtr getVTKPoints();
 
@@ -49,8 +54,13 @@ private:
     double mAirwaysVolumeBoundaryExtention;
     double mAirwaysVolumeBoundaryExtentionTracheaStart;
     double mAirwaysVolumeSpacing;
+    bool mBloodVessel = false;
 
 };
+
+std::vector<Eigen::Vector3d> smoothBranch(BranchPtr branchPtr, int startIndex, Eigen::MatrixXd startPosition);
+std::pair<int, double> findDistanceToLine(Eigen::Vector3d point, Eigen::MatrixXd line);
+double findDistance(Eigen::MatrixXd p1, Eigen::MatrixXd p2);
 
 typedef boost::shared_ptr<AirwaysFromCenterline> AirwaysFromCenterlinePtr;
 
