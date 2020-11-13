@@ -22,17 +22,12 @@ sudo apt-get -y update
 sudo apt-get -y upgrade
 # developer stuff
 sudo apt-get install -y build-essential opencl-headers libssl-dev 
-sudo apt-get install -y qt4-dev-tools qt4-designer libboost-all-dev libcppunit-dev libglew-dev
-sudo apt-get install -y qttools5-dev qttools5-dev-tools qttools5-doc qt5-doc libqt5webkit5-dev libqt5xmlpatterns5-dev libqt5x11extras5-dev qtmultimedia5-dev
+sudo apt-get install -y libboost-all-dev libcppunit-dev libglew-dev
 sudo apt-get install -y ninja-build
-# developer IDE's and apps
-sudo apt-get install -y eclipse-cdt cmake-qt-gui qtcreator
 # doxygen
 sudo apt-get install -y doxygen gnuplot
 # coverage testing
 sudo apt-get install -y lcov
-# compatibility pack for all 32 bit libs
-sudo apt-get install -y ia32-libs
 # source control systems
 sudo apt-get install -y subversion cvs git-gui
 # v4l
