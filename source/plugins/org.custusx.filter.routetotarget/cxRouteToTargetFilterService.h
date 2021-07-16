@@ -31,6 +31,7 @@ namespace cx
 
 
 typedef boost::shared_ptr<class RouteToTarget> RouteToTargetPtr;
+typedef boost::shared_ptr<class BranchList> BranchListPtr;
 
 class org_custusx_filter_routetotarget_EXPORT RouteToTargetFilter : public FilterImpl
 {
@@ -50,10 +51,13 @@ public:
 	static QString getNameSuffixAirwayModel();
 	static QString getNameSuffixAirwayAndVesselRTT();
 
+	std::vector< Eigen::Vector3d > getRoutePositions();
+	std::vector< double > getCameraRotation();
+
 	virtual bool execute();
 	virtual bool postProcess();
 	virtual bool postProcessBloodVessels();
-	virtual void setTargetName(QString name);
+    void setSmoothing(bool smoothing = true);
 
 protected:
 	virtual void createOptions();
@@ -69,8 +73,9 @@ private:
     vtkPolyDataPtr 	mBloodVesselRoute;
     vtkPolyDataPtr mAirwaysFromBloodVessel;
     vtkPolyDataPtr mAirwayAndBloodVesselRoute;
-	QString mTargetName;
+    BranchListPtr mBranchListPtr;
     bool mGenerateFileWithRouteInformation;
+    bool mSmoothing;
     BoolPropertyPtr getBloodVesselOption(QDomElement root);
 };
 typedef boost::shared_ptr<class RouteToTargetFilter> RouteToTargetFilterPtr;

@@ -359,6 +359,7 @@ void ViewWrapper3D::createSlicesActions(QWidget* parent)
 	this->createSlicesAction(PlaneTypeCollection(ptCORONAL), parent);
 	this->createSlicesAction(PlaneTypeCollection(ptSAGITTAL), parent);
 	this->createSlicesAction(PlaneTypeCollection(ptANYPLANE), parent);
+    this->createSlicesAction(PlaneTypeCollection(ptINVERSEANYPLANE), parent);
 	this->createSlicesAction(PlaneTypeCollection(ptRADIALPLANE), parent);
 	this->createSlicesAction(PlaneTypeCollection(ptSIDEPLANE), parent);
     this->createSlicesAction(PlaneTypeCollection(ptTOOLSIDEPLANE), parent);
@@ -793,10 +794,11 @@ ViewPtr ViewWrapper3D::getView()
 
 void ViewWrapper3D::activeToolChangedSlot()
 {
-	ToolPtr activeTool = mServices->tracking()->getActiveTool();
-	mPickerRep->setTool(activeTool);
+	ToolPtr controllingTool = this->getControllingTool();
+
+	mPickerRep->setTool(controllingTool);
 	if (mSlices3DRep)
-		mSlices3DRep->setTool(activeTool);
+		mSlices3DRep->setTool(controllingTool);
 }
 
 void ViewWrapper3D::toolsAvailableSlot()

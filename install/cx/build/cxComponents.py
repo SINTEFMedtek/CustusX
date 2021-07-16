@@ -22,6 +22,8 @@ import os.path
 import urllib.request, urllib.parse, urllib.error
 import getpass
 import platform
+from zipfile import ZipFile
+from io import BytesIO
 
 from cx.utils.cxShell import *
 from cx.utils.cxPrintFormatter import PrintFormatter
@@ -115,7 +117,17 @@ class Component(object):
         return ""
     def useExternalRepositories(self):
         return self.controlData.gitrepo_main_site_base == self.controlData.gitrepo_open_site_base
-
+    def download(self):
+        return urllib.request.urlretrieve(self.url_link())
+    def unzip(self):
+        if os.path.isdir(self.thoraxCTdataPath()) == False:
+            os.mkdir(self.thoraxCTdataPath())
+        if not os.listdir(self.thoraxCTdataPath()):
+            zipFilePath = self.thoraxCTdataPath() + '/' + 'temp.zip'
+            urllib.request.urlretrieve(self.url_link(), zipFilePath)
+            with ZipFile(self.thoraxCTdataPath() + '/' + 'temp.zip', 'r') as zip_ref:
+    	        zip_ref.extractall(self.thoraxCTdataPath())
+            os.remove(zipFilePath)
 
 # ---------------------------------------------------------
 
@@ -174,18 +186,18 @@ class ITK(CppComponent):
         return self.controlData.getBuildExternalsType()
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
-        self._getBuilder().gitCheckoutSha('v4.12.0')
+        # Using ITK v4.12.0 with a fix for gcc 9
+        # Newer ITK versions makes IGSTK compilation fail
+        self._getBuilder().gitCheckoutSha('87b43dfc5e83819fcbc036db18ac2db021e5bfc6')
     def configure(self):
         builder = self._getBuilder()
         add = builder.addCMakeOption
         add('BUILD_TESTING:BOOL', self.controlData.mBuildExAndTest)
         add('BUILD_EXAMPLES:BOOL', self.controlData.mBuildExAndTest)
+        #add('CMAKE_CXX_STANDARD:STRING',11) # Cause build to fail on Ubuntu 16.04 and macOS
         builder.configureCMake()
     def repository(self):
-        if self.useExternalRepositories():
-            return 'git://itk.org/ITK.git'
-        else:
-            return '%s/ITK.git' % self.controlData.gitrepo_main_site_base
+        return '%s/ITK' % self.controlData.gitrepo_open_site_base
 # ---------------------------------------------------------
 
 class VTK(CppComponent):
@@ -199,7 +211,7 @@ class VTK(CppComponent):
         return '%s/VTK' % self.controlData.gitrepo_open_site_base
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
-        self._getBuilder().gitCheckoutSha('1c14943c3975fe826da1e7be1624c16c893d1c68')
+        self._getBuilder().gitCheckoutSha('f404b97624ddc745204e90ae87872f3c05cd5e4f')
     def configure(self):
         builder = self._getBuilder()
         add = builder.addCMakeOption
@@ -353,7 +365,7 @@ class OpenIGTLinkIO(CppComponent):
 #        return 'git@github.com:SINTEFMedtek/OpenIGTLinkIO.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
-        self._getBuilder().gitCheckoutSha('f862d6bfa270332955e8050df8ce057febf48392')
+        self._getBuilder().gitCheckoutSha('854c850ed753941860168860fc19f1c807fc0595')
     def configure(self):
         builder = self._getBuilder()
         add = builder.addCMakeOption
@@ -438,7 +450,9 @@ class CustusX(CppComponent):
         add('CTK_SOURCE_DIR:PATH', self._createSibling(CTK).sourcePath())
         add('CTK_DIR:PATH', self._createSibling(CTK).configPath())
         add('OpenCLUtilityLibrary_DIR:PATH', self._createSibling(OpenCLUtilityLibrary).configPath())
-        add('FAST_DIR:PATH', self._createSibling(FAST).configPath())
+        add('CX_PLUGIN_org.custusx.filter.airways:BOOL', False); # Airways plugin requires FAST library
+        if(platform.system() == 'Linux'):
+          add('FAST_DIR:PATH', self._createSibling(FAST).configPath())
         add('BUILD_DOCUMENTATION:BOOL', self.controlData.build_developer_doc)
         add('CX_BUILD_USER_DOCUMENTATION:BOOL', self.controlData.build_user_doc)
         add('BUILD_TESTING:BOOL', self.controlData.mBuildTesting);
@@ -499,10 +513,14 @@ class FAST(CppComponent):
     def sourcePath(self):
         return self.controlData.getWorkingPath() + "/FAST/FAST/"
     def repository(self):
-        return 'git@github.com:smistad/FAST'
+        return 'git@github.com:SINTEFMedtek/FAST.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
-        self._getBuilder().gitCheckoutSha('d0a4620306a8bc531c08bcacfd7dc727a59ebbfb')
+        if(platform.system() == 'Darwin'): # Use old version of FAST library for macOS
+          self._getBuilder().gitCheckoutSha('cdaf1a0a41f93f9d023cc2c795f8fa67d160d702')
+        else:
+          self._getBuilder().gitCheckoutSha('2bddc452230de58507fadb7a98b4284845e68987')
+
 #        branch = 'set_kernel_root_dir'
 #        self._getBuilder()._changeDirToSource()
 #        runShell('git checkout %s' % branch, ignoreFailure=False)
@@ -521,6 +539,7 @@ class FAST(CppComponent):
         add('FAST_MODULE_Clarius:BOOL', False)
         add('FAST_MODULE_RealSense:BOOL', False)
         add('FAST_MODULE_WholeSlideImaging:BOOL', False)
+        add('FAST_MODULE_OpenVINO:BOOL', False)
         add('FAST_DOWNLOAD_TEST_DATA:BOOL', False)
         add('FAST_BUILD_EXAMPLES:BOOL', False)
         add('FAST_BUILD_TOOLS:BOOL', False)
@@ -534,7 +553,8 @@ class FAST(CppComponent):
         return self.buildPath()
     def addConfigurationToDownstreamLib(self, builder):
         add = builder.addCMakeOption
-        add('CX_PLUGIN_org.custusx.filter.airways:BOOL', True);
+        if(platform.system() != 'Darwin'):
+          add('CX_PLUGIN_org.custusx.filter.airways:BOOL', True);
 # ---------------------------------------------------------
 
 class CustusXData(CppComponent):
@@ -634,7 +654,7 @@ class org_custusx_mariana(CppComponent):
 #      self._getBuilder().gitCheckout('')
 #      self._getBuilder().gitCheckoutDefaultBranch()#Not using sha here because we always want to use the develop branch in the Mariana repo
 #      self._getBuilder().gitCheckout('186fdb8b7c9d48b91a14b4b750e0a07b29a5c819')
-      self._getBuilder().gitCheckout('bcf282449e4b0629af0bb8808be24ee39d32ccf5')
+      self._getBuilder().gitCheckout('b1171337d0caf7b5ab56cf9591b969eb2f100ce8')
     def configure(self):
         pass
     def build(self):

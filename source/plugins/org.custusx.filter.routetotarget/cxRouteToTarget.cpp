@@ -77,9 +77,9 @@ void RouteToTarget::processCenterline(MeshPtr mesh)
 
 	mBranchListPtr->findBranchesInCenterline(mCLpoints);
 
-	mBranchListPtr->calculateOrientations();
-	mBranchListPtr->smoothOrientations();
+    mBranchListPtr->smoothOrientations();
 	//mBranchListPtr->smoothBranchPositions(40);
+	mBranchListPtr->findBronchoscopeRotation();
 
 	std::cout << "Number of branches in CT centerline: " << mBranchListPtr->getBranches().size() << std::endl;
 }
@@ -97,7 +97,6 @@ void RouteToTarget::processBloodVesselCenterline(Eigen::MatrixXd positions)
 
 	mBloodVesselBranchListPtr->findBranchesInCenterline(positions, false);
 
-	mBloodVesselBranchListPtr->calculateOrientations();
 	mBloodVesselBranchListPtr->smoothOrientations();
 	mBloodVesselBranchListPtr->smoothBranchPositions(40);
 	setBloodVesselRadius();
@@ -127,7 +126,6 @@ void RouteToTarget::processBloodVesselCenterline(Eigen::MatrixXd positions)
 		mBloodVesselBranchListPtr->deleteAllBranches();
 
 		mBloodVesselBranchListPtr->findBranchesInCenterline(positions, false);
-		mBloodVesselBranchListPtr->calculateOrientations();
 		mBloodVesselBranchListPtr->smoothOrientations();
 		mBloodVesselBranchListPtr->smoothBranchPositions(40);
 		setBloodVesselRadius();
@@ -220,8 +218,13 @@ void RouteToTarget::searchBranchUp(BranchPtr searchBranchPtr, int startIndex)
 	else
 		positions = getBranchPositions(searchBranchPtr, startIndex);
 
+    double cameraRotation = searchBranchPtr->getBronchoscopeRotation();
+
 	for (int i = 0; i<=startIndex && i<positions.size(); i++)
+	{
 		mRoutePositions.push_back(positions[i]);
+		mCameraRotation.push_back(cameraRotation);
+	}
 
 	mBranchingIndex.push_back(mRoutePositions.size()-1);
 
@@ -273,6 +276,8 @@ vtkPolyDataPtr RouteToTarget::findExtendedRoute(PointMetricPtr targetPoint)
     double extensionPointIncrement = 0.25; //mm
     mExtendedRoutePositions.clear();
     mExtendedRoutePositions = mRoutePositions;
+    mExtendedCameraRotation.clear();
+    mExtendedCameraRotation = mCameraRotation;
 	if(mRoutePositions.size() > 0)
 	{
 		double extensionDistance = findDistance(mRoutePositions.front(),mTargetPosition);
@@ -283,6 +288,7 @@ vtkPolyDataPtr RouteToTarget::findExtendedRoute(PointMetricPtr targetPoint)
 		for (int i = 1; i<= numberOfextensionPoints; i++)
 		{
 			mExtendedRoutePositions.insert(mExtendedRoutePositions.begin(), mRoutePositions.front() + extensionPointIncrementVector*i);
+            mExtendedCameraRotation.insert(mExtendedCameraRotation.begin(), mExtendedCameraRotation.front());
 		}
 	}
 
@@ -325,7 +331,7 @@ vtkPolyDataPtr RouteToTarget::generateAirwaysFromBloodVesselCenterlines()
 
 	AirwaysFromCenterlinePtr airwaysFromBVCenterlinePtr = AirwaysFromCenterlinePtr(new AirwaysFromCenterline());
 	airwaysFromBVCenterlinePtr->setTypeToBloodVessel(true);
-	mBloodVesselBranchListPtr->interpolateBranchPositions(5);
+    mBloodVesselBranchListPtr->interpolateBranchPositions(0.1);
 	airwaysFromBVCenterlinePtr->setBranches(mBloodVesselBranchListPtr);
 
 	airwayMesh = airwaysFromBVCenterlinePtr->generateTubes(2);
@@ -448,108 +454,8 @@ vtkPolyDataPtr RouteToTarget::addVTKPoints(std::vector<Eigen::Vector3d> position
 	return retval;
 }
 
-/*
-    RouteToTarget::getBranchPositions is used to get positions of a branch without smoothing.
-    Equivalent to RouteToTarget::smoothBranch without smoothing.
-*/
-//std::vector< Eigen::Vector3d > RouteToTarget::getBranchPositions(BranchPtr branchPtr, int startIndex)
-//{
-//    Eigen::MatrixXd branchPositions = branchPtr->getPositions();
-//    std::vector< Eigen::Vector3d > positions;
-
-//    for (int i = startIndex; i >=0; i--)
-//        positions.push_back(branchPositions.col(i));
-
-//    return positions;
-//}
-
-/*
-    RouteToTarget::smoothBranch is smoothing the positions of a centerline branch by using vtkCardinalSpline.
-    The degree of smoothing is dependent on the branch radius and the shape of the branch.
-    First, the method tests if a straight line from start to end of the branch is sufficient by the condition of
-    all positions along the line being within the lumen of the airway (max distance from original centerline
-    is set to branch radius).
-    If this fails, one more control point is added to the spline at the time, until the condition is fulfilled.
-    The control point added for each iteration is the position with the larges deviation from the original/unfiltered
-    centerline.
-*/
-std::vector< Eigen::Vector3d > RouteToTarget::smoothBranch(BranchPtr branchPtr, int startIndex, Eigen::MatrixXd startPosition)
-{
-    vtkCardinalSplinePtr splineX = vtkSmartPointer<vtkCardinalSpline>::New();
-	vtkCardinalSplinePtr splineY = vtkSmartPointer<vtkCardinalSpline>::New();
-	vtkCardinalSplinePtr splineZ = vtkSmartPointer<vtkCardinalSpline>::New();
-
-	double branchRadius = branchPtr->findBranchRadius();
-
-	//add control points to spline
-
-	//add first position
-	Eigen::MatrixXd positions = branchPtr->getPositions();
-	splineX->AddPoint(0,startPosition(0));
-	splineY->AddPoint(0,startPosition(1));
-	splineZ->AddPoint(0,startPosition(2));
 
 
-    // Add last position if no parent branch, else add parents position closest to current branch.
-    // Branch positions are stored in order from head to feet (e.g. first position is top of trachea),
-    // while route-to-target is generated from target to top of trachea.
-	if(!branchPtr->getParentBranch())
-	{
-		splineX->AddPoint(startIndex,positions(0,0));
-		splineY->AddPoint(startIndex,positions(1,0));
-		splineZ->AddPoint(startIndex,positions(2,0));
-	}
-	else
-	{
-		Eigen::MatrixXd parentPositions = branchPtr->getParentBranch()->getPositions();
-		splineX->AddPoint(startIndex,parentPositions(0,parentPositions.cols()-1));
-		splineY->AddPoint(startIndex,parentPositions(1,parentPositions.cols()-1));
-		splineZ->AddPoint(startIndex,parentPositions(2,parentPositions.cols()-1));
-	}
-
-	//Add points until all filtered/smoothed positions are minimum 1 mm inside the airway wall, (within r - 1 mm).
-	//This is to make sure the smoothed centerline is within the lumen of the airways.
-	double maxAcceptedDistanceToOriginalPosition = std::max(branchRadius - 1, 1.0);
-	double maxDistanceToOriginalPosition = maxAcceptedDistanceToOriginalPosition + 1;
-	int maxDistanceIndex = -1;
-	std::vector< Eigen::Vector3d > smoothingResult;
-
-	//add positions to spline
-	while (maxDistanceToOriginalPosition >= maxAcceptedDistanceToOriginalPosition && splineX->GetNumberOfPoints() < startIndex)
-	{
-		if(maxDistanceIndex > 0)
-		{
-			//add to spline the position with largest distance to original position
-			splineX->AddPoint(maxDistanceIndex,positions(0,startIndex - maxDistanceIndex));
-			splineY->AddPoint(maxDistanceIndex,positions(1,startIndex - maxDistanceIndex));
-			splineZ->AddPoint(maxDistanceIndex,positions(2,startIndex - maxDistanceIndex));
-		}
-
-		//evaluate spline - get smoothed positions
-		maxDistanceToOriginalPosition = 0.0;
-		smoothingResult.clear();
-		for(int j=0; j<=startIndex; j++)
-		{
-			double splineParameter = j;
-			Eigen::Vector3d tempPoint;
-			tempPoint(0) = splineX->Evaluate(splineParameter);
-			tempPoint(1) = splineY->Evaluate(splineParameter);
-			tempPoint(2) = splineZ->Evaluate(splineParameter);
-			smoothingResult.push_back(tempPoint);
-
-			//calculate distance to original (non-filtered) position
-			double distance = dsearch(tempPoint, positions).second;
-			//finding the index with largest distance
-			if (distance > maxDistanceToOriginalPosition)
-			{
-				maxDistanceToOriginalPosition = distance;
-				maxDistanceIndex = j;
-			}
-		}
-	}
-
-	return smoothingResult;
-}
 
 void RouteToTarget::addRouteInformationToFile(VisServicesPtr services)
 {
@@ -575,9 +481,7 @@ void RouteToTarget::addRouteInformationToFile(VisServicesPtr services)
 		}
 
 		stream << "#Trachea length (mm):" << endl;
-		BranchPtr trachea = mBranchListPtr->getBranches()[0];
-		int numberOfPositionsInTrachea = trachea->getPositions().cols();
-		double tracheaLength = calculateRouteLength(smoothBranch(trachea, numberOfPositionsInTrachea-1, trachea->getPositions().col(numberOfPositionsInTrachea-1)));
+		double tracheaLength = this->getTracheaLength();
 		stream << tracheaLength << endl;
 
 		stream << "#Route to target length - from Carina (mm):" << endl;
@@ -585,6 +489,33 @@ void RouteToTarget::addRouteInformationToFile(VisServicesPtr services)
 		stream << "#Extended route to target length - from Carina (mm):" << endl;
 		stream << calculateRouteLength(mExtendedRoutePositions) - tracheaLength << endl;
 	}
+}
+
+double RouteToTarget::getTracheaLength()
+{
+	BranchPtr trachea = mBranchListPtr->getBranches()[0];
+	int numberOfPositionsInTrachea = trachea->getPositions().cols();
+	double tracheaLength = calculateRouteLength(smoothBranch(trachea, numberOfPositionsInTrachea-1, trachea->getPositions().col(numberOfPositionsInTrachea-1)));
+	return tracheaLength;
+}
+
+std::vector< Eigen::Vector3d > RouteToTarget::getRoutePositions(MeshPtr route)
+{
+	vtkPolyDataPtr centerline_r = route->getTransformedPolyDataCopy(route->get_rMd());
+
+	std::vector< Eigen::Vector3d > routePositions;
+
+	//Used example from getCenterlinePositions
+	int N = centerline_r->GetNumberOfPoints();
+	for(vtkIdType i = 0; i < N; i++)
+		{
+		double p[3];
+		centerline_r->GetPoint(i,p);
+		Eigen::Vector3d position;
+		position(0) = p[0]; position(1) = p[1]; position(2) = p[2];
+		routePositions.push_back(position);
+		}
+	return routePositions;
 }
 
 double RouteToTarget::calculateRouteLength(std::vector< Eigen::Vector3d > route)
@@ -642,13 +573,13 @@ double RouteToTarget::calculateBloodVesselRadius(Eigen::Vector3d position, Eigen
 	indexVector(2) = z;
 
 	Eigen::MatrixXd maxRadius(3,2);
-	Eigen::Vector3d perpendicularX = crossproduct(orientation, Eigen::Vector3d::UnitX());
+	Eigen::Vector3d perpendicularX = orientation.cross(Eigen::Vector3d::UnitX());
 	maxRadius(0,0) = findDistanceToSegmentationEdge(bloodVesselImage, indexVector, perpendicularX, dim, spacing, 1);
 	maxRadius(0,1) = findDistanceToSegmentationEdge(bloodVesselImage, indexVector, perpendicularX, dim, spacing, -1);
-	Eigen::Vector3d perpendicularY = crossproduct(orientation, Eigen::Vector3d::UnitY());
+	Eigen::Vector3d perpendicularY = orientation.cross(Eigen::Vector3d::UnitY());
 	maxRadius(1,0) = findDistanceToSegmentationEdge(bloodVesselImage, indexVector, perpendicularY, dim, spacing, 1);
 	maxRadius(1,1) = findDistanceToSegmentationEdge(bloodVesselImage, indexVector, perpendicularY, dim, spacing, -1);
-	Eigen::Vector3d perpendicularZ = crossproduct(orientation, Eigen::Vector3d::UnitZ());
+	Eigen::Vector3d perpendicularZ = orientation.cross(Eigen::Vector3d::UnitZ());
 	maxRadius(2,0) = findDistanceToSegmentationEdge(bloodVesselImage, indexVector, perpendicularZ, dim, spacing, 1);
 	maxRadius(2,1) = findDistanceToSegmentationEdge(bloodVesselImage, indexVector, perpendicularZ, dim, spacing, -1);
 
@@ -681,6 +612,20 @@ double RouteToTarget::findDistanceToSegmentationEdge(vtkImageDataPtr bloodVessel
 		}
 	}
 	return retval;
+}
+
+std::vector< Eigen::Vector3d > RouteToTarget::getRoutePositions()
+{
+    std::vector< Eigen::Vector3d > positions = mExtendedRoutePositions;
+	std::reverse(positions.begin(), positions.end());
+	return positions;
+}
+
+std::vector< double > RouteToTarget::getCameraRotation()
+{
+    std::vector< double > rotations = mExtendedCameraRotation;
+	std::reverse(rotations.begin(), rotations.end());
+	return rotations;
 }
 
 void RouteToTarget::makeMarianaCenterlineFile(QString filename)
@@ -772,7 +717,7 @@ QJsonArray makeMarianaCenterlineOfFullBranchTreeJSON(BranchListPtr branchList)
 
 /*
 		RouteToTarget::getBranchPositions is used to get positions of a branch without smoothing.
-		Equivalent to RouteToTarget::smoothBranch without smoothing.
+        Equivalent to smoothBranch without smoothing.
 */
 std::vector< Eigen::Vector3d > getBranchPositions(BranchPtr branchPtr, int startIndex)
 {
@@ -882,15 +827,6 @@ Eigen::MatrixXd convertToEigenMatrix(std::vector< Eigen::Vector3d > positionsVec
 		positionsMatrix(2, i) = positionsVector[i](2);
 	}
 	return positionsMatrix;
-}
-
-Eigen::Vector3d crossproduct(Eigen::Vector3d A, Eigen::Vector3d B)
-{
-	Eigen::Vector3d R;
-	R(0) = A(1)*B(2)-A(2)*B(1);
-	R(1) = A(2)*B(0)-A(0)*B(2);
-	R(2) = A(0)*B(1)-A(1)*B(0);
-	return R;
 }
 
 double variance(Eigen::VectorXd X)
