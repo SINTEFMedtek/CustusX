@@ -7,8 +7,8 @@
 #
 # Description:
 #
-#             
-#################################################             
+#
+#################################################
 
 from __future__ import print_function
 from future import standard_library
@@ -126,7 +126,7 @@ class Component(object):
             zipFilePath = self.thoraxCTdataPath() + '/' + 'temp.zip'
             urllib.request.urlretrieve(self.url_link(), zipFilePath)
             with ZipFile(self.thoraxCTdataPath() + '/' + 'temp.zip', 'r') as zip_ref:
-    	        zip_ref.extractall(self.thoraxCTdataPath())
+                zip_ref.extractall(self.thoraxCTdataPath())
             os.remove(zipFilePath)
 
 # ---------------------------------------------------------
@@ -248,7 +248,9 @@ class CTK(CppComponent):
         base = self.controlData.gitrepo_open_site_base
         return '%s/CTK.git' % base
     def update(self):
-        self._getBuilder().gitCheckoutSha('56d165d8f0ad500a762a595526bf30c90dc04aaa')
+        #This fixes the bug:
+        #QSqlDatabasePrivate::database: requested database does not belong to the calling thread.
+        self._getBuilder().gitCheckoutSha('7c0477fc6eeda55b0fcec1127f001a38009332ef')
         self._getBuilder().gitSetRemoteURL(self.repository())
     def configure(self):
         builder = self._getBuilder()
@@ -309,7 +311,10 @@ class Eigen(CppComponent):
     def getBuildType(self):
         return self.controlData.getBuildExternalsType()
     def repository(self):
-        return 'git@github.com:eigenteam/eigen-git-mirror.git'
+        if self.controlData.git_use_https:
+            return 'https://github.com/eigenteam/eigen-git-mirror.git'
+        else:
+            return 'git@github.com:eigenteam/eigen-git-mirror.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
         #See CX-208 about updating Eigen versions
@@ -336,7 +341,7 @@ class OpenIGTLink(CppComponent):
     def getBuildType(self):
         return self.controlData.getBuildExternalsType()
     def repository(self):
-        return 'git://github.com/openigtlink/OpenIGTLink.git'
+        return 'https://github.com/openigtlink/OpenIGTLink.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
 #        self._getBuilder().gitCheckoutSha('805472b43aebf96fec0b62b2898a24446fe19c08') # Previous version used by CustusX
@@ -361,7 +366,10 @@ class OpenIGTLinkIO(CppComponent):
     def getBuildType(self):
         return self.controlData.getBuildExternalsType()
     def repository(self):
-        return 'git@github.com:IGSIO/OpenIGTLinkIO.git'
+        if self.controlData.git_use_https:
+            return 'https://github.com/IGSIO/OpenIGTLinkIO.git'
+        else:
+            return 'git@github.com:IGSIO/OpenIGTLinkIO.git'
 #        return 'git@github.com:SINTEFMedtek/OpenIGTLinkIO.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
@@ -451,8 +459,8 @@ class CustusX(CppComponent):
         add('CTK_DIR:PATH', self._createSibling(CTK).configPath())
         add('OpenCLUtilityLibrary_DIR:PATH', self._createSibling(OpenCLUtilityLibrary).configPath())
         add('CX_PLUGIN_org.custusx.filter.airways:BOOL', False); # Airways plugin requires FAST library
-        if(platform.system() == 'Linux'):
-          add('FAST_DIR:PATH', self._createSibling(FAST).configPath())
+        #if(platform.system() == 'Linux'):
+        #  add('FAST_DIR:PATH', self._createSibling(FAST).configPath())
         add('BUILD_DOCUMENTATION:BOOL', self.controlData.build_developer_doc)
         add('CX_BUILD_USER_DOCUMENTATION:BOOL', self.controlData.build_user_doc)
         add('BUILD_TESTING:BOOL', self.controlData.mBuildTesting);
@@ -491,7 +499,10 @@ class OpenCLUtilityLibrary(CppComponent):
 #    def path(self):
 #        return self.controlData.getWorkingPath() + "/OpenCLUtilityLibrary"
     def repository(self):
-        return 'git@github.com:smistad/OpenCLUtilityLibrary'
+        if self.controlData.git_use_https:
+            return 'https://github.com/smistad/OpenCLUtilityLibrary'
+        else:
+            return 'git@github.com:smistad/OpenCLUtilityLibrary'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
         self._getBuilder().gitCheckoutSha('44b7a002195fb2b6e8ea99ea4edf3102ef556cc3')
@@ -513,7 +524,10 @@ class FAST(CppComponent):
     def sourcePath(self):
         return self.controlData.getWorkingPath() + "/FAST/FAST/"
     def repository(self):
-        return 'git@github.com:SINTEFMedtek/FAST.git'
+        if self.controlData.git_use_https:
+            return 'https://github.com/SINTEFMedtek/FAST.git'
+        else:
+            return 'git@github.com:SINTEFMedtek/FAST.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
         if(platform.system() == 'Darwin'): # Use old version of FAST library for macOS
@@ -593,7 +607,10 @@ class QHttpServer(CppComponent):
     def getBuildType(self):
         return self.controlData.getBuildExternalsType()
     def repository(self):
-        return 'git@github.com:SINTEFMedtek/qhttpserver.git'
+        if self.controlData.git_use_https:
+            return 'https://github.com/SINTEFMedtek/qhttpserver.git'
+        else:
+            return 'git@github.com:SINTEFMedtek/qhttpserver.git'
     def update(self):
         self._getBuilder().gitSetRemoteURL(self.repository())
         self._getBuilder().gitCheckoutSha('5b7d7e15cfda2bb2097b6c0ceab99eeb50b4f639') # latest tested SHA
@@ -628,7 +645,10 @@ class org_custusx_angleCorrection(CppComponent):
     def build(self):
         pass
     def repository(self):
-        return 'git@github.com:SINTEFMedtek/AngleCorr.git'
+        if self.controlData.git_use_https:
+            return 'https://github.com/SINTEFMedtek/AngleCorr.git'
+        else:
+            return 'git@github.com:SINTEFMedtek/AngleCorr.git'
     def makeClean(self):
         pass
     def pluginPath(self):
@@ -660,7 +680,10 @@ class org_custusx_mariana(CppComponent):
     def build(self):
         pass
     def repository(self):
-        return 'git@github.com:SINTEFMedtek/Mariana.git'
+        if self.controlData.git_use_https:
+            return 'https://github.com/SINTEFMedtek/Mariana.git'
+        else:
+            return 'git@github.com:SINTEFMedtek/Mariana.git'
     def makeClean(self):
         pass
     def pluginPath(self):

@@ -81,7 +81,7 @@ void MainWindowActions::createActions()
 					   QKeySequence("Ctrl+Shift+f"), "Save an image of the application to the patient folder.",
 					   &MainWindowActions::shootWindow);
 
-	mRecordFullscreenStreamingAction = this->createAction("RecordFullscreen", "Record Fullscreen",
+	mRecordFullscreenStreamingAction = this->createAction("RecordFullscreen", "Record Fullscreen video with VLC (needs to be at least 7 sec to work)",
 					   QIcon(),
 					   QKeySequence("F8"), "Record a video of the full screen.",
 					   &MainWindowActions::recordFullscreen);
@@ -121,14 +121,14 @@ void MainWindowActions::createActions()
 
 void MainWindowActions::createTrackingActions()
 {
-	this->createAction("ConfigureTools", "Tool configuration",
-					   QIcon(), QKeySequence(), "",
-					   &MainWindowActions::configureSlot);
+//	this->createAction("ConfigureTools", "Tool configuration",
+//					   QIcon(), QKeySequence(), "",
+//					   &MainWindowActions::configureSlot);
 
-	boost::function<void()> finit = boost::bind(&TrackingService::setState, mServices->tracking(), Tool::tsINITIALIZED);
-	this->createAction("InitializeTools", "Initialize",
-					   QIcon(), QKeySequence(), "",
-					   finit);
+//	boost::function<void()> finit = boost::bind(&TrackingService::setState, mServices->tracking(), Tool::tsINITIALIZED);
+//	this->createAction("InitializeTools", "Initialize",
+//					   QIcon(), QKeySequence(), "",
+//					   finit);
 
 	mTrackingToolsAction = this->createAction("TrackingTools", "Start tracking",
 											  QIcon(), QKeySequence("Ctrl+T"), "",

@@ -26,7 +26,8 @@ DEFINE_ENUM_STRING_CONVERTERS_BEGIN(cx, PLANE_TYPE, ptCOUNT)
 	"Any",
 	"Dual",
 	"Radial",
-	"ToolSide"
+	"ToolSide",
+	"InverseAny"
 }
 DEFINE_ENUM_STRING_CONVERTERS_END(cx, PLANE_TYPE, ptCOUNT)
 
@@ -140,19 +141,21 @@ DEFINE_ENUM_STRING_CONVERTERS_BEGIN(cx, LUNG_STRUCTURES, lsCOUNT)
 {
 	"UNKNOWN",
 	"Lungs",
+	"Tumors",
 	"Lesions",
 	"Lymph Nodes",
-    "Vena Azygos",
-    "Vena Cava",
+	"Vena Azygos",
+	"Vena Cava",
 	"Aorta",
 	"Subclavian Artery",
-	"Pulmonary Vessels",
+	"Lung Vessels",
 	"Heart",
 	"Esophagus",
 	"Spine",
 	"Airways",
-	"Vessels",
-	"Pulmonary System",
+	"Centerlines",
+	"Pulmonary Veins",
+	"Pulmonary Trunk",
 	"Medium Organs",
 	"Small Organs",
 	"Nodules"
