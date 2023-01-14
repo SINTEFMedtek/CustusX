@@ -6,8 +6,8 @@
 <!-- ==== -->
 <tool>
   <type>pointer</type>
-  <id>AuroraPointer03</id>
-  <name>Aurora catheter port 4</name>
+  <id>Catheter03</id>
+  <name>Catheter sensor 3</name>
   <description>Aurora catheter port 4</description>
   <manufacturer>NDI</manufacturer>
   <clinical_app>Laboratory Laparoscopy Endovascular Bronchoscopy</clinical_app>

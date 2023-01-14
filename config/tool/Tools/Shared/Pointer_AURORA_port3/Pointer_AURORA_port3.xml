@@ -6,12 +6,12 @@
 <!-- ==== -->
 <tool>
   <type>pointer</type>
-  <id>AuroraPointer03</id>
-  <name>Aurora pointer port 3</name>
+  <id>Catheter02</id>
+  <name>Catheter sensor 2</name>
   <description>Aurora pointer port 3</description>
   <manufacturer>NDI</manufacturer>
   <clinical_app>Laboratory Laparoscopy Endovascular Bronchoscopy</clinical_app>
-  <geo_file></geo_file>
+  <geo_file>cylinder.stl</geo_file>
   <pic_file></pic_file>
   <doc_file></doc_file>  
 
