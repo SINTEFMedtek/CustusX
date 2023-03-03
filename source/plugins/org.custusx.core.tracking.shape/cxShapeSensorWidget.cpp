@@ -310,14 +310,11 @@ bool ShapeSensorWidget::readMessageLenght()
 
 void ShapeSensorWidget::toolChangedSlot()
 {
-// Alternative code for connecting to active tool instead of tool selector
-//	disconnect(mTool.get(), &Tool::toolTransformAndTimestamp, this, &ShapeSensorWidget::receiveTransforms);
-//	mTool = mServices->tracking()->getActiveTool();
-//	connect(mTool.get(), &Tool::toolTransformAndTimestamp, this, &ShapeSensorWidget::receiveTransforms);
-
-	disconnect(mSelector.get(), &StringPropertyBase::changed, this, &ShapeSensorWidget::toolChangedSlot);
-	mTool = mServices->tracking()->getTool(mSelector->getValue());
-	connect(mSelector.get(), &StringPropertyBase::changed, this, &ShapeSensorWidget::toolChangedSlot);
+    disconnect(mSelector.get(), &StringPropertyBase::changed, this, &ShapeSensorWidget::toolChangedSlot);
+    disconnect(mTool.get(), &Tool::toolTransformAndTimestamp, this, &ShapeSensorWidget::receiveTransforms);
+    mTool = mServices->tracking()->getTool(mSelector->getValue());
+    connect(mTool.get(), &Tool::toolTransformAndTimestamp, this, &ShapeSensorWidget::receiveTransforms);
+    connect(mSelector.get(), &StringPropertyBase::changed, this, &ShapeSensorWidget::toolChangedSlot);
 }
 
 void ShapeSensorWidget::receiveTransforms(Transform3D prMt, double timestamp)

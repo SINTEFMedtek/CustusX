@@ -254,7 +254,8 @@ Transform3D ReadFbgsMessage::lockShape(int position)
 	Vector3D delta_p = getDeltaPosition(position);
 	Transform3D rotatePdirectionToZaxis = createTransformRotationBetweenVectors(delta_p, Vector3D::UnitZ());
 
-	Transform3D prMshape = m_prMt * rotatePdirectionToZaxis * translateToP.inv();
+    Transform3D rMpr = mServices->patient()->get_rMpr();
+    Transform3D prMshape = rMpr * m_prMt * rotatePdirectionToZaxis * translateToP.inv();
 	return prMshape;
 }
 
