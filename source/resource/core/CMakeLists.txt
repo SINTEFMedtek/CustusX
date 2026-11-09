@@ -152,6 +152,7 @@ cx_add_class(cxResource_SOURCE
   Tool/ProbeXmlConfigParserMock
   Tool/cxCreateProbeDefinitionFromConfiguration
   Tool/cxTrackingPositionFilter
+  Tool/cxPositionQuality
   Tool/cxTrackerConfiguration
   Tool/cxToolNull
   Tool/cxProbeImpl
@@ -276,6 +277,14 @@ configure_file(
 
 # extra definitions:
 add_subdirectory(settings)
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/settings/cxVersion.cpp.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/settings/cxVersion.cpp"
+  )
+list(APPEND cxResource_SOURCE
+  settings/cxVersion.h
+  ${CMAKE_CURRENT_BINARY_DIR}/settings/cxVersion.cpp
+  )
 
 #Trying to reduce the number of included libs, as the Windows build for
 #org_custusx_core_tracking_system_igstk.dir\cxIGSTKTrackingPluginActivator.cpp.obj fails. (Too long command)
