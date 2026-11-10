@@ -115,6 +115,11 @@ AcquisitionService::STATE AcquisitionImplService::getState() const
 	return mAcquisition->getState();
 }
 
+AcquisitionService::TYPES AcquisitionImplService::getCurrentContext() const
+{
+	return mAcquisition->getCurrentContext();
+}
+
 void AcquisitionImplService::startRecord(TYPES context, QString category, RecordSessionPtr session)
 {
 	mAcquisition->startRecord(context, category, session);
