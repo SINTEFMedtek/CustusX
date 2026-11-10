@@ -48,6 +48,7 @@ public:
 	virtual QString getName() const = 0; ///< The name of the settings tab
 	virtual std::vector<Output> getOutputs() const = 0;
 	virtual QWidget* createSettingsWidget(QWidget* parent) = 0;
+	virtual QWidget* createAcquisitionWidget(QWidget* parent) { Q_UNUSED(parent); return NULL; } ///< A widget for the US Acquisition widget, or NULL
 
 	virtual bool start(QStringList outputUids) = 0; ///< False if nothing was started. finished() is emitted when a started run ends.
 	virtual void cancel() = 0;
