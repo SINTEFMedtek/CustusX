@@ -229,6 +229,7 @@ cx_add_class(cxResource_SOURCE
 
   algorithms/cxBinaryThinning3D
   algorithms/cxImageAlgorithms
+  algorithms/cxMeshParts
   algorithms/cxTimedAlgorithm
   algorithms/cxThreadedTimedAlgorithm
   algorithms/cxCompositeTimedAlgorithm
