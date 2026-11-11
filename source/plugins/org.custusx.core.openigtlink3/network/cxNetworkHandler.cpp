@@ -34,6 +34,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxProbeSector.h"
 #include "cxProbeDefinition.h"
 #include "qfuturewatcher.h"
+#include <vtkFieldData.h>
+#include <vtkImageData.h>
+#include <vtkStringArray.h>
 
 namespace cx
 {
@@ -175,6 +178,7 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 		igtlioImageDevicePointer imageDevice = igtlioImageDevice::SafeDownCast(receivedDevice);
 
 		igtlioImageConverter::ContentData content = imageDevice->GetContent();
+		addMetaData(content.image, receivedDevice);
 
 //		QString deviceName(header.deviceName.c_str());
 //		QString deviceName(header.equipmentId.c_str());//Use equipmentId
@@ -347,6 +351,24 @@ void NetworkHandler::resendProbedefinition()
 	for( ; it != mDevices.end(); ++it)
 	{
 		it->second.sentNumProbeDefinitions = 0;
+	}
+}
+
+/** Replaces the field data of the image, which is reused by the next message. */
+void NetworkHandler::addMetaData(vtkImageDataPtr image, igtlioDevicePointer device)
+{
+	if (image)
+	{
+		vtkSmartPointer<vtkFieldData> fieldData = vtkSmartPointer<vtkFieldData>::New();
+		const igtl::MessageBase::MetaDataMap& metaData = device->GetMetaData();
+		for (igtl::MessageBase::MetaDataMap::const_iterator iter = metaData.begin(); iter != metaData.end(); ++iter)
+		{
+			vtkSmartPointer<vtkStringArray> value = vtkSmartPointer<vtkStringArray>::New();
+			value->SetName(iter->first.c_str());
+			value->InsertNextValue(iter->second.second);
+			fieldData->AddArray(value);
+		}
+		image->SetFieldData(fieldData);
 	}
 }
 

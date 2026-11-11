@@ -91,6 +91,12 @@ For tools positioned relative to the reference, as for NDI tools:
 - The reference's warning is added to theirs, e.g. "Reference: partially out of the measurement volume".
 
 
+Image metadata {#org_custusx_core_openigtlink_image_metadata}
+-----------------------------------------------------------
+The metadata of an image message (OpenIGTLink header version 2) is kept with the video frame, so plugins can use
+it. E.g. a streaming app that segments the video can send **LabelName** and **LabelColor** (r,g,b) with its label
+probability streams, for the name and color of each label.
+
 Known issues
 -----------------------------------------------------------
 ### Running PlusServer from CustusX
