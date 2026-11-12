@@ -108,7 +108,6 @@ private:
 
 	void closeEvent(QCloseEvent *event);///< Save geometry and window state at close
 	bool offerToSaveSessionWithoutPatient(); ///< False if the user cancels quitting
-	bool hasDataWithoutPatient() const;
 	QDockWidget* addAsDockWidget(QWidget* widget, QString groupname);
 	void connectContextSensitiveHelpAction(QDockWidget* dockWidget);
 

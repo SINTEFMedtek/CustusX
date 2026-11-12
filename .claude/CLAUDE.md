@@ -238,7 +238,7 @@ Closed source repositories are typically handled by a similar cxPrivateComponent
 - No commented-out dead code
 - Keep code comments and docstrings short, usually one line. Don't write incident narratives in them
 - Don't name specific closed-source libraries or plugins in code comments or commit messages. Describe the problem in general terms instead (e.g. "a stale plugin binary")
-- Try to only use a single return point in functions
+- Use a single return point in functions: no early returns. Use if/else, or a result variable (`retval`) that is returned at the end
 - Keep function size small, usually not more than 30 lines
 - All commit messages should be tagged with issue reference (If the branch name starts with cx[number], the issue reference is usually CustusX#[number])
 

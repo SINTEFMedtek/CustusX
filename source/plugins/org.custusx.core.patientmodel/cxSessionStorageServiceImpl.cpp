@@ -134,10 +134,15 @@ void SessionStorageServiceImpl::save()
 bool SessionStorageServiceImpl::saveAs(QString dir)
 {
 	dir = this->convertToValidFolderName(dir);
-	bool copied = !QFileInfo::exists(dir) && (!this->folderExists(mActivePatientFolder) || copyRecursively(mActivePatientFolder, dir, false));
+	bool isNew = !QFileInfo::exists(dir);
+	bool copied = isNew && (!this->folderExists(mActivePatientFolder) || copyRecursively(mActivePatientFolder, dir, false));
 	if (copied)
 	{
 		this->activateNewSession(dir);
+	}
+	else if (isNew)
+	{
+		removeNonemptyDirRecursively(dir);
 	}
 	bool retval = copied && this->isValidSessionFolder(dir);
 	if (!retval)
@@ -180,9 +185,14 @@ void SessionStorageServiceImpl::setActivePatient(const QString& activePatientFol
 	emit sessionChanged();
 }
 
+/** The data of a session without a patient is not used when a patient is active. */
 void SessionStorageServiceImpl::onSessionChanged()
 {
 	reporter()->setLoggingFolder(this->getSubFolder("Logs/"));
+	if (this->isValid())
+	{
+		removeNonemptyDirRecursively(this->getNoPatientFolder());
+	}
 }
 
 void SessionStorageServiceImpl::clearPatientSilent()

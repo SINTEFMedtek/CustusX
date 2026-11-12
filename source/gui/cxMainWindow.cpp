@@ -22,7 +22,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPatientModelService.h"
 #include "cxViewService.h"
 #include "cxSessionStorageService.h"
-#include <QDir>
 #include <QMessageBox>
 #include "cxAudioImpl.h"
 #include "cxLayoutInteractor.h"
@@ -655,7 +654,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 bool MainWindow::offerToSaveSessionWithoutPatient()
 {
 	bool retval = true;
-	if (this->hasDataWithoutPatient())
+	if (mActions->hasDataWithoutPatient())
 	{
 		QMessageBox::StandardButton answer = QMessageBox::question(this, "Save as patient",
 			"No patient is selected, so the data of this session is deleted when the application closes.\n"
@@ -664,15 +663,6 @@ bool MainWindow::offerToSaveSessionWithoutPatient()
 		retval = answer == QMessageBox::Discard || (answer == QMessageBox::Save && mActions->saveSessionAsNewPatient());
 	}
 	return retval;
-}
-
-/** The loaded data, or US recordings, which are stored without being loaded. */
-bool MainWindow::hasDataWithoutPatient() const
-{
-	QString root = mServices->session()->getRootFolder();
-	bool data = !mServices->patient()->getDatas().empty();
-	bool recordings = !root.isEmpty() && !QDir(root + "/US_Acq").isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot);
-	return !mServices->session()->isValid() && (data || recordings);
 }
 
 QDockWidget* MainWindow::addAsDockWidget(QWidget* widget, QString groupname)

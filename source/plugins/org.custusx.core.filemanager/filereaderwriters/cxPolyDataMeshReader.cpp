@@ -83,16 +83,18 @@ std::vector<DataPtr> PolyDataMeshReader::read(const QString &filename)
 void PolyDataMeshReader::write(DataPtr data, const QString &filename)
 {
 	MeshPtr mesh = std::dynamic_pointer_cast<Mesh>(data);
-	if(!mesh)
+	if(mesh)
+	{
+		vtkPolyDataWriterPtr writer = vtkPolyDataWriterPtr::New();
+		writer->SetInputData(mesh->getVtkPolyData());
+		writer->SetFileName(cstring_cast(filename));
+		QDir().mkpath(QFileInfo(filename).path());
+		writer->Write();
+	}
+	else
 	{
 		reportError("Could not cast data to mesh");
-		return;
 	}
-	vtkPolyDataWriterPtr writer = vtkPolyDataWriterPtr::New();
-	writer->SetInputData(mesh->getVtkPolyData());
-	writer->SetFileName(cstring_cast(filename));
-	QDir().mkpath(QFileInfo(filename).path());
-	writer->Write();
 }
 
 PolyDataMeshReader::PolyDataMeshReader(PatientModelServicePtr patientModelService) :

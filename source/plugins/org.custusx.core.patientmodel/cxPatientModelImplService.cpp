@@ -129,7 +129,7 @@ void PatientModelImplService::warnIfNoPatient(DataPtr data, QString folder)
 	{
 		mWarnedNoPatient = true;
 		reportWarning(QString("No patient is selected, so %1 is stored in %2, which is deleted when the application closes. "
-							  "You can save the data as a patient when quitting. Creating or loading a patient removes it.")
+							  "Use New Patient, or save it as a patient when quitting, to keep the data. Loading a patient removes it.")
 					  .arg(data->getName()).arg(folder));
 	}
 }

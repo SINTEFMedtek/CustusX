@@ -26,6 +26,7 @@
 #include "cxNavigation.h"
 #include "cxImage.h"
 #include "cxPatientModelService.h"
+#include "cxTrackedStream.h"
 #include "cxViewService.h"
 #include "cxViewGroupData.h"
 #include "cxSessionStorageService.h"
@@ -264,20 +265,24 @@ void MainWindowActions::newPatientSlot(bool showDialog, bool useSimpleDialog)
 	if(useSimpleDialog)
 	{
 		QString patientName = getPatientNameFromUser();
-		if(patientName.isEmpty())
+		if(!patientName.isEmpty())
 		{
-			mServices->view()->enableRender(true);
-			return;
+			choosenDir = this->selectNewPatientFolder(showDialog, patientName);
 		}
-		choosenDir = this->selectNewPatientFolder(showDialog, patientName);
 	}
 	else
+	{
 		choosenDir = this->selectNewPatientFolder(showDialog);
+	}
 
 	if(!choosenDir.isEmpty())
 	{
 		this->increasePatientNumber();
-		mServices->session()->load(choosenDir);
+		bool kept = this->hasDataWithoutPatient() && mServices->session()->saveAs(choosenDir);
+		if (!kept)
+		{
+			mServices->session()->load(choosenDir);
+		}
 	}
 	mServices->view()->enableRender(true);
 }
@@ -297,6 +302,20 @@ bool MainWindowActions::saveSessionAsNewPatient()
 		this->increasePatientNumber();
 	}
 	return retval;
+}
+
+/** Live streams are not stored. */
+bool MainWindowActions::hasDataWithoutPatient() const
+{
+	QString root = mServices->session()->getRootFolder();
+	bool data = false;
+	std::map<QString, DataPtr> datas = mServices->patient()->getDatas();
+	for (std::map<QString, DataPtr>::iterator it = datas.begin(); it != datas.end(); ++it)
+	{
+		data = data || it->second->getType() != TrackedStream::getTypeName();
+	}
+	bool recordings = !root.isEmpty() && !QDir(root + "/US_Acq").isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot);
+	return !mServices->session()->isValid() && (data || recordings);
 }
 
 QString MainWindowActions::selectNewPatientFolder(bool showDialog, QString patientName)

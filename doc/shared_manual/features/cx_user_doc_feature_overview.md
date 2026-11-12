@@ -15,6 +15,14 @@ to important functions. The most important is the Workflow Buttons, which can be
 the main window to a specific state. The Menu (not shown in the image) also contains important 
 functions. 
  
+Patients {#feature_overview_patients}
+-----------------------------------------------------------
+All data is stored in a patient folder. Create one with `File->New Patient`, or load one with
+`File->Load Patient`. Data added before a patient is selected is stored in a temporary folder,
+which is deleted when the application closes, and the log warns about this. `File->New Patient`
+keeps that data in the new patient, and when quitting you are asked to save it as a new patient.
+Loading a patient removes it.
+
 View Layout {#feature_overview_view_layouts}
 -----------------------------------------------------------
 

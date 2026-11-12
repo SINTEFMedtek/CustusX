@@ -98,4 +98,5 @@ TEST_CASE("SessionStorage: the data of a session without a patient can be saved 
 	CHECK_FALSE(session->isValid());
 	cx::removeNonemptyDirRecursively(folder);
 }
+
 }//cxtest
