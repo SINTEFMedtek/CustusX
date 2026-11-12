@@ -33,6 +33,7 @@ class cxGui_EXPORT MainWindowActions : public QObject
 public:
 	MainWindowActions(VisServicesPtr services, QWidget* parent);
 	QAction* getAction(QString uid);
+	bool saveSessionAsNewPatient(); ///< Saves the data of a session without a patient in a new patient folder. False if cancelled or failed
 
 private slots:
 	// File menu
@@ -99,6 +100,7 @@ private:
 											 QKeySequence shortcut, QString help,
 						  T triggerSlot);
 	QString selectNewPatientFolder(bool showDialog = true, QString patientName = "");
+	void increasePatientNumber();
 };
 
 } // namespace cx

@@ -46,7 +46,6 @@ bool copyRecursively(QString sourceDir, QString destinationDir, bool overWriteDi
 															  QDir::NoDotAndDotDot))
 	{
 		QString destinationPath = destinationDir + "/" + directoryName;
-		originDirectory.mkpath(destinationPath);
 		copyRecursively(sourceDir + "/" + directoryName, destinationPath, overWriteDirectory);
 	}
 

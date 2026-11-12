@@ -110,6 +110,9 @@ private:
 	ActiveDataPtr mActiveData;
 
 	std::vector<QString> mUnavailableData;
+	bool mWarnedNoPatient;
+
+	void warnIfNoPatient(DataPtr data, QString folder);
 
 	void disconnectProbes();
 	void connectProbes();

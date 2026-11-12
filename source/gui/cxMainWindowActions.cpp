@@ -276,13 +276,27 @@ void MainWindowActions::newPatientSlot(bool showDialog, bool useSimpleDialog)
 
 	if(!choosenDir.isEmpty())
 	{
-		// Update global patient number
-		int patientNumber = settings()->value("globalPatientNumber").toInt();
-		settings()->setValue("globalPatientNumber", ++patientNumber);
-
+		this->increasePatientNumber();
 		mServices->session()->load(choosenDir);
 	}
 	mServices->view()->enableRender(true);
+}
+
+void MainWindowActions::increasePatientNumber()
+{
+	int patientNumber = settings()->value("globalPatientNumber").toInt();
+	settings()->setValue("globalPatientNumber", ++patientNumber);
+}
+
+bool MainWindowActions::saveSessionAsNewPatient()
+{
+	QString folder = this->selectNewPatientFolder();
+	bool retval = !folder.isEmpty() && mServices->session()->saveAs(folder);
+	if (retval)
+	{
+		this->increasePatientNumber();
+	}
+	return retval;
 }
 
 QString MainWindowActions::selectNewPatientFolder(bool showDialog, QString patientName)

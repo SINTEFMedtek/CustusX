@@ -48,6 +48,7 @@ public:
 
 	virtual void load(QString dir) = 0; ///< load session from dir, or create new session in this location if none exist
 	virtual void save() = 0; ///< Save all application data to XML file
+	virtual bool saveAs(QString dir) = 0; ///< Save the session, also one without a patient, as a new patient in dir, which becomes the active patient. The data is kept. False if dir exists or cannot be written
 	virtual void clear() = 0;
 	virtual bool isValid() const = 0;
 	virtual QString getRootFolder() const = 0;

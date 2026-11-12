@@ -35,7 +35,8 @@ namespace cx
 {
 
 PatientModelImplService::PatientModelImplService(ctkPluginContext *context) :
-	mContext(context)
+	mContext(context),
+	mWarnedNoPatient(false)
 {
 	this->createInterconnectedDataAndSpace();
 
@@ -49,6 +50,7 @@ PatientModelImplService::PatientModelImplService(ctkPluginContext *context) :
 	connect(mDataService.get(), &DataManager::landmarkPropertiesChanged, this, &PatientModelService::landmarkPropertiesChanged);
 
 	connect(this->patientData().get(), &PatientData::patientChanged, this, &PatientModelService::patientChanged);
+	connect(this->patientData().get(), &PatientData::patientChanged, this, [this]() { mWarnedNoPatient = false; });
 
 	connect(mTrackingService.get(), &TrackingService::stateChanged, this, &PatientModelImplService::probesChanged);
 
@@ -114,9 +116,22 @@ PatientModelImplService::~PatientModelImplService()
 void PatientModelImplService::insertData(DataPtr data, bool overWrite)
 {
 	QString outputBasePath = this->patientData()->getActivePatientFolder();
+	this->warnIfNoPatient(data, outputBasePath);
 
 	this->dataService()->loadData(data, overWrite);
 	data->save(outputBasePath, mFileManagerService);
+}
+
+/** Once, until a patient is created or loaded. */
+void PatientModelImplService::warnIfNoPatient(DataPtr data, QString folder)
+{
+	if (!this->isPatientValid() && !mWarnedNoPatient)
+	{
+		mWarnedNoPatient = true;
+		reportWarning(QString("No patient is selected, so %1 is stored in %2, which is deleted when the application closes. "
+							  "You can save the data as a patient when quitting. Creating or loading a patient removes it.")
+					  .arg(data->getName()).arg(folder));
+	}
 }
 
 DataPtr PatientModelImplService::createData(QString type, QString uid, QString name)
