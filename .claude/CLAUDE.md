@@ -185,6 +185,10 @@ Before pushing, run a code review of the commits that are about to be pushed (Cl
 
 Before a branch goes to a merge request, also run a code review of its whole diff against the target branch. Fix the real findings before the MR is created or reviewed. In both cases, say what the review found and what was fixed.
 
+**Merge request texts close their issues**
+
+A merge request text must close each issue the MR completes, with a GitLab closing line such as `Closes #70` (an issue in the same project) or `Closes custusx/CustusS#716` (an issue in another project). Mention issues that the MR only partly handles as `Related:`, so they are not closed by mistake. When several MRs in different repos complete one issue, close it from the MR that is merged last.
+
 **Squashing/amending unpushed commits**
 
 If you need to correct or fold together commits you just made, it's fine to squash or amend them as long as none of them have been pushed to the remote yet (check with `git status`/`git log @{u}..HEAD`, or the fact that the branch was just created locally). Never do this to a commit that has already been pushed — that rewrites history other clones, MRs, or CI may already have fetched; add a new commit on top instead.
