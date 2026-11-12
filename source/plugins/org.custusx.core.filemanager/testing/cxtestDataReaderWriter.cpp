@@ -38,6 +38,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDicomConverter.h"
 #include "cxLogicManager.h"
 #include "cxDICOMReader.h"
+#include "cxMesh.h"
+#include "cxPatientModelService.h"
+#include "cxPolyDataMeshReader.h"
+#include "cxStlMeshReader.h"
+#include <QTemporaryDir>
+#include <vtkPolyData.h>
+#include <vtkSphereSource.h>
 #include "cxPatientModelService.h"
 
 typedef QSharedPointer<ctkDICOMDatabase> ctkDICOMDatabasePtr;
@@ -203,5 +210,21 @@ TEST_CASE("DICOMReader: Create and delete database files", "[unit]")
 
 	reader.deleteDatabase(database);
 	CHECK(dir.isEmpty());
+}
+TEST_CASE("Mesh writers: create the folder of the file", "[unit]")
+{
+	QTemporaryDir temp;
+	REQUIRE(temp.isValid());
+	vtkSmartPointer<vtkSphereSource> sphere = vtkSmartPointer<vtkSphereSource>::New();
+	sphere->Update();
+	cx::MeshPtr mesh(new cx::Mesh("mesh", "mesh", sphere->GetOutput()));
+
+	QString vtkFile = temp.path() + "/NoPatient/Images/mesh.vtk";
+	cx::PolyDataMeshReader(cx::PatientModelService::getNullObject()).write(mesh, vtkFile);
+	CHECK(QFileInfo(vtkFile).size() > 0);
+
+	QString stlFile = temp.path() + "/other/mesh.stl";
+	cx::StlMeshReader(cx::PatientModelService::getNullObject()).write(mesh, stlFile);
+	CHECK(QFileInfo(stlFile).size() > 0);
 }
 } //cxtest

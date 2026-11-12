@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPolyDataMeshReader.h"
 #include <memory>
 
+#include <QDir>
 #include <QFileInfo>
 #include <vtkPolyDataReader.h>
 #include <vtkPolyDataWriter.h>
@@ -83,12 +84,14 @@ void PolyDataMeshReader::write(DataPtr data, const QString &filename)
 {
 	MeshPtr mesh = std::dynamic_pointer_cast<Mesh>(data);
 	if(!mesh)
+	{
 		reportError("Could not cast data to mesh");
+		return;
+	}
 	vtkPolyDataWriterPtr writer = vtkPolyDataWriterPtr::New();
 	writer->SetInputData(mesh->getVtkPolyData());
 	writer->SetFileName(cstring_cast(filename));
-
-	writer->Update();
+	QDir().mkpath(QFileInfo(filename).path());
 	writer->Write();
 }
 

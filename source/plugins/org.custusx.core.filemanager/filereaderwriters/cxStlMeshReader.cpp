@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxStlMeshReader.h"
 #include <memory>
 
+#include <QDir>
 #include <QFileInfo>
 #include <vtkSTLReader.h>
 #include "cxTypeConversions.h"
@@ -94,12 +95,14 @@ void StlMeshReader::write(DataPtr data, const QString &filename)
 {
 	MeshPtr mesh = std::dynamic_pointer_cast<Mesh>(data);
 	if(!mesh)
+	{
 		reportError("Could not cast data to mesh");
+		return;
+	}
 	vtkSTLWriterPtr writer = vtkSTLWriterPtr::New();
 	writer->SetInputData(mesh->getVtkPolyData());
 	writer->SetFileName(cstring_cast(filename));
-
-	writer->Update();
+	QDir().mkpath(QFileInfo(filename).path());
 	writer->Write();
 }
 
