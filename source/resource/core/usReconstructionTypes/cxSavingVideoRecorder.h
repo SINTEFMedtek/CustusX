@@ -79,6 +79,7 @@ protected:
 	QFile mTimestampsFile;
 	bool mCompressed;
 	bool mWriteColor;
+	bool mWarnedColor;
 	/**
 	  * Save the images to disk
 	  */

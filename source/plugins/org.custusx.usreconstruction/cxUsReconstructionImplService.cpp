@@ -274,6 +274,7 @@ ReconstructCore::InputParams UsReconstructionImplService::createCoreParameters()
 	par.mAlgoSettings = mSettings.getElement("algorithms", par.mAlgorithmUid).cloneNode(true).toElement();
 	par.mShaderPath = mShaderPath;
 	par.mAngio = mParams->getAngioAdapter()->getValue();
+	par.mAngioColorDifference = mParams->getParameter("Angio color difference")->getValueAsVariant().toDouble();
 	par.mTransferFunctionPreset = mParams->getPresetTFAdapter()->getValue();
 	par.mMaxOutputVolumeSize = mParams->getMaxVolumeSize()->getValue();
 	par.mExtraTimeCalibration = mParams->getTimeCalibration()->getValue();

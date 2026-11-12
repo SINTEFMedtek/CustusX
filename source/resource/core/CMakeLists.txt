@@ -256,6 +256,7 @@ cx_add_class(cxResource_SOURCE
 
   usReconstructionTypes/cxUsReconstructionFileMaker
   usReconstructionTypes/cxUsReconstructionFileReader
+  usReconstructionTypes/cxColorPixels
   usReconstructionTypes/cxUSFrameData
   usReconstructionTypes/cxUSReconstructInputData
   usReconstructionTypes/cxUSReconstructInputDataAlgoritms

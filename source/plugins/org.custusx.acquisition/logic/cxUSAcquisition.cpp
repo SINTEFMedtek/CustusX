@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxUSAcquisition.h"
 
+#include "cxColorPixels.h"
 #include "cxBoolProperty.h"
 
 #include "cxSettings.h"
@@ -154,11 +155,12 @@ void USAcquisition::recordStarted()
 	this->getReconstructer()->selectData(USReconstructInputData()); // clear old data in reconstructeer
 
 	ToolPtr tool = this->getServices()->tracking()->getFirstProbe();
-	mCore->setWriteColor(this->getWriteColor());
+	std::vector<VideoSourcePtr> sources = this->getRecordingVideoSources(tool);
+	mCore->setWriteColor(this->getWriteColor(sources));
 	mCore->startRecord(mBase->getLatestSession(),
 										 tool,
 										 this->getServices()->tracking()->getReferenceTool(),
-										 this->getRecordingVideoSources(tool),
+										 sources,
 										 this->getServices()->file());
 }
 
@@ -218,11 +220,17 @@ std::vector<VideoSourcePtr> USAcquisition::getRecordingVideoSources(ToolPtr tool
 	return retval;
 }
 
-bool USAcquisition::getWriteColor()
+/** Colors, e.g. Doppler, in the video when the recording starts are saved, also with 8 bit acquisition data. */
+bool USAcquisition::getWriteColor(const std::vector<VideoSourcePtr>& sources)
 {
 	PropertyPtr angio = this->getReconstructer()->getParam("Angio data");
+	double colorDifference = this->getReconstructer()->getParam("Angio color difference")->getValueAsVariant().toDouble();
 	bool writeColor = angio->getValueAsVariant().toBool()
 	        ||  !settings()->value("Ultrasound/8bitAcquisitionData").toBool();
+	for (unsigned i = 0; !writeColor && i < sources.size(); ++i)
+	{
+		writeColor = sources[i] && hasColorPixels(sources[i]->getVtkImageData(), colorDifference);
+	}
 	return writeColor;
 }
 

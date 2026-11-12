@@ -16,6 +16,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <memory>
 
 #include "cxBoundingBox3D.h"
+#include "cxColorPixels.h"
 #include "cxForwardDeclarations.h"
 #include "cxReconstructedOutputVolumeParams.h"
 
@@ -54,6 +55,7 @@ public:
 			mMaskReduce(0),
 			mFlipImages(false),
 			mAngio(false),
+			mAngioColorDifference(cDefaultMinColorDifference),
 			mMaxOutputVolumeSize(1024*1024),
 			mWriteProcessedPositions(false)
 		{}
@@ -76,6 +78,7 @@ public:
 //		QString mOutputBasePath;///< Global path where the relative path starts, for the output image
 		QString mShaderPath; ///< name of shader folder
 		bool mAngio; ///< true for angio data, false is B-mode.
+		double mAngioColorDifference; ///< Angio pixels have color channels that differ by more than this share (0-1) of the 0-255 range
 		QString mTransferFunctionPreset;
 		double mMaxOutputVolumeSize;
 		/** Write the positions as used by the reconstruction (after filtering, time lag and any correction by the

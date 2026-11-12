@@ -24,6 +24,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxTypeConversions.h"
 #include "cxLogger.h"
+#include "cxColorPixels.h"
 #include "cxSettings.h"
 #include "cxXmlOptionItem.h"
 #include "cxImageDataContainer.h"
@@ -42,7 +43,8 @@ VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFo
 	mCancel(false),
 	mTimestampsFile(saveFolder+"/"+prefix+".fts"),
 	mCompressed(compressed),
-	mWriteColor(writeColor)
+	mWriteColor(writeColor),
+	mWarnedColor(false)
 {
 	this->setObjectName("org.custusx.resource.videorecordersave"); // becomes the thread name
 }
@@ -113,6 +115,12 @@ void VideoRecorderSaveThread::write(VideoRecorderSaveThread::DataType data)
 	// convert to 8 bit data if applicable.
 	if (!mWriteColor && data.mImage->GetNumberOfScalarComponents()>2)
 	{
+		if (!mWarnedColor && hasColorPixels(data.mImage))
+		{
+			mWarnedColor = true;
+			reportWarning(QString("%1: the video got colors, e.g. Doppler, after the recording started, and this recording is saved as grayscale. "
+								  "Start the recording with the colors on, or turn on Angio data or 24 bit acquisition data, to save them").arg(mPrefix));
+		}
 		  vtkSmartPointer<vtkImageLuminance> luminance = vtkSmartPointer<vtkImageLuminance>::New();
 		  luminance->SetInputData(data.mImage);
 		  luminance->Update();

@@ -26,6 +26,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImageDataContainer.h"
 #include "cxVolumeHelpers.h"
 #include "cxLogger.h"
+#include "cxColorPixels.h"
 #include "cxFileManagerService.h"
 #include "cxImage.h"
 
@@ -226,7 +227,7 @@ USFrameDataPtr USFrameData::create(QString name, std::vector<vtkImageDataPtr> fr
 
 
 USFrameData::USFrameData() :
-		mCropbox(0,0,0,0,0,0), mPurgeInput(true), mKeepGrayscaleFrames(false)
+		mCropbox(0,0,0,0,0,0), mPurgeInput(true), mKeepGrayscaleFrames(false), mMinColorDifference(cDefaultMinColorDifference)
 {
 }
 
@@ -434,24 +435,9 @@ vtkImageDataPtr USFrameData::useAngio(vtkImageDataPtr inData, vtkImageDataPtr gr
 		{
 			for (int x=0; x<=maxX; x++)
 			{
-				//Look at 3 scalar components at the same time (RGB),
-				//if color is grayscale or close to grayscale: set to zero.
-
-				if (((*inPtr) == (*(inPtr + 1))) && ((*inPtr) == (*(inPtr + 2))))
+				if (!isColorPixel(inPtr[0], inPtr[1], inPtr[2], mMinColorDifference))
 				{
 					(*outPtr) = 0;
-				}
-				else
-				{
-					// strong check: look for near-gray values and remove them.
-					double r = inPtr[0];
-					double g = inPtr[1];
-					double b = inPtr[2];
-					int metric = (fabs(r-g) + fabs(r-b) + fabs(g-b)) / 3; // average absolute diff must be less than or equal to this
-//					std::cout << QString("  %1,%2,%3 \t %4, %5 -- %6").arg(int(inPtr[0])).arg(int(inPtr[1])).arg(int(inPtr[2])).arg(idxR).arg(idxY).arg(metric) << std::endl;
-					if (metric <= 3)
-						(*outPtr) = 0;
-
 				}
 				//Assume the outVolume is treated with the luminance filter first
 				outPtr++;
@@ -468,6 +454,11 @@ vtkImageDataPtr USFrameData::useAngio(vtkImageDataPtr inData, vtkImageDataPtr gr
 void USFrameData::setPurgeInputDataAfterInitialize(bool value)
 {
 	mPurgeInput = value;
+}
+
+void USFrameData::setMinColorDifference(double ratio)
+{
+	mMinColorDifference = ratio;
 }
 
 void USFrameData::setKeepGrayscaleFrames(bool keep)

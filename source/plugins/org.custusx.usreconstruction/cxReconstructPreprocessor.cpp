@@ -81,6 +81,7 @@ ReconstructPreprocessor::~ReconstructPreprocessor()
 std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInput(std::vector<bool> angio)
 {
 
+	mFileData.mUsRaw->setMinColorDifference(mInput.mAngioColorDifference);
 	std::vector<std::vector<vtkImageDataPtr> > frames = mFileData.mUsRaw->initializeFrames(angio);
 
 	if (mInput.mFlipImages) // The probe geometry is mirrored in flipProbeDefinitionLaterally(), so the mask and the frame positions match
