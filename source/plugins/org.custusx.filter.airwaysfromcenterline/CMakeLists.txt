@@ -10,6 +10,8 @@ set(PLUGIN_export_directive "${PROJECT_NAME}_EXPORT")
 set(PLUGIN_SRCS
     cxAirwaysFromCenterline.h
     cxAirwaysFromCenterline.cpp
+    cxAirwayWallDetail.h
+    cxAirwayWallDetail.cpp
     cxFilterAirwaysFromCenterlinePluginActivator.cpp
     cxAirwaysFromCenterlineFilterService.cpp
 )

@@ -104,6 +104,17 @@ void GraphicalGeometric::setTransformOffset(Transform3D rMrr)
 	this->transformChangedSlot();
 }
 
+namespace
+{
+/// RGB(A) colors as point scalars, not other point scalars such as the contour value
+bool hasPointColors(vtkPolyDataPtr polyData)
+{
+	vtkDataArray* scalars = polyData ? polyData->GetPointData()->GetScalars() : nullptr;
+	int components = scalars ? scalars->GetNumberOfComponents() : 0;
+	return scalars && scalars->GetDataType() == VTK_UNSIGNED_CHAR && (components == 3 || components == 4);
+}
+} // namespace
+
 void GraphicalGeometric::meshChangedSlot()
 {
 	mGraphicalGlyph3DDataPtr->setVisibility(mMesh->showGlyph());
@@ -125,7 +136,14 @@ void GraphicalGeometric::meshChangedSlot()
 	if(mMesh->getUseColorFromPolydataScalars())
 	{
 		mGraphicalPolyDataPtr->setScalarVisibility(true);
-		mGraphicalPolyDataPtr->setScalarModeToUseCellData();
+		if(hasPointColors(mMesh->getVtkPolyData())) // Point colors give smooth color transitions
+		{
+			mGraphicalPolyDataPtr->setScalarModeToUsePointData();
+		}
+		else
+		{
+			mGraphicalPolyDataPtr->setScalarModeToUseCellData();
+		}
 	}
 	else
 	{

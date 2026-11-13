@@ -239,6 +239,7 @@ extern cxResource_EXPORT const char* TRACKING_SYSTEM_IMPLEMENTATION_NDI;
 		otPULMONARY_VEINS,
 		otAIRWAYS_ENHANCED,
 		otAIRWAYS_ENHANCED_COPY,
+		otAIRWAYS_ENHANCED_DETAILED, ///< Airway walls with cartilage rings and membranous wall, for the virtual bronchoscopy
 		otCENTERLINES,
 		otAIRWAYS_CENTERLINES,
 		otROUTE_TO_TARGET,

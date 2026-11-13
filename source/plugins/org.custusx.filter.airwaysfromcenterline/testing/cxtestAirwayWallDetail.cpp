@@ -1,0 +1,357 @@
+/*=========================================================================
+This file is part of CustusX, an Image Guided Therapy Application.
+
+Copyright (c) SINTEF Department of Medical Technology.
+All rights reserved.
+
+CustusX is released under a BSD 3-Clause license.
+
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
+=========================================================================*/
+
+#include "catch.hpp"
+#include <cmath>
+#include <vtkPolyData.h>
+#include <vtkPointData.h>
+#include <vtkPoints.h>
+#include <vtkCellArray.h>
+#include <vtkDataArray.h>
+#include <vtkPolyDataWriter.h>
+#include <vtkPolyDataReader.h>
+#include "cxAirwayWallDetail.h"
+#include "cxBranchList.h"
+#include "cxBranch.h"
+#include "cxVector3D.h"
+#include "cxTransform3D.h"
+
+namespace cxtest
+{
+
+namespace
+{
+const double tubeRadius = 8.0; //mm
+const double tubeLength = 100.0; //mm
+
+// Tube around the z axis from z=0 to z=tubeLength, in d-space. The radius can be corrugated along z.
+vtkPolyDataPtr createTube_d(cx::Transform3D rMd, double corrugation = 0, double radius0 = tubeRadius, int numberOfSides = 72)
+{
+	const int numberOfRings = 401;
+	cx::Transform3D dMr = rMd.inverse();
+	vtkPointsPtr points = vtkPointsPtr::New();
+	for(int i = 0; i < numberOfRings; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			double angle = 2.0*M_PI*j/numberOfSides;
+			double z = tubeLength*i/(numberOfRings - 1);
+			double radius = radius0 + corrugation*std::sin(2.0*M_PI*z/2.0);
+			cx::Vector3D p_r(radius*std::cos(angle), radius*std::sin(angle), z);
+			points->InsertNextPoint(dMr.coord(p_r).data());
+		}
+	}
+	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
+	for(int i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j;
+			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
+			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
+			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
+			polys->InsertNextCell(3, triangle1);
+			polys->InsertNextCell(3, triangle2);
+		}
+	}
+	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
+	retval->SetPoints(points);
+	retval->SetPolys(polys);
+	return retval;
+}
+
+// Trachea along the tube axis in r-space, starting at the top (superior, +z) and running inferior
+cx::BranchListPtr createTrachea_r(double radius = tubeRadius)
+{
+	Eigen::MatrixXd positions(3, 101);
+	for(int i = 0; i < positions.cols(); ++i)
+	{
+		positions.col(i) = Eigen::Vector3d(0, 0, tubeLength - i);
+	}
+	cx::BranchPtr trachea(new cx::Branch());
+	trachea->setPositions(positions);
+	trachea->setRadius(Eigen::VectorXd::Constant(positions.cols(), radius));
+	cx::BranchListPtr retval(new cx::BranchList());
+	retval->addBranch(trachea);
+	return retval;
+}
+
+vtkIdType findClosestPoint(vtkPolyDataPtr polyData, cx::Vector3D position)
+{
+	vtkIdType retval = 0;
+	double minDistance = std::numeric_limits<double>::max();
+	for(vtkIdType i = 0; i < polyData->GetNumberOfPoints(); ++i)
+	{
+		double distance = (cx::Vector3D(polyData->GetPoint(i)) - position).length();
+		if(distance < minDistance)
+		{
+			minDistance = distance;
+			retval = i;
+		}
+	}
+	return retval;
+}
+
+double arrayValue(vtkPolyDataPtr polyData, const char* name, vtkIdType id)
+{
+	vtkDataArray* array = polyData->GetPointData()->GetArray(name);
+	REQUIRE(array);
+	return array->GetTuple1(id);
+}
+
+void checkTracheaParametrization(cx::Transform3D rMd)
+{
+	vtkPolyDataPtr tube_d = createTube_d(rMd);
+	cx::AirwayWallDetail::addParametrization(tube_d, rMd, createTrachea_r());
+	cx::Transform3D dMr = rMd.inverse();
+
+	vtkIdType posterior = findClosestPoint(tube_d, dMr.coord(cx::Vector3D(0, tubeRadius, 50)));
+	vtkIdType left = findClosestPoint(tube_d, dMr.coord(cx::Vector3D(tubeRadius, 0, 50)));
+	vtkIdType anterior = findClosestPoint(tube_d, dMr.coord(cx::Vector3D(0, -tubeRadius, 50)));
+
+	CHECK(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::thetaArrayName(), posterior) - (0)) < 1e-4); // vtkPoints are single precision
+	CHECK(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::thetaArrayName(), left) - (M_PI/2)) < 1e-4); // vtkPoints are single precision
+	CHECK(std::abs(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::thetaArrayName(), anterior)) - (M_PI)) < 1e-4); // vtkPoints are single precision
+	CHECK(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::sArrayName(), posterior) - (50)) < 1e-4); // vtkPoints are single precision
+	CHECK(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::rLocalArrayName(), posterior) - (tubeRadius)) < 1e-4); // vtkPoints are single precision
+	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::generationArrayName(), posterior) == 1);
+	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::branchIdArrayName(), posterior) == 0);
+	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::bifurcationWeightArrayName(), posterior) == Approx(1));
+}
+} // namespace
+
+TEST_CASE("AirwayWallDetail: generation weight is full in trachea and main bronchi and none from generation 5", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	CHECK(cx::AirwayWallDetail::generationWeight(1) == Approx(1));
+	CHECK(cx::AirwayWallDetail::generationWeight(2) == Approx(1));
+	CHECK(cx::AirwayWallDetail::generationWeight(3) == Approx(0.5));
+	CHECK(cx::AirwayWallDetail::generationWeight(4) == Approx(0.25));
+	CHECK(cx::AirwayWallDetail::generationWeight(5) == Approx(0));
+	CHECK(cx::AirwayWallDetail::generationWeight(0) == Approx(0));
+}
+
+TEST_CASE("AirwayWallDetail: no cartilage in the posterior membranous sector", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::AirwayWallDetailParameters parameters;
+	CHECK(cx::AirwayWallDetail::cartilageMask(0, parameters) == Approx(0));
+	CHECK(cx::AirwayWallDetail::cartilageMask(M_PI/4, parameters) == Approx(0));
+	CHECK(cx::AirwayWallDetail::cartilageMask(-M_PI/4, parameters) == Approx(0));
+	CHECK(cx::AirwayWallDetail::cartilageMask(parameters.membranousAngle/2, parameters) == Approx(0.5));
+	CHECK(cx::AirwayWallDetail::cartilageMask(M_PI/2, parameters) == Approx(1));
+	CHECK(cx::AirwayWallDetail::cartilageMask(M_PI, parameters) == Approx(1));
+	CHECK(cx::AirwayWallDetail::cartilageMask(3*M_PI, parameters) == Approx(1));
+}
+
+TEST_CASE("AirwayWallDetail: bifurcation weight is zero at bifurcations only", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::AirwayWallDetailParameters parameters;
+	double radius = 4;
+	double fade = parameters.bifurcationDistance*radius;
+	CHECK(cx::AirwayWallDetail::bifurcationWeight(0, 50, radius, true, true, parameters) == Approx(0));
+	CHECK(cx::AirwayWallDetail::bifurcationWeight(50, 50, radius, true, true, parameters) == Approx(0));
+	CHECK(cx::AirwayWallDetail::bifurcationWeight(25, 50, radius, true, true, parameters) == Approx(1));
+	CHECK(cx::AirwayWallDetail::bifurcationWeight(fade/2, 50, radius, true, true, parameters) == Approx(0.5));
+	CHECK(cx::AirwayWallDetail::bifurcationWeight(0, 50, radius, false, true, parameters) == Approx(1)); // top of trachea
+	CHECK(cx::AirwayWallDetail::bifurcationWeight(50, 50, radius, true, false, parameters) == Approx(1)); // end of a terminal branch
+}
+
+TEST_CASE("AirwayWallDetail: rings are deterministic and cover the branch with the given pitch", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::AirwayWallDetailParameters parameters;
+	std::vector<cx::AirwayRing> rings = cx::AirwayWallDetail::createRings(100, 1, 7, parameters);
+	std::vector<cx::AirwayRing> again = cx::AirwayWallDetail::createRings(100, 1, 7, parameters);
+	std::vector<cx::AirwayRing> otherSeed = cx::AirwayWallDetail::createRings(100, 1, 8, parameters);
+
+	REQUIRE(rings.size() == again.size());
+	REQUIRE(rings.size() > 15);
+	CHECK(rings.front().center <= 0);
+	double coveredLength = rings.back().center + parameters.ringPitch*(1 + parameters.ringPitchVariation);
+	CHECK(coveredLength >= 100);
+	CHECK(rings[3].center != Approx(otherSeed[3].center));
+	for(size_t i = 0; i < rings.size(); ++i)
+	{
+		CHECK(rings[i].center == again[i].center);
+		CHECK(rings[i].width >= parameters.ringWidth*(1 - parameters.ringWidthVariation));
+		CHECK(rings[i].width <= parameters.ringWidth*(1 + parameters.ringWidthVariation));
+		if(i > 0)
+		{
+			double pitch = rings[i].center - rings[i-1].center;
+			CHECK(pitch >= parameters.ringPitch*(1 - parameters.ringPitchVariation) - 1e-9);
+			CHECK(pitch <= parameters.ringPitch*(1 + parameters.ringPitchVariation) + 1e-9);
+		}
+	}
+}
+
+TEST_CASE("AirwayWallDetail: ring profile is a raised cosine ridge with breaks", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::AirwayRing ring;
+	ring.center = 10;
+	ring.width = 3;
+	std::vector<cx::AirwayRing> rings(1, ring);
+	CHECK(cx::AirwayWallDetail::ringProfile(10, 1, rings) == Approx(1));
+	CHECK(cx::AirwayWallDetail::ringProfile(10.75, 1, rings) == Approx(0.5));
+	CHECK(cx::AirwayWallDetail::ringProfile(11.6, 1, rings) == Approx(0));
+	CHECK(cx::AirwayWallDetail::ringProfile(5, 1, rings) == Approx(0));
+
+	rings[0].hasBreak = true;
+	rings[0].breakTheta = 2;
+	rings[0].breakHalfWidth = 0.3;
+	CHECK(cx::AirwayWallDetail::ringProfile(10, 2, rings) == Approx(0));
+	CHECK(cx::AirwayWallDetail::ringProfile(10, 2.5, rings) == Approx(1));
+}
+
+TEST_CASE("AirwayWallDetail: membranous wall only in trachea and main bronchi", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	CHECK(cx::AirwayWallDetail::hasMembranousWall(1));
+	CHECK(cx::AirwayWallDetail::hasMembranousWall(2));
+	CHECK_FALSE(cx::AirwayWallDetail::hasMembranousWall(3));
+	CHECK_FALSE(cx::AirwayWallDetail::hasMembranousWall(0));
+}
+
+TEST_CASE("AirwayWallDetail: membranous folds only in the posterior sector", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::AirwayWallDetailParameters parameters;
+	CHECK(cx::AirwayWallDetail::membranousFolds(0, 8, parameters) == Approx(parameters.foldAmplitude));
+	CHECK(std::abs(cx::AirwayWallDetail::membranousFolds(parameters.foldSpacing/2/8, 8, parameters) - (0)) < 1e-9);
+	CHECK(cx::AirwayWallDetail::membranousFolds(M_PI, 8, parameters) == Approx(0));
+}
+
+TEST_CASE("AirwayWallDetail: theta is zero posterior and positive to the patient's left in the trachea", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	SECTION("Mesh in reference space")
+	{
+		checkTracheaParametrization(cx::Transform3D::Identity());
+	}
+	SECTION("Mesh in a rotated and translated data space")
+	{
+		cx::Transform3D rMd = cx::createTransformTranslate(cx::Vector3D(-166, -292, -250))*cx::createTransformRotateZ(M_PI/3)*cx::createTransformRotateX(0.4);
+		checkTracheaParametrization(rMd);
+	}
+}
+
+TEST_CASE("AirwayWallDetail: detailed mesh has rings anteriorly, a smooth membranous wall posteriorly and point colors", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	cx::AirwayWallDetailParameters parameters;
+	parameters.surfaceSmoothing = 0;
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r(), parameters);
+	vtkPolyDataPtr again = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r(), parameters);
+
+	REQUIRE(detailed->GetNumberOfPoints() == tube->GetNumberOfPoints());
+	REQUIRE(detailed->GetPointData()->GetScalars());
+	CHECK(detailed->GetPointData()->GetScalars()->GetNumberOfComponents() == 3);
+	CHECK(detailed->GetPointData()->GetNormals());
+
+	double maxAnteriorDepth = 0;
+	double maxPosteriorDepth = 0;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		double depth = tubeRadius - std::sqrt(p[0]*p[0] + p[1]*p[1]); // inward displacement
+		CHECK(depth >= -1e-5); // vtkPoints are single precision
+		double theta = std::atan2(p[0], p[1]);
+		if(std::abs(theta) > 2.5)
+		{
+			maxAnteriorDepth = std::max(maxAnteriorDepth, depth);
+		}
+		if(std::abs(theta) < 0.5)
+		{
+			maxPosteriorDepth = std::max(maxPosteriorDepth, depth);
+		}
+		CHECK(p[0] == again->GetPoint(i)[0]);
+	}
+	CHECK(maxAnteriorDepth == Approx(parameters.ringAmplitude).epsilon(0.05));
+	CHECK(maxPosteriorDepth <= parameters.foldAmplitude + 1e-5);
+	CHECK(maxPosteriorDepth > 0);
+}
+
+TEST_CASE("AirwayWallDetail: corrugations of the segmented surface are smoothed", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	double corrugation = 0.3;
+	vtkPolyDataPtr tube = createTube_d(rMd, corrugation);
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r(), parameters);
+
+	double minRadius = std::numeric_limits<double>::max();
+	double maxRadius = 0;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		if(p[2] > 20 && p[2] < 80)
+		{
+			double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
+			minRadius = std::min(minRadius, radius);
+			maxRadius = std::max(maxRadius, radius);
+		}
+	}
+	double remainingCorrugation = maxRadius - minRadius;
+	double meanRadius = (maxRadius + minRadius)/2;
+	CHECK(remainingCorrugation < 0.2*2*corrugation);
+	CHECK(meanRadius == Approx(tubeRadius).epsilon(0.01));
+}
+
+TEST_CASE("AirwayWallDetail: detailed mesh stores the version that made it, also after save and load", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r());
+
+	vtkSmartPointer<vtkPolyDataWriter> writer = vtkSmartPointer<vtkPolyDataWriter>::New();
+	writer->SetInputData(detailed);
+	writer->WriteToOutputStringOn();
+	writer->Write();
+	vtkSmartPointer<vtkPolyDataReader> reader = vtkSmartPointer<vtkPolyDataReader>::New();
+	reader->ReadFromInputStringOn();
+	reader->SetInputString(writer->GetOutputStdString());
+	reader->Update();
+
+	CHECK(cx::AirwayWallDetail::getVersion(tube) == 0);
+	CHECK(cx::AirwayWallDetail::getVersion(detailed) == cx::AirwayWallDetail::currentVersion());
+	CHECK(cx::AirwayWallDetail::getVersion(reader->GetOutput()) == cx::AirwayWallDetail::currentVersion());
+	CHECK(cx::AirwayWallDetail::currentVersion() > 0);
+}
+
+TEST_CASE("AirwayWallDetail: smoothing does not shrink thin peripheral airways", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	double radius = 1.0;
+	double corrugation = 0.1;
+	vtkPolyDataPtr tube = createTube_d(rMd, corrugation, radius, 16); // about the 0.4 mm resolution of the airway wall mesh
+
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r(radius), parameters);
+
+	double sum = 0;
+	int count = 0;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		if(p[2] > 20 && p[2] < 80)
+		{
+			sum += std::sqrt(p[0]*p[0] + p[1]*p[1]);
+			++count;
+		}
+	}
+	REQUIRE(count > 0);
+	double meanRadius = sum/count;
+	CHECK(meanRadius == Approx(radius).epsilon(0.03));
+}
+
+} // namespace cxtest

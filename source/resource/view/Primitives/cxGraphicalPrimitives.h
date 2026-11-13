@@ -56,6 +56,7 @@ public:
 	void setPointSize(int pointSize);
 	void setScalarVisibility(bool show);
 	void setScalarModeToUseCellData();
+	void setScalarModeToUsePointData();
 
 	vtkActorPtr getActor();
 	vtkPropertyPtr getProperty();

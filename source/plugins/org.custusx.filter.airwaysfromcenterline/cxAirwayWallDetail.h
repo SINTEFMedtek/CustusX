@@ -1,0 +1,120 @@
+/*=========================================================================
+This file is part of CustusX, an Image Guided Therapy Application.
+
+Copyright (c) SINTEF Department of Medical Technology.
+All rights reserved.
+
+CustusX is released under a BSD 3-Clause license.
+
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
+=========================================================================*/
+
+#ifndef CXAIRWAYWALLDETAIL_H_
+#define CXAIRWAYWALLDETAIL_H_
+
+#include "org_custusx_filter_airwaysfromcenterline_Export.h"
+#include <vector>
+#include <QColor>
+#include "cxForwardDeclarations.h"
+#include "cxTransform3D.h"
+#include "cxVector3D.h"
+
+namespace cx
+{
+typedef std::shared_ptr<class BranchList> BranchListPtr;
+
+enum AIRWAY_WALL_DEBUG_COLORING
+{
+	awdcNONE,
+	awdcTHETA,
+	awdcS,
+	awdcGENERATION
+};
+
+/**
+ * Parameters for the generic airway wall detail: cartilage rings and the posterior membranous wall.
+ * Distances in mm, angles in radians.
+ */
+struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameters
+{
+	double ringPitch = 5.5;
+	double ringPitchVariation = 0.15; ///< [0-1] relative random variation of the pitch
+	double ringWidth = 4.5; ///< full width of the raised-cosine ring profile; half-height width is half of this
+	double ringWidthVariation = 0.2; ///< [0-1]
+	double ringAmplitude = 0.2; ///< inward displacement of the ring ridges. Larger gives dark edges at grazing view
+	double ringTilt = 0.5; ///< max shift of a ring along the branch, varying around the circumference
+	double ringBreakProbability = 0.1; ///< [0-1] for trachea and main bronchi
+	double ringBreakProbabilityLobar = 0.5; ///< [0-1] for lobar bronchi and beyond, giving irregular plates
+	double membranousAngle = 2.0*M_PI/3.0; ///< posterior sector without cartilage, centered on theta = 0
+	double membranousEdge = M_PI/9.0; ///< width of the soft edge between rings and membranous wall
+	double foldAmplitude = 0.08;
+	double foldSpacing = 2.0; ///< distance between longitudinal folds on the membranous wall
+	double surfaceSmoothing = 1.0; ///< [0-1] smooth away the corrugations of the segmented airway wall, in all branches
+	double shrinkageCompensationDistance = 4.0; ///< smoothing shrinks thin airways; the shrinkage is averaged over this distance along the branch and undone
+	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius
+	double maxDistanceFactor = 2.5; ///< no detail on vertices further from the centerline than this times the airway radius
+	// Colors sampled from bronchoscopy video of 24 patients (chroma at equal brightness). Ring brightness carries
+	// about half of the measured ring/inter-ring contrast of 1.4, as the relief shading adds the rest.
+	QColor mucosaColor = QColor(220, 112, 84); ///< between the rings, and beyond the trachea and main bronchi
+	QColor ringColor = QColor(222, 132, 105);
+	QColor membranousColor = QColor(233, 126, 98);
+	double colorStrength = 1.0; ///< [0-1]
+	double colorVariation = 0.12; ///< [0-1] relative low-frequency brightness variation
+	double colorHueVariation = 0.08; ///< [0-1] relative low-frequency variation between redder and more yellow
+	double colorVariationScale = 25.0; ///< wavelength of the color variation
+	unsigned int seed = 54;
+	AIRWAY_WALL_DEBUG_COLORING debugColoring = awdcNONE;
+};
+
+/** One cartilage ring along a branch. Positions are arc length s along the branch. */
+struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayRing
+{
+	double center = 0;
+	double width = 0;
+	double tilt = 0;
+	double tiltPhase = 0;
+	bool hasBreak = false;
+	double breakTheta = 0;
+	double breakHalfWidth = 0;
+};
+
+/**
+ * Generic, realistic detail on the airway wall mesh for the virtual bronchoscopy:
+ * cartilage rings and the posterior membranous wall, as geometry and per-vertex color.
+ *
+ * Each vertex is parametrized from the closest centerline point. The arrays are kept on the mesh for later use:
+ * branchId, generation (1 = trachea), s (arc length from branch start), theta (angle around the branch,
+ * 0 = posterior, positive towards the patient's left in the trachea), rLocal (distance to the centerline)
+ * and bifurcationWeight ([0-1], 0 at bifurcations).
+ */
+class org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetail
+{
+public:
+	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
+	static void addParametrization(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
+
+	static double generationWeight(int generation);
+	static bool hasMembranousWall(int generation);
+	static double cartilageMask(double theta, AirwayWallDetailParameters parameters);
+	static double bifurcationWeight(double s, double branchLength, double radius, bool hasParent, bool hasChildren, AirwayWallDetailParameters parameters);
+	static std::vector<AirwayRing> createRings(double branchLength, int generation, unsigned int seed, AirwayWallDetailParameters parameters);
+	static double ringProfile(double s, double theta, const std::vector<AirwayRing>& rings);
+	static double membranousFolds(double theta, double rLocal, AirwayWallDetailParameters parameters);
+	static double wrapAngle(double angle);
+
+	static int currentVersion();
+	static int getVersion(vtkPolyDataPtr detailedMesh);
+
+	static const char* branchIdArrayName();
+	static const char* generationArrayName();
+	static const char* sArrayName();
+	static const char* thetaArrayName();
+	static const char* rLocalArrayName();
+	static const char* bifurcationWeightArrayName();
+	static const char* colorArrayName();
+	static const char* versionArrayName();
+};
+
+} // namespace cx
+
+#endif // CXAIRWAYWALLDETAIL_H_
