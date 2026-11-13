@@ -70,3 +70,22 @@ TEST_CASE("ColorPixels: the share of colored pixels in RGB and RGBA frames", "[u
 	CHECK_FALSE(cx::hasColorPixels(createFrame(2, 1, {10, 200})));
 	CHECK_FALSE(cx::hasColorPixels(vtkImageDataPtr()));
 }
+
+TEST_CASE("ColorPixels: with a mask, colors outside it, e.g. at the sides of a grabbed video, are not counted", "[unit][usreconstruction]")
+{
+	std::vector<unsigned char> pixels;
+	std::vector<unsigned char> inside;
+	for (int i = 0; i < 1000; ++i)
+	{
+		bool side = i < 100;
+		std::vector<unsigned char> pixel = side ? std::vector<unsigned char>{200, 0, 0} : std::vector<unsigned char>{126, 126, 139};
+		pixels.insert(pixels.end(), pixel.begin(), pixel.end());
+		inside.push_back(side ? 0 : 1);
+	}
+	vtkImageDataPtr frame = createFrame(1000, 3, pixels);
+	vtkImageDataPtr mask = createFrame(1000, 1, inside);
+
+	CHECK(cx::hasColorPixels(frame));
+	CHECK_FALSE(cx::hasColorPixels(frame, cx::cDefaultMinColorDifference, mask));
+	CHECK(cx::hasColorPixels(frame, cx::cDefaultMinColorDifference, createFrame(10, 1, std::vector<unsigned char>(10, 1))));
+}

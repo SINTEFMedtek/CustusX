@@ -24,6 +24,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLogger.h"
 #include "cxDataLocations.h"
 #include "cxSavingVideoRecorder.h"
+#include "cxProbe.h"
+#include "cxProbeSector.h"
 #include "cxImageDataContainer.h"
 #include "cxRecordSession.h"
 #include "cxUsReconstructionFileMaker.h"
@@ -34,7 +36,7 @@ namespace cx
 {
 
 
-USSavingRecorder::USSavingRecorder() : mDoWriteColor(true), m_rMpr(Transform3D::Identity())
+USSavingRecorder::USSavingRecorder() : mDoWriteColor(true), mMinColorDifference(cDefaultMinColorDifference), m_rMpr(Transform3D::Identity())
 {
 
 }
@@ -51,6 +53,18 @@ USSavingRecorder::~USSavingRecorder()
 void USSavingRecorder::setWriteColor(bool on)
 {
 	mDoWriteColor = on;
+}
+
+void USSavingRecorder::setMinColorDifference(double ratio)
+{
+	mMinColorDifference = ratio;
+}
+
+vtkImageDataPtr USSavingRecorder::getSectorMask(ToolPtr tool, VideoSourcePtr video)
+{
+	ProbePtr probe = tool ? tool->getProbe() : ProbePtr();
+	ProbeSectorPtr sector = probe && video ? probe->getSector(video->getUid()) : ProbeSectorPtr();
+	return sector ? sector->getMask() : vtkImageDataPtr();
 }
 
 void USSavingRecorder::set_rMpr(Transform3D rMpr)
@@ -78,7 +92,9 @@ void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolP
 								 QString("%1_%2").arg(session->getDescription()).arg(video[i]->getUid()),
 								 false, // no compression when saving to cache
 								 mDoWriteColor,
-								filemanager
+								filemanager,
+								mMinColorDifference,
+								getSectorMask(tool, video[i])
 								));
 		videoRecorder->startRecord();
 		mVideoRecorder.push_back(videoRecorder);

@@ -82,7 +82,8 @@ private slots:
 
 private:
 	std::vector<VideoSourcePtr> getRecordingVideoSources(ToolPtr tool);
-	bool getWriteColor(const std::vector<VideoSourcePtr>& sources);
+	bool getWriteColor(ToolPtr tool, const std::vector<VideoSourcePtr>& sources);
+	double getMinColorDifference();
 	void sendAcquisitionDataToReconstructer();
 	void setReady(bool val, QString text);
 

@@ -33,7 +33,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
-VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor) :
+VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor, double minColorDifference, vtkImageDataPtr colorMask) :
 	QThread(parent),
 	mSaveFolder(saveFolder),
 	mPrefix(prefix),
@@ -44,7 +44,9 @@ VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFo
 	mTimestampsFile(saveFolder+"/"+prefix+".fts"),
 	mCompressed(compressed),
 	mWriteColor(writeColor),
-	mWarnedColor(false)
+	mWarnedColor(false),
+	mMinColorDifference(minColorDifference),
+	mColorMask(colorMask)
 {
 	this->setObjectName("org.custusx.resource.videorecordersave"); // becomes the thread name
 }
@@ -115,7 +117,7 @@ void VideoRecorderSaveThread::write(VideoRecorderSaveThread::DataType data)
 	// convert to 8 bit data if applicable.
 	if (!mWriteColor && data.mImage->GetNumberOfScalarComponents()>2)
 	{
-		if (!mWarnedColor && hasColorPixels(data.mImage))
+		if (!mWarnedColor && hasColorPixels(data.mImage, mMinColorDifference, mColorMask))
 		{
 			mWarnedColor = true;
 			reportWarning(QString("%1: the video got colors, e.g. Doppler, after the recording started, and this recording is saved as grayscale. "
@@ -183,7 +185,8 @@ void VideoRecorderSaveThread::run()
 //---------------------------------------------------------
 
 
-SavingVideoRecorder::SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice) :
+SavingVideoRecorder::SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice,
+										 double minColorDifference, vtkImageDataPtr colorMask) :
 //	mLastPurgedImageIndex(-1),
 	mSource(source)
 {
@@ -192,7 +195,7 @@ SavingVideoRecorder::SavingVideoRecorder(VideoSourcePtr source, QString saveFold
 
 	mPrefix = prefix;
 	mSaveFolder = saveFolder;
-	mSaveThread.reset(new VideoRecorderSaveThread(NULL, saveFolder, prefix, compressed, writeColor));
+	mSaveThread.reset(new VideoRecorderSaveThread(NULL, saveFolder, prefix, compressed, writeColor, minColorDifference, colorMask));
 	mSaveThread->start();
 }
 

@@ -156,7 +156,8 @@ void USAcquisition::recordStarted()
 
 	ToolPtr tool = this->getServices()->tracking()->getFirstProbe();
 	std::vector<VideoSourcePtr> sources = this->getRecordingVideoSources(tool);
-	mCore->setWriteColor(this->getWriteColor(sources));
+	mCore->setWriteColor(this->getWriteColor(tool, sources));
+	mCore->setMinColorDifference(this->getMinColorDifference());
 	mCore->startRecord(mBase->getLatestSession(),
 										 tool,
 										 this->getServices()->tracking()->getReferenceTool(),
@@ -220,18 +221,23 @@ std::vector<VideoSourcePtr> USAcquisition::getRecordingVideoSources(ToolPtr tool
 	return retval;
 }
 
-/** Colors, e.g. Doppler, in the video when the recording starts are saved, also with 8 bit acquisition data. */
-bool USAcquisition::getWriteColor(const std::vector<VideoSourcePtr>& sources)
+/** Colors, e.g. Doppler, inside the probe sector when the recording starts are saved, also with 8 bit acquisition data. */
+bool USAcquisition::getWriteColor(ToolPtr tool, const std::vector<VideoSourcePtr>& sources)
 {
 	PropertyPtr angio = this->getReconstructer()->getParam("Angio data");
-	double colorDifference = this->getReconstructer()->getParam("Angio color difference")->getValueAsVariant().toDouble();
+	double colorDifference = this->getMinColorDifference();
 	bool writeColor = angio->getValueAsVariant().toBool()
 	        ||  !settings()->value("Ultrasound/8bitAcquisitionData").toBool();
 	for (unsigned i = 0; !writeColor && i < sources.size(); ++i)
 	{
-		writeColor = sources[i] && hasColorPixels(sources[i]->getVtkImageData(), colorDifference);
+		writeColor = sources[i] && hasColorPixels(sources[i]->getVtkImageData(), colorDifference, USSavingRecorder::getSectorMask(tool, sources[i]));
 	}
 	return writeColor;
+}
+
+double USAcquisition::getMinColorDifference()
+{
+	return this->getReconstructer()->getParam("Angio color difference")->getValueAsVariant().toDouble();
 }
 
 }

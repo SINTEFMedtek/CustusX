@@ -22,6 +22,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "vtkForwardDeclarations.h"
 #include "cxForwardDeclarations.h"
 #include "cxData.h"
+#include "cxColorPixels.h"
 
 namespace cx
 {
@@ -53,7 +54,7 @@ public:
 	/**
 	  * Create the thread object, set folder to save to.
 	  */
-	VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor);
+	VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor, double minColorDifference, vtkImageDataPtr colorMask);
 	virtual ~VideoRecorderSaveThread();
 	/**
 	  * Add data to be saved.
@@ -80,6 +81,8 @@ protected:
 	bool mCompressed;
 	bool mWriteColor;
 	bool mWarnedColor;
+	double mMinColorDifference; ///< For the warning about colors in a grayscale recording
+	vtkImageDataPtr mColorMask; ///< Only colors inside it give the warning, e.g. the probe sector
 	/**
 	  * Save the images to disk
 	  */
@@ -108,7 +111,8 @@ class cxResource_EXPORT SavingVideoRecorder : public QObject
 	Q_OBJECT
 
 public:
-	SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice);
+	SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice,
+						double minColorDifference = cDefaultMinColorDifference, vtkImageDataPtr colorMask = vtkImageDataPtr()); ///< Colors inside colorMask (if any) in a grayscale recording give a warning
 	virtual ~SavingVideoRecorder();
 
 	virtual void startRecord();

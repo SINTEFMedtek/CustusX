@@ -29,7 +29,7 @@ cxResource_EXPORT bool isColorPixel(int r, int g, int b, double minDifference = 
 cxResource_EXPORT double getColorPixelShare(vtkImageDataPtr frame, double minDifference = cDefaultMinColorDifference);
 
 /** True if an unsigned char RGB or RGBA frame has colored pixels, e.g. Doppler. Samples the pixels, and stops when enough are found. */
-cxResource_EXPORT bool hasColorPixels(vtkImageDataPtr frame, double minDifference = cDefaultMinColorDifference);
+cxResource_EXPORT bool hasColorPixels(vtkImageDataPtr frame, double minDifference = cDefaultMinColorDifference, vtkImageDataPtr mask = vtkImageDataPtr()); ///< Only pixels inside the mask (nonzero) are checked, if it has the size of the frame
 
 } // namespace cx
 

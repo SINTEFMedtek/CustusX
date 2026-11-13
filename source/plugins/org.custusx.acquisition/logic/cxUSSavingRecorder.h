@@ -17,6 +17,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vector>
 #include <QFutureWatcher>
 #include "cxForwardDeclarations.h"
+#include "vtkForwardDeclarations.h"
 #include "cxTransform3D.h"
 
 namespace cx
@@ -68,6 +69,8 @@ public:
 	void cancelRecord();
 
 	void setWriteColor(bool on);
+	void setMinColorDifference(double ratio); ///< For the warning about colors in a grayscale recording
+	static vtkImageDataPtr getSectorMask(ToolPtr tool, VideoSourcePtr video); ///< The probe sector of the video, or null
 	void set_rMpr(Transform3D rMpr);
 	/**
 	  * Retrieve an in-memory data set for the given stream uid.
@@ -99,6 +102,7 @@ private:
 	ToolPtr mRecordingTool;
 	ToolPtr mReference;
 	bool mDoWriteColor;
+	double mMinColorDifference;
 	Transform3D m_rMpr;
 };
 typedef std::shared_ptr<USSavingRecorder> USSavingRecorderPtr;
