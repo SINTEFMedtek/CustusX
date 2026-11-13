@@ -13,7 +13,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QString>
 #include "cxPatientStorage.h"
 #include "cxtestSessionStorageTestFixture.h"
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QStringList>
 #include "cxDataLocations.h"
 #include "cxFileHelpers.h"
 #include "cxImage.h"
@@ -97,6 +100,45 @@ TEST_CASE("SessionStorage: the data of a session without a patient can be saved 
 	CHECK_FALSE(session->saveAs(folder));
 	CHECK_FALSE(session->isValid());
 	cx::removeNonemptyDirRecursively(folder);
+}
+
+TEST_CASE("SessionStorage: writers are told before the session folder is copied or changed", "[unit][resource][core]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	cx::SessionStorageServicePtr session = fixture.mSessionStorageService;
+	session->clear();
+	QString folder = cx::DataLocations::getTestDataPath() + "/temp/AboutToChange.cx3";
+	cx::removeNonemptyDirRecursively(folder);
+	QStringList events;
+	QObject context;
+	cx::SessionStorageService* service = session.get();
+	QObject::connect(service, &cx::SessionStorageService::aboutToChangeFolder, &context, [&events, service]() { events << "about " + service->getRootFolder(); });
+	QObject::connect(service, &cx::SessionStorageService::sessionChanged, &context, [&events, service]() { events << "changed " + service->getRootFolder(); });
+	QString noPatient = session->getRootFolder();
+
+	REQUIRE(session->saveAs(folder));
+	CHECK(events == QStringList() << "about " + noPatient << "changed " + folder);
+
+	session->clear();
+	cx::removeNonemptyDirRecursively(folder);
+}
+
+TEST_CASE("SessionStorage: clearing a session without a patient removes its files, but not the log", "[unit][resource][core]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	cx::SessionStorageServicePtr session = fixture.mSessionStorageService;
+	session->clear();
+	REQUIRE_FALSE(session->isValid());
+	QString noPatient = session->getRootFolder();
+	QDir().mkpath(noPatient + "/US_Acq/recording");
+	QFile file(noPatient + "/US_Acq/recording/frame.mhd");
+	REQUIRE(file.open(QIODevice::WriteOnly));
+	file.close();
+
+	session->clear();
+	CHECK_FALSE(QFileInfo::exists(noPatient + "/US_Acq"));
+	CHECK(QFileInfo::exists(noPatient + "/Logs"));
+	CHECK(session->getRootFolder() == noPatient);
 }
 
 }//cxtest

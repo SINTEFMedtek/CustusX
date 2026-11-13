@@ -26,6 +26,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxAcquisitionService.h"
 #include "cxUsReconstructionService.h"
 #include "cxVisServices.h"
+#include "cxSessionStorageService.h"
+#include "cxLogger.h"
 
 
 namespace cx
@@ -50,6 +52,7 @@ USAcquisition::USAcquisition(AcquisitionPtr base, QObject* parent) :
 	connect(mBase.get(), SIGNAL(started()), this, SLOT(recordStarted()));
 	connect(mBase.get(), SIGNAL(acquisitionStopped()), this, SLOT(recordStopped()), Qt::QueuedConnection);
 	connect(mBase.get(), SIGNAL(cancelled()), this, SLOT(recordCancelled()));
+	connect(this->getServices()->session().get(), &SessionStorageService::aboutToChangeFolder, this, &USAcquisition::finishSaving);
 
 	this->checkIfReadySlot();
 }
@@ -163,6 +166,16 @@ void USAcquisition::recordStarted()
 										 this->getServices()->tracking()->getReferenceTool(),
 										 sources,
 										 this->getServices()->file());
+}
+
+/** Recordings are written into the session folder in the background, so they are completed before it is copied or deleted. */
+void USAcquisition::finishSaving()
+{
+	if (mCore->getNumberOfSavingThreads() > 0)
+	{
+		report("Waiting for the US recording to be saved");
+		mCore->waitForSaving();
+	}
 }
 
 void USAcquisition::recordStopped()

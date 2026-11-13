@@ -45,6 +45,7 @@ void SessionStorageServiceProxy::onServiceAdded(SessionStorageService* service)
 	mService.reset(service, null_deleter());
 
 	connect(mService.get(), &SessionStorageService::cleared, this, &SessionStorageService::cleared);
+	connect(mService.get(), &SessionStorageService::aboutToChangeFolder, this, &SessionStorageService::aboutToChangeFolder);
 	connect(mService.get(), &SessionStorageService::sessionChanged, this, &SessionStorageService::sessionChanged);
 	connect(mService.get(), &SessionStorageService::isSaving, this, &SessionStorageService::isSaving);
 	connect(mService.get(), &SessionStorageService::isLoading, this, &SessionStorageService::isLoading);
@@ -56,6 +57,7 @@ void SessionStorageServiceProxy::onServiceAdded(SessionStorageService* service)
 void SessionStorageServiceProxy::onServiceRemoved(SessionStorageService *service)
 {
 	disconnect(mService.get(), &SessionStorageService::cleared, this, &SessionStorageService::cleared);
+	disconnect(mService.get(), &SessionStorageService::aboutToChangeFolder, this, &SessionStorageService::aboutToChangeFolder);
 	disconnect(mService.get(), &SessionStorageService::sessionChanged, this, &SessionStorageService::sessionChanged);
 	disconnect(mService.get(), &SessionStorageService::isSaving, this, &SessionStorageService::isSaving);
 	disconnect(mService.get(), &SessionStorageService::isLoading, this, &SessionStorageService::isLoading);

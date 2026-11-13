@@ -60,6 +60,7 @@ public:
 
 signals:
 	void cleared(); ///< emitted when session is cleared, before isLoading is called
+	void aboutToChangeFolder(); ///< emitted once at the start of saveAs, load and clear, before the session folder is copied or changed. Services that write files into the folder in the background finish them here
 	void sessionChanged(); ///< emitted after change to a new session (new or loaded or cleared)
 	void isSaving(QDomElement& root); ///< xml storage is available
 	void isSavingSecond(QDomElement& root); ///< Triggered after the isSaving signal, to allow for data that

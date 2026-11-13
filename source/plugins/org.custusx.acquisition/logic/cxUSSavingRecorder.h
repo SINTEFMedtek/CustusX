@@ -71,6 +71,7 @@ public:
 	void setWriteColor(bool on);
 	void setMinColorDifference(double ratio); ///< For the warning about colors in a grayscale recording
 	static vtkImageDataPtr getSectorMask(ToolPtr tool, VideoSourcePtr video); ///< The probe sector of the video, or null
+	void waitForSaving(); ///< Blocks until the recordings being saved are written
 	void set_rMpr(Transform3D rMpr);
 	/**
 	  * Retrieve an in-memory data set for the given stream uid.

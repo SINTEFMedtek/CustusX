@@ -59,6 +59,8 @@ private:
 	void writeRecentPatientData();
 	void generateSaveDoc(QDomDocument& doc);
 	void clearPatientSilent();
+	void removeNoPatientFiles();
+	void removeNoPatientFolderIfSaved();
 	QString getNoPatientFolder() const;
 	void createPatientFolders(QString dir);
 	void activateNewSession(QString dir);
