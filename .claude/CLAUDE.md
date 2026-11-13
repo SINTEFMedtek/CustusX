@@ -185,6 +185,10 @@ Before pushing, run a code review of the commits that are about to be pushed (Cl
 
 Before a branch goes to a merge request, also run a code review of its whole diff against the target branch. Fix the real findings before the MR is created or reviewed. In both cases, say what the review found and what was fixed.
 
+**Merge request texts close their issues**
+
+A merge request text must close each issue the MR completes, with a GitLab closing line such as `Closes #70` (an issue in the same project) or `Closes custusx/CustusS#716` (an issue in another project). Mention issues that the MR only partly handles as `Related:`, so they are not closed by mistake. When several MRs in different repos complete one issue, close it from the MR that is merged last.
+
 **Squashing/amending unpushed commits**
 
 If you need to correct or fold together commits you just made, it's fine to squash or amend them as long as none of them have been pushed to the remote yet (check with `git status`/`git log @{u}..HEAD`, or the fact that the branch was just created locally). Never do this to a commit that has already been pushed — that rewrites history other clones, MRs, or CI may already have fetched; add a new commit on top instead.
@@ -234,7 +238,7 @@ Closed source repositories are typically handled by a similar cxPrivateComponent
 - No commented-out dead code
 - Keep code comments and docstrings short, usually one line. Don't write incident narratives in them
 - Don't name specific closed-source libraries or plugins in code comments or commit messages. Describe the problem in general terms instead (e.g. "a stale plugin binary")
-- Try to only use a single return point in functions
+- Use a single return point in functions: no early returns. Use if/else, or a result variable (`retval`) that is returned at the end
 - Keep function size small, usually not more than 30 lines
 - All commit messages should be tagged with issue reference (If the branch name starts with cx[number], the issue reference is usually CustusX#[number])
 

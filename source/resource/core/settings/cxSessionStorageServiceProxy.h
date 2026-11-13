@@ -34,6 +34,7 @@ public:
 	virtual ~SessionStorageServiceProxy() {}
 	virtual void load(QString dir);
 	virtual void save();
+	virtual bool saveAs(QString dir);
 	virtual void clear();
 	virtual bool isValid() const;
 	virtual QString getRootFolder() const;

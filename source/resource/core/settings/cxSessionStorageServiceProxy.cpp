@@ -77,6 +77,11 @@ void SessionStorageServiceProxy::save()
 	mService->save();
 }
 
+bool SessionStorageServiceProxy::saveAs(QString dir)
+{
+	return mService->saveAs(dir);
+}
+
 void SessionStorageServiceProxy::clear()
 {
 	mService->clear();

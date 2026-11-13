@@ -32,6 +32,7 @@ public:
 	virtual ~SessionStorageServiceNull() {}
 	virtual void load(QString dir) {}
 	virtual void save() {}
+	virtual bool saveAs(QString dir) { return false; }
 	virtual void clear() {}
 	virtual bool isValid() const { return false; }
 	virtual QString getRootFolder() const { return ""; }

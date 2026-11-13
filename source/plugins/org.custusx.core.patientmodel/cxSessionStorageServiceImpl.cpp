@@ -96,7 +96,11 @@ void SessionStorageServiceImpl::loadSession(QString dir)
 void SessionStorageServiceImpl::initializeNewSession(QString dir)
 {
 	this->clearPatientSilent();
-	dir = this->convertToValidFolderName(dir);
+	this->activateNewSession(this->convertToValidFolderName(dir));
+}
+
+void SessionStorageServiceImpl::activateNewSession(QString dir)
+{
 	this->createPatientFolders(dir);
 	this->setActivePatient(dir);
 	this->save();
@@ -124,6 +128,28 @@ void SessionStorageServiceImpl::save()
 	QString filename = QDir(mActivePatientFolder).absoluteFilePath(this->getXmlFileName());
 	XmlFileHandler::writeXmlFile(doc.doc(), filename);
 	report("Saved patient " + mActivePatientFolder);
+}
+
+/** The files of the session are copied to dir, which must be new. */
+bool SessionStorageServiceImpl::saveAs(QString dir)
+{
+	dir = this->convertToValidFolderName(dir);
+	bool isNew = !QFileInfo::exists(dir);
+	bool copied = isNew && (!this->folderExists(mActivePatientFolder) || copyRecursively(mActivePatientFolder, dir, false));
+	if (copied)
+	{
+		this->activateNewSession(dir);
+	}
+	else if (isNew)
+	{
+		removeNonemptyDirRecursively(dir);
+	}
+	bool retval = copied && this->isValidSessionFolder(dir);
+	if (!retval)
+	{
+		reportError(QString("Cannot save the session as %1: it exists, or cannot be written").arg(dir));
+	}
+	return retval;
 }
 
 void SessionStorageServiceImpl::clear()
@@ -159,9 +185,14 @@ void SessionStorageServiceImpl::setActivePatient(const QString& activePatientFol
 	emit sessionChanged();
 }
 
+/** The data of a session without a patient is not used when a patient is active. */
 void SessionStorageServiceImpl::onSessionChanged()
 {
 	reporter()->setLoggingFolder(this->getSubFolder("Logs/"));
+	if (this->isValid())
+	{
+		removeNonemptyDirRecursively(this->getNoPatientFolder());
+	}
 }
 
 void SessionStorageServiceImpl::clearPatientSilent()

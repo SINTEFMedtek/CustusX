@@ -36,6 +36,7 @@ public:
 	virtual ~SessionStorageServiceImpl();
 	virtual void load(QString dir); ///< load session from dir, or create new session in this location if none exist
 	virtual void save(); ///< Save all application data to XML file
+	virtual bool saveAs(QString dir);
 	virtual void clear();
 	virtual bool isValid() const;
 	virtual QString getRootFolder() const;
@@ -60,6 +61,7 @@ private:
 	void clearPatientSilent();
 	QString getNoPatientFolder() const;
 	void createPatientFolders(QString dir);
+	void activateNewSession(QString dir);
 	static QString getVersionName();
 	QString convertToValidFolderName(QString dir) const;
 	void clearCache(); ///< Clear the global cache used by the entire application (cx::DataLocations::getCachePath()).
