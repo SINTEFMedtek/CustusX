@@ -131,13 +131,17 @@ TEST_CASE("SessionStorage: clearing a session without a patient removes its file
 	REQUIRE_FALSE(session->isValid());
 	QString noPatient = session->getRootFolder();
 	QDir().mkpath(noPatient + "/US_Acq/recording");
+	QDir().mkpath(noPatient + "/Logs");
 	QFile file(noPatient + "/US_Acq/recording/frame.mhd");
 	REQUIRE(file.open(QIODevice::WriteOnly));
 	file.close();
+	QFile log(noPatient + "/Logs/test_log.txt");
+	REQUIRE(log.open(QIODevice::WriteOnly));
+	log.close();
 
 	session->clear();
 	CHECK_FALSE(QFileInfo::exists(noPatient + "/US_Acq"));
-	CHECK(QFileInfo::exists(noPatient + "/Logs"));
+	CHECK(QFileInfo::exists(noPatient + "/Logs/test_log.txt"));
 	CHECK(session->getRootFolder() == noPatient);
 }
 
