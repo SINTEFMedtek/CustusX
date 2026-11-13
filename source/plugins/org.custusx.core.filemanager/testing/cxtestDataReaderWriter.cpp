@@ -43,9 +43,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPolyDataMeshReader.h"
 #include "cxStlMeshReader.h"
 #include <QTemporaryDir>
-#include <vtkPolyData.h>
 #include <vtkSphereSource.h>
-#include "cxPatientModelService.h"
 
 typedef QSharedPointer<ctkDICOMDatabase> ctkDICOMDatabasePtr;
 
@@ -211,6 +209,7 @@ TEST_CASE("DICOMReader: Create and delete database files", "[unit]")
 	reader.deleteDatabase(database);
 	CHECK(dir.isEmpty());
 }
+
 TEST_CASE("Mesh writers: create the folder of the file", "[unit]")
 {
 	QTemporaryDir temp;

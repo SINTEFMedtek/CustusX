@@ -34,6 +34,7 @@ public:
 	MainWindowActions(VisServicesPtr services, QWidget* parent);
 	QAction* getAction(QString uid);
 	bool saveSessionAsNewPatient(); ///< Saves the data of a session without a patient in a new patient folder. False if cancelled or failed
+	bool newPatient(QString folder); ///< Creates the patient in the folder, with the data added without a patient. False if no patient was created
 	bool hasDataWithoutPatient() const; ///< Data loaded, or US recordings stored, without a patient. It is deleted when the application closes
 
 private slots:

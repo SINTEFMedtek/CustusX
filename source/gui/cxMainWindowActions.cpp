@@ -277,14 +277,29 @@ void MainWindowActions::newPatientSlot(bool showDialog, bool useSimpleDialog)
 
 	if(!choosenDir.isEmpty())
 	{
-		this->increasePatientNumber();
-		bool kept = this->hasDataWithoutPatient() && mServices->session()->saveAs(choosenDir);
-		if (!kept)
+		if (this->newPatient(choosenDir))
 		{
-			mServices->session()->load(choosenDir);
+			this->increasePatientNumber();
 		}
 	}
 	mServices->view()->enableRender(true);
+}
+
+/** Data added without a patient is saved with the new patient. If that fails, the session is kept as it is. */
+bool MainWindowActions::newPatient(QString folder)
+{
+	bool withData = this->hasDataWithoutPatient();
+	bool retval = withData && mServices->session()->saveAs(folder);
+	if (!withData)
+	{
+		mServices->session()->load(folder);
+		retval = mServices->session()->isValid();
+	}
+	else if (!retval)
+	{
+		reportWarning("No new patient was created, and the data without a patient is kept. Try New Patient with another folder");
+	}
+	return retval;
 }
 
 void MainWindowActions::increasePatientNumber()

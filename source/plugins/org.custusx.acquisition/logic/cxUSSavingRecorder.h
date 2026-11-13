@@ -68,6 +68,7 @@ public:
 	void cancelRecord();
 
 	void setWriteColor(bool on);
+	void waitForSaving(); ///< Blocks until the recordings being saved are written
 	void set_rMpr(Transform3D rMpr);
 	/**
 	  * Retrieve an in-memory data set for the given stream uid.
