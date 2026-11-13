@@ -27,6 +27,7 @@ set(PLUGIN_SRCS
     cxUsReconstructionRunner.h
     cxUsReconstructionRunner.cpp
     cxUsReconstructionExtensionService.h
+    cxUSFrameFilters.h
     cxReconstructOutputValueParamsInterfaces.cpp
     cxReconstructOutputValueParamsInterfaces.h
     cxReconstructionMethodService.h

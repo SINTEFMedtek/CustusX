@@ -31,6 +31,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMathUtils.h"
 #include "cxPositionFilter.h"
 
+#include <algorithm>
 #include <QThread>
 #include <memory>
 #include "cxReconstructionMethodService.h"
@@ -82,7 +83,7 @@ std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInp
 {
 
 	mFileData.mUsRaw->setMinColorDifference(mInput.mAngioColorDifference);
-	std::vector<std::vector<vtkImageDataPtr> > frames = mFileData.mUsRaw->initializeFrames(angio);
+	std::vector<std::vector<vtkImageDataPtr> > frames = mFileData.mUsRaw->initializeFrames(angio, this->createColorFrameFilter());
 
 	if (mInput.mFlipImages) // The probe geometry is mirrored in flipProbeDefinitionLaterally(), so the mask and the frame positions match
 	{
@@ -92,12 +93,15 @@ std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInp
 	}
 
 	std::vector<ProcessedUSInputDataPtr> retval;
+	vtkImageDataPtr mask = mFileData.getMask();
 
 	for (unsigned i=0; i<angio.size(); ++i)
 	{
+		std::vector<TimedPosition> positions = mFileData.mFrames;
+		this->selectFrames(&frames[i], &positions, mask, angio[i] && !mFileData.is8bit());
 		ProcessedUSInputDataPtr input;
 		input.reset(new ProcessedUSInputData(frames[i],
-											 mFileData.mFrames,
+											 positions,
 											 mFileData.getMask(),
 											 mFileData.mFilename,
 											 QFileInfo(mFileData.mFilename).completeBaseName() ));
@@ -113,6 +117,66 @@ std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInp
 		retval.push_back(input);
 	}
 	return retval;
+}
+
+/** The color frame filters of the extensions, one after the other, with the mask of the frames before they are flipped. Empty without filters or colors. */
+std::function<vtkImageDataPtr(vtkImageDataPtr)> ReconstructPreprocessor::createColorFrameFilter() const
+{
+	std::function<vtkImageDataPtr(vtkImageDataPtr)> retval;
+	std::vector<USColorFrameFilter> filters = mInput.mColorFrameFilters;
+	vtkImageDataPtr mask = mUnflippedMask;
+	if (!filters.empty() && !mFileData.is8bit())
+	{
+		retval = [filters, mask](vtkImageDataPtr frame)
+		{
+			for (unsigned i = 0; i < filters.size(); ++i)
+			{
+				frame = filters[i](frame, mask);
+			}
+			return frame;
+		};
+	}
+	return retval;
+}
+
+/** The frames that all the frame selectors of the extensions select, unless none would be left. */
+void ReconstructPreprocessor::selectFrames(std::vector<vtkImageDataPtr>* frames, std::vector<TimedPosition>* positions, vtkImageDataPtr mask, bool angio)
+{
+	std::vector<bool> selected(frames->size(), true);
+	for (unsigned i = 0; i < mInput.mFrameSelectors.size(); ++i)
+	{
+		std::vector<bool> bySelector = mInput.mFrameSelectors[i](*frames, mask, angio);
+		bool valid = bySelector.size() == selected.size();
+		for (unsigned j = 0; valid && j < selected.size(); ++j)
+		{
+			selected[j] = selected[j] && bySelector[j];
+		}
+		if (!valid)
+		{
+			reportWarning(QString("A frame selection of a reconstruction extension is not used: it has %1 values for %2 frames").arg(bySelector.size()).arg(selected.size()));
+		}
+	}
+	unsigned removed = std::count(selected.begin(), selected.end(), false);
+	if (removed > 0 && removed < selected.size() && frames->size() == positions->size())
+	{
+		std::vector<vtkImageDataPtr> keptFrames;
+		std::vector<TimedPosition> keptPositions;
+		for (unsigned i = 0; i < selected.size(); ++i)
+		{
+			if (selected[i])
+			{
+				keptFrames.push_back(frames->at(i));
+				keptPositions.push_back(positions->at(i));
+			}
+		}
+		report(QString("Left out %1 of %2 %3 frames, as selected by a reconstruction extension").arg(removed).arg(frames->size()).arg(angio ? "angio" : "B-mode"));
+		*frames = keptFrames;
+		*positions = keptPositions;
+	}
+	else if (removed > 0)
+	{
+		reportWarning(QString("All %1 frames are used: the frame selection would leave none, or the frames do not match the %2 positions").arg(frames->size()).arg(positions->size()));
+	}
 }
 
 /**
@@ -517,6 +581,7 @@ void ReconstructPreprocessor::updateFromOriginalFileData()
 {
 	// uncomment to test cropping of data before reconstructing
 	this->cropInputData();
+	mUnflippedMask = mInput.mColorFrameFilters.empty() ? vtkImageDataPtr() : mFileData.getMask();
 	if (mInput.mFlipImages)
 		this->flipProbeDefinitionLaterally();
 	// Keep the cropped data, so that the position processing can be repeated with other time calibration

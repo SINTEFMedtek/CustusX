@@ -14,9 +14,11 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "org_custusx_usreconstruction_Export.h"
 #include <memory>
+#include <vector>
 
 #include "cxBoundingBox3D.h"
 #include "cxColorPixels.h"
+#include "cxUSFrameFilters.h"
 #include "cxForwardDeclarations.h"
 #include "cxReconstructedOutputVolumeParams.h"
 
@@ -79,6 +81,8 @@ public:
 		QString mShaderPath; ///< name of shader folder
 		bool mAngio; ///< true for angio data, false is B-mode.
 		double mAngioColorDifference; ///< Angio pixels have color channels that differ by more than this share (0-1) of the 0-255 range
+		std::vector<USFrameSelector> mFrameSelectors; ///< From the reconstruction extensions. A frame is used if all of them select it
+		std::vector<USColorFrameFilter> mColorFrameFilters; ///< From the reconstruction extensions, for this reconstruction only. Applied one after the other
 		QString mTransferFunctionPreset;
 		double mMaxOutputVolumeSize;
 		/** Write the positions as used by the reconstruction (after filtering, time lag and any correction by the

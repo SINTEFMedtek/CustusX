@@ -28,6 +28,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxReconstructParams.h"
 #include "cxReconstructionMethodService.h"
 #include "cxServiceTrackerListener.h"
+#include "cxUsReconstructionExtensionService.h"
 #include "cxReconstructionExecuter.h"
 #include "cxPatientModelService.h"
 #include "cxFileManagerService.h"
@@ -61,6 +62,13 @@ UsReconstructionImplService::UsReconstructionImplService(ctkPluginContext *plugi
 	));
 
 	mServiceListener->open();
+
+	mExtensionListener.reset(new ServiceTrackerListener<UsReconstructionExtensionService>(
+			pluginContext,
+			[](UsReconstructionExtensionService*) {},
+			[](UsReconstructionExtensionService*) {},
+			[](UsReconstructionExtensionService*) {}));
+	mExtensionListener->open();
 }
 
 UsReconstructionImplService::~UsReconstructionImplService()
@@ -109,6 +117,8 @@ void UsReconstructionImplService::startReconstruction(bool angio, bool dualAngio
 
 void UsReconstructionImplService::startReconstruction(ReconstructCore::InputParams par, bool dualAngio)
 {
+	par.mFrameSelectors = this->getFrameSelectors();
+	par.mColorFrameFilters = this->createColorFrameFilters();
 	if(!mOutputVolumeParams.isValid())
 	{
 		reportError("Cannot reconstruct from invalid ultrasound data");
@@ -291,6 +301,36 @@ ReconstructCore::InputParams UsReconstructionImplService::createCoreParameters()
 	par.mOrientation = mParams->getOrientationAdapter()->getValue();
 	par.mFlipImages = mParams->getFlipImages()->getValue();
 	return par;
+}
+
+std::vector<USColorFrameFilter> UsReconstructionImplService::createColorFrameFilters() const
+{
+	std::vector<USColorFrameFilter> retval;
+	QList<UsReconstructionExtensionService*> extensions = mExtensionListener->getServices();
+	for (int i = 0; i < extensions.size(); ++i)
+	{
+		USColorFrameFilter filter = extensions[i]->createColorFrameFilter();
+		if (filter)
+		{
+			retval.push_back(filter);
+		}
+	}
+	return retval;
+}
+
+std::vector<USFrameSelector> UsReconstructionImplService::getFrameSelectors() const
+{
+	std::vector<USFrameSelector> retval;
+	QList<UsReconstructionExtensionService*> extensions = mExtensionListener->getServices();
+	for (int i = 0; i < extensions.size(); ++i)
+	{
+		USFrameSelector selector = extensions[i]->getFrameSelector();
+		if (selector)
+		{
+			retval.push_back(selector);
+		}
+	}
+	return retval;
 }
 
 void UsReconstructionImplService::onServiceAdded(ReconstructionMethodService* service)

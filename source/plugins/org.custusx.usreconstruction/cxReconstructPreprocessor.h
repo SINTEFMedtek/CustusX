@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxBoundingBox3D.h"
 #include "cxReconstructedOutputVolumeParams.h"
 #include "cxReconstructCore.h"
+#include <functional>
 #include "cxUSReconstructInputData.h"
 
 namespace cx
@@ -58,6 +59,8 @@ public:
 
 private:
 	void cropInputData();
+	std::function<vtkImageDataPtr(vtkImageDataPtr)> createColorFrameFilter() const;
+	void selectFrames(std::vector<vtkImageDataPtr>* frames, std::vector<TimedPosition>* positions, vtkImageDataPtr mask, bool angio);
 	void flipProbeDefinitionLaterally(); ///< Mirror the probe origin and clip rect, to match laterally flipped images
 	IntBoundingBox3D reduceCropboxToImageSize(IntBoundingBox3D cropbox, QSize size);
 	void updateFromOriginalFileData();
@@ -78,6 +81,7 @@ private:
 	// input data
 	ReconstructCore::InputParams mInput;
 	USReconstructInputData mFileData;
+	vtkImageDataPtr mUnflippedMask; ///< The mask of the frames before they are flipped, for the color frame filters
 	USReconstructInputData mCroppedFileData; ///< input after cropping, before any time calibration and position processing
 	double mMaxTimeDiff;
 

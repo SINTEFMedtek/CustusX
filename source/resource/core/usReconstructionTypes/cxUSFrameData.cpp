@@ -466,7 +466,17 @@ void USFrameData::setKeepGrayscaleFrames(bool keep)
 	mKeepGrayscaleFrames = keep;
 }
 
-std::vector<std::vector<vtkImageDataPtr> > USFrameData::initializeFrames(std::vector<bool> angio)
+/** The frame from the color frame filter, or the frame itself without a filter or colors, or if the result does not match. */
+vtkImageDataPtr USFrameData::filterColorFrame(vtkImageDataPtr frame, ColorFrameFilter filter)
+{
+	bool color = frame && frame->GetNumberOfScalarComponents() >= 3;
+	vtkImageDataPtr filtered = filter && color ? filter(frame) : frame;
+	bool matches = filtered && Eigen::Array3i(filtered->GetDimensions()).isApprox(Eigen::Array3i(frame->GetDimensions()))
+			&& filtered->GetNumberOfScalarComponents() == frame->GetNumberOfScalarComponents() && filtered->GetScalarType() == frame->GetScalarType();
+	return matches ? filtered : frame;
+}
+
+std::vector<std::vector<vtkImageDataPtr> > USFrameData::initializeFrames(std::vector<bool> angio, ColorFrameFilter colorFilter)
 {
 
 	std::vector<std::vector<vtkImageDataPtr> > raw(angio.size());
@@ -501,13 +511,14 @@ std::vector<std::vector<vtkImageDataPtr> > USFrameData::initializeFrames(std::ve
 		{
 			mGrayscaleFrames[mReducedToFull[i]] = grayFrame;
 		}
+		vtkImageDataPtr colorFrame = anyAngio ? filterColorFrame(current, colorFilter) : current;
 
 		for (unsigned j=0; j<angio.size(); ++j)
 		{
 
 			if (angio[j])
 			{
-				vtkImageDataPtr angioFrame = this->useAngio(current, grayFrame, i);
+				vtkImageDataPtr angioFrame = this->useAngio(colorFrame, grayFrame, i);
 				raw[j][i] = angioFrame;
 			}
 			else

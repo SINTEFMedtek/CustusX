@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vector>
 #include <vtkImageData.h>
 #include "cxColorPixels.h"
+#include "cxUSFrameData.h"
 
 namespace
 {
@@ -88,4 +89,36 @@ TEST_CASE("ColorPixels: with a mask, colors outside it, e.g. at the sides of a g
 	CHECK(cx::hasColorPixels(frame));
 	CHECK_FALSE(cx::hasColorPixels(frame, cx::cDefaultMinColorDifference, mask));
 	CHECK(cx::hasColorPixels(frame, cx::cDefaultMinColorDifference, createFrame(10, 1, std::vector<unsigned char>(10, 1))));
+}
+
+TEST_CASE("USFrameData: a color frame filter cleans the color frames, in time order, before the angio frames are made", "[unit][usreconstruction]")
+{
+	std::vector<vtkImageDataPtr> frames;
+	for (int i = 0; i < 3; ++i)
+	{
+		frames.push_back(createFrame(2, 3, {200, 0, 0,  0, 0, 200}));
+	}
+	cx::USFrameDataPtr data = cx::USFrameData::create("test", frames);
+	std::vector<int> order;
+	int count = 0;
+	cx::USFrameData::ColorFrameFilter filter = [&order, &count](vtkImageDataPtr frame)
+	{
+		order.push_back(count++);
+		vtkImageDataPtr retval = vtkImageDataPtr::New();
+		retval->DeepCopy(frame);
+		unsigned char* first = static_cast<unsigned char*>(retval->GetScalarPointer());
+		first[1] = first[0];
+		first[2] = first[0];
+		return retval;
+	};
+	std::vector<std::vector<vtkImageDataPtr> > angio = data->initializeFrames(std::vector<bool>(1, true), filter);
+	REQUIRE(angio.size() == 1);
+	REQUIRE(angio[0].size() == 3);
+	CHECK(order == std::vector<int>({0, 1, 2}));
+	const unsigned char* values = static_cast<unsigned char*>(angio[0][2]->GetScalarPointer());
+	CHECK(int(values[0]) == 0);
+	CHECK(int(values[1]) > 0);
+
+	angio = data->initializeFrames(std::vector<bool>(1, true), [](vtkImageDataPtr) { return vtkImageDataPtr(); });
+	CHECK(int(static_cast<unsigned char*>(angio[0][0]->GetScalarPointer())[0]) > 0);
 }
