@@ -18,6 +18,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkDataArray.h>
 #include <vtkPolyDataWriter.h>
 #include <vtkPolyDataReader.h>
+#include <vtkFeatureEdges.h>
 #include "cxAirwayWallDetail.h"
 #include "cxBranchList.h"
 #include "cxBranch.h"
@@ -352,6 +353,87 @@ TEST_CASE("AirwayWallDetail: smoothing does not shrink thin peripheral airways",
 	REQUIRE(count > 0);
 	double meanRadius = sum/count;
 	CHECK(meanRadius == Approx(radius).epsilon(0.03));
+}
+
+TEST_CASE("AirwayWallDetail: pits in the segmented wall are limited, the rest of the wall is kept", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	double pitDepth = 3.0;
+	vtkPoints* points = tube->GetPoints();
+	for(vtkIdType i = 0; i < tube->GetNumberOfPoints(); ++i) // a pit about 1.5 mm wide, anteriorly at z = 50
+	{
+		cx::Vector3D p(points->GetPoint(i));
+		double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
+		cx::Vector3D pitCenter(0, -tubeRadius, 50);
+		if((p - pitCenter).length() < 0.8)
+		{
+			points->SetPoint(i, cx::Vector3D(p[0]*(radius + pitDepth)/radius, p[1]*(radius + pitDepth)/radius, p[2]).data());
+		}
+	}
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+	parameters.surfaceSmoothing = 0;
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r(), parameters);
+
+	double maxRadius = 0;
+	double minRadius = std::numeric_limits<double>::max();
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
+		maxRadius = std::max(maxRadius, radius);
+		minRadius = std::min(minRadius, radius);
+	}
+	double tolerance = std::max(parameters.radiusFilterTolerance, parameters.radiusFilterRelativeTolerance*tubeRadius);
+	CHECK(maxRadius <= tubeRadius + tolerance + 1e-4);
+	CHECK(minRadius == Approx(tubeRadius).epsilon(1e-4));
+}
+
+TEST_CASE("AirwayWallDetail: points split at sharp edges are merged, so the detailed wall has no seams", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	// Split the tube along a seam, as vtkPolyDataNormals does at sharp edges
+	const int numberOfSides = 72;
+	vtkPointsPtr points = vtkPointsPtr::New();
+	points->DeepCopy(tube->GetPoints());
+	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
+	vtkIdType numberOfRings = tube->GetNumberOfPoints()/numberOfSides;
+	for(vtkIdType i = 0; i < numberOfRings; ++i)
+	{
+		points->InsertNextPoint(tube->GetPoint(i*numberOfSides)); // duplicate of the first point of ring i
+	}
+	for(vtkIdType i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j;
+			bool seam = (j == numberOfSides - 1);
+			vtkIdType b = seam ? tube->GetNumberOfPoints() + i : a + 1;
+			vtkIdType c = seam ? tube->GetNumberOfPoints() + i + 1 : a + numberOfSides + 1;
+			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
+			vtkIdType triangle2[3] = {b, c, a + numberOfSides};
+			polys->InsertNextCell(3, triangle1);
+			polys->InsertNextCell(3, triangle2);
+		}
+	}
+	vtkPolyDataPtr splitTube = vtkPolyDataPtr::New();
+	splitTube->SetPoints(points);
+	splitTube->SetPolys(polys);
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(splitTube, rMd, createTrachea_r());
+
+	vtkSmartPointer<vtkFeatureEdges> boundaries = vtkSmartPointer<vtkFeatureEdges>::New();
+	boundaries->SetInputData(detailed);
+	boundaries->BoundaryEdgesOn();
+	boundaries->FeatureEdgesOff();
+	boundaries->NonManifoldEdgesOff();
+	boundaries->ManifoldEdgesOff();
+	boundaries->Update();
+	CHECK(boundaries->GetOutput()->GetNumberOfCells() == 2*numberOfSides); // only the two open ends of the tube
 }
 
 } // namespace cxtest

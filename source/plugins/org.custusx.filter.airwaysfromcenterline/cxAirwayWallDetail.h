@@ -50,6 +50,10 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double foldAmplitude = 0.08;
 	double foldSpacing = 2.0; ///< distance between longitudinal folds on the membranous wall
 	double surfaceSmoothing = 1.0; ///< [0-1] smooth away the corrugations of the segmented airway wall, in all branches
+	double radiusFilterDistance = 2.0; ///< pits and flaps are found relative to the median radius within this distance along the branch
+	double radiusFilterAngle = M_PI/12.0; ///< and within this angle around it
+	double radiusFilterTolerance = 0.3; ///< deviations from the median radius larger than this, or the relative tolerance, are limited
+	double radiusFilterRelativeTolerance = 0.05; ///< [0-1] of the median radius
 	double shrinkageCompensationDistance = 4.0; ///< smoothing shrinks thin airways; the shrinkage is averaged over this distance along the branch and undone
 	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius
 	double maxDistanceFactor = 2.5; ///< no detail on vertices further from the centerline than this times the airway radius

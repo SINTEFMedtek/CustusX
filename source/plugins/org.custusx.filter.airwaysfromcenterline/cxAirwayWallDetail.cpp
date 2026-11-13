@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <random>
 #include <algorithm>
 #include <map>
+#include <tuple>
 #include <vtkPolyData.h>
 #include <vtkPointData.h>
 #include <vtkCellData.h>
@@ -25,6 +26,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkStaticPointLocator.h>
 #include <vtkPolyDataNormals.h>
 #include <vtkWindowedSincPolyDataFilter.h>
+#include <vtkCleanPolyData.h>
 #include "vtkForwardDeclarations.h"
 #include "cxBranchList.h"
 #include "cxBranch.h"
@@ -345,6 +347,79 @@ vtkPolyDataPtr smoothSurface(vtkPolyDataPtr polyData)
 }
 
 /** Smooth away the corrugations of the segmented airway wall, blended with the original surface by surfaceSmoothing */
+typedef std::tuple<int, int, int> RadiusBinKey; ///< branch, s bin, theta bin
+typedef std::map<RadiusBinKey, std::vector<double> > RadiusBins;
+const double radiusBinLength = 1.0; //mm
+const int numberOfThetaBins = 36;
+
+RadiusBinKey radiusBin(const VertexParameters& vertex)
+{
+	int thetaBin = int(std::floor((vertex.theta + M_PI)/(2.0*M_PI)*numberOfThetaBins));
+	return RadiusBinKey(vertex.branchId, int(std::floor(vertex.s/radiusBinLength)), (thetaBin + numberOfThetaBins)%numberOfThetaBins);
+}
+
+RadiusBins collectRadii(const std::vector<VertexParameters>& vertices)
+{
+	RadiusBins retval;
+	for(size_t i = 0; i < vertices.size(); ++i)
+	{
+		if(vertices[i].branchId >= 0 && vertices[i].bifurcationWeight > 0)
+		{
+			retval[radiusBin(vertices[i])].push_back(vertices[i].rLocal);
+		}
+	}
+	return retval;
+}
+
+/** Median radius in the neighbourhood of a bin, along and around the branch */
+double neighbourhoodMedianRadius(const RadiusBins& bins, RadiusBinKey key, AirwayWallDetailParameters parameters)
+{
+	int sRange = int(std::ceil(parameters.radiusFilterDistance/radiusBinLength));
+	int thetaRange = int(std::ceil(parameters.radiusFilterAngle/(2.0*M_PI)*numberOfThetaBins));
+	std::vector<double> radii;
+	for(int ds = -sRange; ds <= sRange; ++ds)
+	{
+		for(int dt = -thetaRange; dt <= thetaRange; ++dt)
+		{
+			int thetaBin = (std::get<2>(key) + dt + numberOfThetaBins)%numberOfThetaBins;
+			RadiusBins::const_iterator bin = bins.find(RadiusBinKey(std::get<0>(key), std::get<1>(key) + ds, thetaBin));
+			if(bin != bins.end())
+			{
+				radii.insert(radii.end(), bin->second.begin(), bin->second.end());
+			}
+		}
+	}
+	std::nth_element(radii.begin(), radii.begin() + radii.size()/2, radii.end());
+	return radii.empty() ? 0.0 : radii[radii.size()/2];
+}
+
+/** Limit pits and flaps in the segmented airway wall: deviations from the local median radius are softly limited. Not at bifurcations. */
+void filterRadius(vtkPolyDataPtr polyData, const std::vector<VertexParameters>& vertices, AirwayWallDetailParameters parameters)
+{
+	RadiusBins bins = collectRadii(vertices);
+	std::map<RadiusBinKey, double> medians;
+	vtkPoints* points = polyData->GetPoints();
+	for(size_t i = 0; i < vertices.size() && vertices.size() == size_t(polyData->GetNumberOfPoints()); ++i)
+	{
+		const VertexParameters& vertex = vertices[i];
+		RadiusBinKey key = radiusBin(vertex);
+		if(vertex.branchId >= 0 && vertex.bifurcationWeight > 0 && bins.count(key))
+		{
+			if(!medians.count(key))
+			{
+				medians[key] = neighbourhoodMedianRadius(bins, key, parameters);
+			}
+			double median = medians[key];
+			double tolerance = std::max(parameters.radiusFilterTolerance, parameters.radiusFilterRelativeTolerance*median);
+			double deviation = vertex.rLocal - median;
+			double limited = tolerance*std::tanh(deviation/tolerance);
+			double inward = vertex.bifurcationWeight*(deviation - limited);
+			points->SetPoint(i, Vector3D(Vector3D(points->GetPoint(i)) + inward*vertex.inward).data());
+		}
+	}
+	points->Modified();
+}
+
 typedef std::map<std::pair<int, int>, std::pair<double, int> > ShiftBins; ///< (branch, s bin) -> (sum of inward shifts, count)
 const double shiftBinSize = 1.0; //mm
 
@@ -437,12 +512,26 @@ void applyDetail(vtkPolyDataPtr polyData, const std::vector<VertexParameters>& v
 	polyData->GetPointData()->SetScalars(colors);
 }
 
-/** Normals as in ContourFilter, which created the airway wall mesh */
+/** Merge the points that the normals of the airway wall mesh were split into at sharp edges. Split points would not be smoothed together. */
+vtkPolyDataPtr mergeDuplicatePoints(vtkPolyDataPtr polyData)
+{
+	vtkSmartPointer<vtkCleanPolyData> cleaner = vtkSmartPointer<vtkCleanPolyData>::New();
+	cleaner->SetInputData(polyData);
+	cleaner->PointMergingOn();
+	cleaner->SetTolerance(0.0);
+	cleaner->Update();
+	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
+	retval->DeepCopy(cleaner->GetOutput());
+	return retval;
+}
+
+/** Normals pointing out of the airways, as in ContourFilter, which created the airway wall mesh. Not split, for smooth shading. */
 vtkPolyDataPtr computeNormals(vtkPolyDataPtr polyData)
 {
 	vtkSmartPointer<vtkPolyDataNormals> normals = vtkSmartPointer<vtkPolyDataNormals>::New();
 	normals->SetInputData(polyData);
 	normals->SetComputeCellNormals(true);
+	normals->SplittingOff();
 	normals->AutoOrientNormalsOn();
 	normals->Update();
 	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
@@ -458,8 +547,10 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 	{
 		retval->DeepCopy(airwayWalls_d);
 		retval->GetCellData()->Initialize(); // remove the cell colors and normals of the input
+		retval = mergeDuplicatePoints(retval);
 		std::vector<VertexParameters> vertices = parametrize(retval, rMd, branches_r, parameters);
 		addParameterArrays(retval, vertices);
+		filterRadius(retval, vertices, parameters);
 		smoothAirwayWall(retval, vertices, parameters);
 		applyDetail(retval, vertices, branches_r, parameters);
 		retval = computeNormals(retval);
@@ -473,7 +564,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 4; // 2: smoothing without shrinking thin airways. 3: membranous wall in trachea and main bronchi only. 4: weaker, even folds
+	return 6; // 2: smoothing without shrinking thin airways. 3: membranous wall in trachea and main bronchi only. 4: weaker, even folds. 5: pits and flaps limited. 6: split points merged
 }
 
 /// The version that created the detailed mesh, or 0 if unknown
