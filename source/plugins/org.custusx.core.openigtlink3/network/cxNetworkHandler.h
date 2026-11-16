@@ -110,6 +110,7 @@ protected:
 	void reportInvalidMetadata(QString devicename, QString invalidMetadata); ///< Once per device
 	ThreadResult processImage(ThreadResult result);
 	bool convertZeroesInsideSectorToOnes(ThreadResult &result, int threshold = 0, int newValue = 1);
+	static bool isAtMost(const unsigned char* pixel, unsigned components, int threshold);
 	bool createMask(ThreadResult &result);
 	double synchronizedTimestamp(QString clockId, double sentTimestampSec, double received_ms); ///< The sender's timestamp converted to the system clock, with an offset estimated per clockId
 	void clearTimestampSynchronization(); ///< A new connection may have another sender clock

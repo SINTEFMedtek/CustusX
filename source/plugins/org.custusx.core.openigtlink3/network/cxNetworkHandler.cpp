@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxNetworkHandler.h"
 
+#include <algorithm>
 #include <QTimer>
 #include <qtconcurrentrun.h>
 
@@ -520,37 +521,35 @@ ThreadResult NetworkHandler::processImage(ThreadResult result)
 	return result;
 }
 
+/** All the components of the pixel are at most the threshold */
+bool NetworkHandler::isAtMost(const unsigned char* pixel, unsigned components, int threshold)
+{
+	bool retval = true;
+	for (unsigned i = 0; retval && i < components; ++i)
+	{
+		retval = pixel[i] <= threshold;
+	}
+	return retval;
+}
+
 bool NetworkHandler::convertZeroesInsideSectorToOnes(ThreadResult &result, int threshold, int newValue)
 {
 	bool retval = false;
-	if(!result.USMask)
-		return retval;
-
-	Eigen::Array3i maskDims(result.USMask->GetDimensions());
-	unsigned char* maskPtr = static_cast<unsigned char*> (result.USMask->GetScalarPointer());
-	unsigned char* imagePtr = static_cast<unsigned char*> (result.image->getBaseVtkImageData()->GetScalarPointer());
-	unsigned components = result.image->getBaseVtkImageData()->GetNumberOfScalarComponents();
-	unsigned dimX = maskDims[0];
-	unsigned dimY = maskDims[1];
-	// Row by row, the order of the pixels in memory
-	for (unsigned y = 0; y < dimY; y++)
+	if(result.USMask)
 	{
-		for (unsigned x = 0; x < dimX; x++)
+		Eigen::Array3i maskDims(result.USMask->GetDimensions());
+		unsigned char* maskPtr = static_cast<unsigned char*> (result.USMask->GetScalarPointer());
+		unsigned char* imagePtr = static_cast<unsigned char*> (result.image->getBaseVtkImageData()->GetScalarPointer());
+		unsigned components = result.image->getBaseVtkImageData()->GetNumberOfScalarComponents();
+		unsigned colorComponents = std::min(components, 3u); //Only RGB components, not Alpha
+		unsigned size = maskDims[0] * maskDims[1];
+		for (unsigned pos = 0; pos < size; pos++)
 		{
-			unsigned pos = x + y * dimX;
-			unsigned imagePos = pos*components;
-			unsigned char maskVal = maskPtr[pos];
-			unsigned char imageVal = imagePtr[imagePos];
-			if (maskVal != 0 && imageVal <= threshold)
+			unsigned char* pixel = imagePtr + pos*components;
+			if (maskPtr[pos] != 0 && isAtMost(pixel, colorComponents, threshold))
 			{
-				for(unsigned i=0; i < components; ++i)
-				{
-					if(i < 3) //Only set RGB components, not Alpha
-					{
-						imagePtr[imagePos + i] = newValue;
-						retval = true;
-					}
-				}
+				std::fill(pixel, pixel + colorComponents, newValue);
+				retval = true;
 			}
 		}
 	}

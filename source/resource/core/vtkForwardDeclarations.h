@@ -73,6 +73,7 @@ typedef vtkSmartPointer<class vtkImageData> vtkImageDataPtr;
 typedef vtkSmartPointer<class vtkImageExport> vtkImageExportPtr;
 typedef vtkSmartPointer<class vtkImageExtractComponents> vtkImageExtractComponentsPtr;
 typedef vtkSmartPointer<class vtkImageMapToColors> vtkImageMapToColorsPtr;
+typedef vtkSmartPointer<class vtkImageMathematics> vtkImageMathematicsPtr;
 typedef vtkSmartPointer<class vtkImageMapToWindowLevelColors> vtkImageMapToWindowLevelColorsPtr;
 typedef vtkSmartPointer<class vtkImagePlaneWidget> vtkImagePlaneWidgetPtr;
 typedef vtkSmartPointer<class vtkImageResample> vtkImageResamplePtr;

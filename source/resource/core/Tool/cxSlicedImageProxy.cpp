@@ -21,6 +21,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkImageChangeInformation.h>
 #include <vtkImageExtractComponents.h>
 #include <vtkImageAppendComponents.h>
+#include <vtkImageMathematics.h>
+#include <vtkImageMapToColors.h>
 
 #include "cxImage.h"
 #include "cxSliceProxy.h"
@@ -55,37 +57,21 @@ void ApplyLUTToImage2DProxy::setInputData(vtkImageDataPtr image, vtkLookupTableP
 
 void ApplyLUTToImage2DProxy::setInput(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut)
 {
-	input->Update();
+	if (input)
+	{
+		input->Update();
+	}
 
-	if (input->GetOutput())
+	if (input && input->GetOutput())
 	{
 		int numScalarComponents = input->GetOutput()->GetNumberOfScalarComponents();
-		if ( numScalarComponents >= 3) // color
+		if (numScalarComponents == 3)
 		{
-			// split the image into the components, apply the lut, then merge.
-
-			vtkImageAppendComponentsPtr merger = vtkImageAppendComponentsPtr::New();
-
-			for (int i = 0; i < numScalarComponents; ++i)
-			{
-				vtkImageMapToColorsPtr compWindowLevel = vtkImageMapToColorsPtr::New();
-				compWindowLevel->SetInputConnection(input->GetOutputPort());
-				compWindowLevel->SetActiveComponent(i);
-				compWindowLevel->SetLookupTable(lut);
-
-				if (i==2 && numScalarComponents==3)
-				{
-					compWindowLevel->SetOutputFormatToLuminanceAlpha();
-				}
-				else
-				{
-					compWindowLevel->SetOutputFormatToLuminance();
-				}
-
-				merger->AddInputConnection(compWindowLevel->GetOutputPort());
-			}
-
-			mRedirecter->SetInputConnection(merger->GetOutputPort());
+			mRedirecter->SetInputConnection(createRGBA(input, lut)->GetOutputPort());
+		}
+		else if (numScalarComponents > 3)
+		{
+			mRedirecter->SetInputConnection(createColorWithLastComponentAlpha(input, lut, numScalarComponents)->GetOutputPort());
 		}
 		else // grayscale
 		{
@@ -102,6 +88,67 @@ void ApplyLUTToImage2DProxy::setInput(vtkImageAlgorithmPtr input, vtkLookupTable
 	}
 
 	mRedirecter->Update();
+}
+
+vtkImageMapToColorsPtr ApplyLUTToImage2DProxy::mapComponent(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int component, bool withAlpha)
+{
+	vtkImageMapToColorsPtr retval = vtkImageMapToColorsPtr::New();
+	retval->SetInputConnection(input->GetOutputPort());
+	retval->SetActiveComponent(component);
+	retval->SetLookupTable(lut);
+	if (withAlpha)
+	{
+		retval->SetOutputFormatToLuminanceAlpha();
+	}
+	else
+	{
+		retval->SetOutputFormatToLuminance();
+	}
+	return retval;
+}
+
+/** The lut is applied to each channel, and the opacity is from the brightest channel, so colors are not see-through */
+vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::createRGBA(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut)
+{
+	vtkImageAppendComponentsPtr merger = vtkImageAppendComponentsPtr::New();
+	for (int i = 0; i < 3; ++i)
+	{
+		merger->AddInputConnection(mapComponent(input, lut, i, false)->GetOutputPort());
+	}
+
+	vtkImageAlgorithmPtr brightest = createMax(createMax(extractComponent(input, 0), extractComponent(input, 1)), extractComponent(input, 2));
+	vtkImageExtractComponentsPtr alpha = vtkImageExtractComponentsPtr::New();
+	alpha->SetInputConnection(mapComponent(brightest, lut, 0, true)->GetOutputPort());
+	alpha->SetComponents(1);
+	merger->AddInputConnection(alpha->GetOutputPort());
+	return merger;
+}
+
+vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::extractComponent(vtkImageAlgorithmPtr input, int component)
+{
+	vtkImageExtractComponentsPtr retval = vtkImageExtractComponentsPtr::New();
+	retval->SetInputConnection(input->GetOutputPort());
+	retval->SetComponents(component);
+	return retval;
+}
+
+vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::createMax(vtkImageAlgorithmPtr first, vtkImageAlgorithmPtr second)
+{
+	vtkImageMathematicsPtr retval = vtkImageMathematicsPtr::New();
+	retval->SetOperationToMax();
+	retval->SetInputConnection(0, first->GetOutputPort());
+	retval->SetInputConnection(1, second->GetOutputPort());
+	return retval;
+}
+
+vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::createColorWithLastComponentAlpha(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int components)
+{
+	vtkImageAppendComponentsPtr merger = vtkImageAppendComponentsPtr::New();
+	for (int i = 0; i < components; ++i)
+	{
+		merger->AddInputConnection(mapComponent(input, lut, i, false)->GetOutputPort());
+	}
+	return merger;
 }
 
 vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::getOutputPort()
