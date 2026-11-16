@@ -112,7 +112,8 @@ protected:
 	virtual void createOptions();
 	virtual void createInputTypes();
 	virtual void createOutputTypes();
-	QString createCommandString(ImagePtr input);
+	// Called by execute() before createProcess(); may create a missing venv using its own process
+	virtual QString createCommandString(ImagePtr input);
 	QString updateEnvPathIfWindows(QString envPath);
 	QString updateScriptFilePathIfWindows(QString envPath, QString scriptFilePath);
 	bool runCommandStringAndWait(QString command);
