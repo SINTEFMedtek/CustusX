@@ -1,0 +1,104 @@
+#!/bin/bash
+
+# Create or update the TotalSegmentator venv, and download weights. Used by the script filters and the installers.
+# Usage: cxCreateTotalSegmentatorVenv.sh venvPath [task ...]
+# venvPath = The venv root, e.g. ~/CustusX/virtualEnvironments/TotalSegmentator/venv
+# task = Tasks to download weights for. Default: all the script filters use. "none" downloads no weights.
+# Exits with 1 if the venv could not be installed. A failed weight download only gives a warning.
+
+TOTALSEG_VERSION="2.18.0" # The CLI changes between releases: re-check totalseg_download_weights when bumping
+DIPY_VERSION="1.11.0" # The newest dipy with prebuilt wheels for Python 3.10 (Ubuntu 22.04)
+DEFAULT_TASKS=(total total_fast total_mr total_fast_mr lung_vessels lung_nodules
+	liver_vessels liver_lesions liver_segments liver_lesions_mr liver_segments_mr)
+DOWNLOAD_TIMEOUT_S=1800 # TotalSegmentator's own download has no timeout
+INSTALLED="import importlib.util as u, sys; sys.exit(not all(u.find_spec(p) for p in ('totalsegmentator', 'torch', 'nnunetv2')))"
+MISSING="import importlib.util as u; print(', '.join(p for p in ('totalsegmentator', 'torch', 'nnunetv2') if not u.find_spec(p)))"
+PINNED="import importlib.metadata as m, sys; sys.exit(m.version('TotalSegmentator') != '$TOTALSEG_VERSION')"
+
+venv="$1"
+shift
+tasks=("$@")
+if [ ${#tasks[@]} -eq 0 ]; then
+	tasks=("${DEFAULT_TASKS[@]}")
+elif [ "${tasks[*]}" = "none" ]; then
+	tasks=()
+fi
+
+# The system python, not one from e.g. conda that happens to be first in PATH
+systemPython() {
+	if [ -x /usr/bin/python3 ]; then
+		echo /usr/bin/python3
+	else
+		echo python3
+	fi
+}
+
+venvPython() {
+	"$venv/bin/python" -c "$1" 2>/dev/null
+}
+
+# Only a venv (with pyvenv.cfg) that lacks the packages, so a wrong path or a broken library never deletes anything
+removeUnusableVenv() {
+	if [ -f "$venv/pyvenv.cfg" ] && ! venvPython "$INSTALLED"; then
+		echo "The TotalSegmentator environment in $venv can't be used, and is removed. Missing:"
+		"$venv/bin/python" -c "$MISSING" 2>&1 | tail -1
+		rm -rf "$venv"
+	fi
+}
+
+createVenv() {
+	local python
+	python="$(systemPython)"
+	if ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+		echo "ERROR: $python is too old for TotalSegmentator (needs >= 3.10). Please use Ubuntu 22.04 or 24.04."
+		return 1
+	fi
+	mkdir -p "$(dirname "$venv")" || return 1
+	if ! "$python" -m venv "$venv"; then
+		echo "$python -m venv failed, trying to install python3-venv"
+		sudo apt-get install -y python3-venv && "$python" -m venv "$venv" || return 1
+	fi
+}
+
+installVenv() {
+	removeUnusableVenv
+	if [ ! -x "$venv/bin/python" ]; then
+		createVenv || return 1
+	fi
+	"$venv/bin/pip" install --upgrade pip || return 1
+	"$venv/bin/pip" install "dipy==$DIPY_VERSION" || return 1
+	"$venv/bin/pip" install "TotalSegmentator==$TOTALSEG_VERSION" || return 1
+}
+
+downloadWeights() {
+	local task attempt
+	for task in "${tasks[@]}"; do
+		for attempt in 1 2 3; do
+			if timeout "$DOWNLOAD_TIMEOUT_S" "$venv/bin/totalseg_download_weights" -t "$task"; then
+				break
+			elif [ "$attempt" -lt 3 ]; then
+				echo "Download attempt $attempt for $task failed, retrying in 5s..."
+				sleep 5
+			else
+				echo "WARNING: Could not download the TotalSegmentator weights for $task."
+				echo "         TotalSegmentator downloads them when a filter first needs them."
+			fi
+		done
+	done
+}
+
+retval=0
+if [ -z "$venv" ]; then
+	echo "Usage: $0 venvPath [task ...]"
+	retval=1
+elif venvPython "$INSTALLED" && venvPython "$PINNED"; then
+	echo "TotalSegmentator $TOTALSEG_VERSION is already installed in $venv"
+	downloadWeights
+elif echo "Installing TotalSegmentator $TOTALSEG_VERSION in $venv..." && installVenv; then
+	downloadWeights
+else
+	echo "ERROR: Could not install TotalSegmentator in $venv"
+	removeUnusableVenv
+	retval=1
+fi
+exit $retval
