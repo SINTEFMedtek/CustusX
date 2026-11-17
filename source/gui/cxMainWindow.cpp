@@ -22,6 +22,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPatientModelService.h"
 #include "cxViewService.h"
 #include "cxSessionStorageService.h"
+#include <QMessageBox>
 #include "cxAudioImpl.h"
 #include "cxLayoutInteractor.h"
 #include "cxCameraControl.h"
@@ -297,7 +298,7 @@ void MainWindow::createActions()
 	connect(mAboutAction, &QAction::triggered, this, &MainWindow::aboutSlot);
 	connect(mPreferencesAction, &QAction::triggered, this, &MainWindow::preferencesSlot);
 	connect(mPreferencesToolConfigAction, &QAction::triggered, this, [this]{ preferencesSlot(5); });
-	connect(mQuitAction, &QAction::triggered, qApp, &QApplication::quit);
+	connect(mQuitAction, &QAction::triggered, this, &MainWindow::close);
 
 	mSaveDesktopAction = new QAction(Styles::workflowStateSaveIcon(), tr("Save desktop"), this);
 	mSaveDesktopAction->setToolTip("Save desktop for workflow step");
@@ -638,8 +639,30 @@ void MainWindow::preferencesSlot(int currentTabIndex)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-	QMainWindow::closeEvent(event);
-	qApp->quit();
+	if (this->offerToSaveSessionWithoutPatient())
+	{
+		QMainWindow::closeEvent(event);
+		qApp->quit();
+	}
+	else
+	{
+		event->ignore();
+	}
+}
+
+/** Data stored without a patient is deleted when the application closes. */
+bool MainWindow::offerToSaveSessionWithoutPatient()
+{
+	bool retval = true;
+	if (mActions->hasDataWithoutPatient())
+	{
+		QMessageBox::StandardButton answer = QMessageBox::question(this, "Save as patient",
+			"No patient is selected, so the data of this session is deleted when the application closes.\n"
+			"Save it as a new patient?",
+			QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+		retval = answer == QMessageBox::Discard || (answer == QMessageBox::Save && mActions->saveSessionAsNewPatient());
+	}
+	return retval;
 }
 
 QDockWidget* MainWindow::addAsDockWidget(QWidget* widget, QString groupname)

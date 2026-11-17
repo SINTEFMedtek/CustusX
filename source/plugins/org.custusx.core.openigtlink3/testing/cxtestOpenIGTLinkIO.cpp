@@ -31,11 +31,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxtestPlusReceiver.h"
 #include "cxtestIOReceiver.h"
 #include "cxtestVideoGraphicsFixture.h"
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -368,6 +370,36 @@ TEST_CASE_METHOD(cxtest::VideoGraphicsFixture, "VideoGraphics: Test US sector ze
 	 //Renders and saves images for visual inspaction, but CHECK will fail
 //	this->renderImageAndCompareToExpected(image->getBaseVtkImageData(), expected);
 //	cx::sleep_ms(3000);
+}
+
+TEST_CASE("NetworkHandler: only pixels that are zero in all color channels inside the sector are converted", "[plugins][org.custusx.core.openigtlink3][unit]")
+{
+	vtkImageDataPtr rgb = vtkImageDataPtr::New();
+	rgb->SetDimensions(4, 1, 1);
+	rgb->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	const unsigned char pixels[] = {0, 0, 0,  255, 0, 0,  0, 0, 200,  0, 0, 0};
+	std::copy(pixels, pixels + 12, static_cast<unsigned char*>(rgb->GetScalarPointer()));
+	vtkImageDataPtr mask = vtkImageDataPtr::New();
+	mask->SetDimensions(4, 1, 1);
+	mask->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
+	const unsigned char inside[] = {1, 1, 1, 0};
+	std::copy(inside, inside + 4, static_cast<unsigned char*>(mask->GetScalarPointer()));
+
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	NetworkHandlerTester networkHandler(logic);
+	cx::ThreadResult result;
+	result.image = cx::ImagePtr(new cx::Image("rgb", rgb));
+	result.USMask = mask;
+	CHECK(networkHandler.testConvertZeroesInsideSectorToOnes(result, 0, 1));
+
+	const unsigned char expected[] = {1, 1, 1,  255, 0, 0,  0, 0, 200,  0, 0, 0};
+	const unsigned char* converted = static_cast<unsigned char*>(rgb->GetScalarPointer());
+	CHECK(std::vector<unsigned char>(converted, converted + 12) == std::vector<unsigned char>(expected, expected + 12));
+
+	rgb->SetDimensions(2, 1, 1);
+	rgb->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	std::fill(static_cast<unsigned char*>(rgb->GetScalarPointer()), static_cast<unsigned char*>(rgb->GetScalarPointer()) + 6, 0);
+	CHECK_FALSE(networkHandler.testConvertZeroesInsideSectorToOnes(result, 0, 1));
 }
 
 TEST_CASE_METHOD(cxtest::VideoGraphicsFixture, "VideoGraphics: Test US sector zero conversion speed", "[plugins][org.custusx.core.openigtlink3][unit][visualization]")

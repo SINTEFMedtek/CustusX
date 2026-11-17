@@ -199,6 +199,15 @@ void USSavingRecorder::saveStreamSession(USReconstructInputData reconstructData,
 	fileMaker.reset(); // filemaker is now stored in the mSaveThreads queue, clear as current.
 }
 
+void USSavingRecorder::waitForSaving()
+{
+	for (std::list<QFutureWatcher<QString>*>::iterator iter = mSaveThreads.begin(); iter != mSaveThreads.end(); ++iter)
+	{
+		(*iter)->waitForFinished();
+	}
+	this->fileMakerWriteFinished();
+}
+
 void USSavingRecorder::fileMakerWriteFinished()
 {
 	std::list<QFutureWatcher<QString>*>::iterator iter;

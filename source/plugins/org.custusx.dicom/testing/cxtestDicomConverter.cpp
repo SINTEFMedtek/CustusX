@@ -33,7 +33,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxFileManagerServiceProxy.h"
 
 typedef vtkSmartPointer<vtkImageAccumulate> vtkImageAccumulatePtr;
-typedef vtkSmartPointer<vtkImageMathematics> vtkImageMathematicsPtr;
 typedef vtkSmartPointer<vtkMetaImageWriter> vtkMetaImageWriterPtr;
 typedef QSharedPointer<ctkDICOMDatabase> ctkDICOMDatabasePtr;
 

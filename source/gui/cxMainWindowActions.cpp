@@ -26,6 +26,7 @@
 #include "cxNavigation.h"
 #include "cxImage.h"
 #include "cxPatientModelService.h"
+#include "cxTrackedStream.h"
 #include "cxViewService.h"
 #include "cxViewGroupData.h"
 #include "cxSessionStorageService.h"
@@ -264,25 +265,72 @@ void MainWindowActions::newPatientSlot(bool showDialog, bool useSimpleDialog)
 	if(useSimpleDialog)
 	{
 		QString patientName = getPatientNameFromUser();
-		if(patientName.isEmpty())
+		if(!patientName.isEmpty())
 		{
-			mServices->view()->enableRender(true);
-			return;
+			choosenDir = this->selectNewPatientFolder(showDialog, patientName);
 		}
-		choosenDir = this->selectNewPatientFolder(showDialog, patientName);
 	}
 	else
+	{
 		choosenDir = this->selectNewPatientFolder(showDialog);
+	}
 
 	if(!choosenDir.isEmpty())
 	{
-		// Update global patient number
-		int patientNumber = settings()->value("globalPatientNumber").toInt();
-		settings()->setValue("globalPatientNumber", ++patientNumber);
-
-		mServices->session()->load(choosenDir);
+		if (this->newPatient(choosenDir))
+		{
+			this->increasePatientNumber();
+		}
 	}
 	mServices->view()->enableRender(true);
+}
+
+/** Data added without a patient is saved with the new patient. If that fails, the session is kept as it is. */
+bool MainWindowActions::newPatient(QString folder)
+{
+	bool withData = this->hasDataWithoutPatient();
+	bool retval = withData && mServices->session()->saveAs(folder);
+	if (!withData)
+	{
+		mServices->session()->load(folder);
+		retval = mServices->session()->isValid();
+	}
+	else if (!retval)
+	{
+		reportWarning("No new patient was created, and the data without a patient is kept. Try New Patient with another folder");
+	}
+	return retval;
+}
+
+void MainWindowActions::increasePatientNumber()
+{
+	int patientNumber = settings()->value("globalPatientNumber").toInt();
+	settings()->setValue("globalPatientNumber", ++patientNumber);
+}
+
+bool MainWindowActions::saveSessionAsNewPatient()
+{
+	QString folder = this->selectNewPatientFolder();
+	bool retval = !folder.isEmpty() && mServices->session()->saveAs(folder);
+	if (retval)
+	{
+		this->increasePatientNumber();
+	}
+	return retval;
+}
+
+/** Live streams are not stored. */
+bool MainWindowActions::hasDataWithoutPatient() const
+{
+	QString root = mServices->session()->getRootFolder();
+	bool data = false;
+	std::map<QString, DataPtr> datas = mServices->patient()->getDatas();
+	for (std::map<QString, DataPtr>::iterator it = datas.begin(); it != datas.end(); ++it)
+	{
+		data = data || it->second->getType() != TrackedStream::getTypeName();
+	}
+	bool recordings = !root.isEmpty() && !QDir(root + "/US_Acq").isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot);
+	return !mServices->session()->isValid() && (data || recordings);
 }
 
 QString MainWindowActions::selectNewPatientFolder(bool showDialog, QString patientName)

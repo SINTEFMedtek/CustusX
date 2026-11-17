@@ -791,17 +791,29 @@ bool GenericScriptFilter::execute()
 	if (!input)
 		return false;
 
+	// A fresh run: any stop requested against a previous run no longer applies.
+	mStopRequested.storeRelease(0);
+
+	// Parse .ini file, create command string to run. Done before createProcess(),
+	// as creating a missing virtual environment runs (and deletes) its own process.
+	QString command = this->createCommandString(input);
+	if (mStopRequested.loadAcquire())
+	{
+		CX_LOG_INFO() << "GenericScriptFilter::execute: Script was stopped by the user.";
+		return false;
+	}
+
 	if (!createProcess())
 		return false;
-
-	// Parse .ini file, create command string to run
-	QString command = this->createCommandString(input);
-
-	//command = QString("echo test");//Test simple command
 
 	// Run command string on console
 	bool retval = this->runCommandStringAndWait(command);
 	ProcessWrapperPtr commandLine = this->getCommandLine();
+	if(!commandLine)
+	{
+		reportError("GenericScriptFilter::execute: No process");
+		return false;
+	}
 	if(!retval)
 	{
 		processError(commandLine->getProcess()->error());
@@ -835,8 +847,6 @@ bool GenericScriptFilter::execute()
 
 bool GenericScriptFilter::createProcess()
 {
-	// A fresh run: any stop requested against a previous run no longer applies.
-	mStopRequested.storeRelease(0);
 	mLineBuffer.clear();
 
 	// Built up locally and only published via setCommandLine() once fully

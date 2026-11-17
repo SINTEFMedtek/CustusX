@@ -223,6 +223,27 @@ public slots:
 	}
 };
 
+// Creates a (dummy) virtual environment while building the command string, like a first run with a missing venv
+class TestGenericScriptFilterCreatingVenv : public TestGenericScriptFilter
+{
+public:
+	bool mStopDuringVenvCreation = false;
+	TestGenericScriptFilterCreatingVenv(cx::VisServicesPtr services) :
+		TestGenericScriptFilter(services)
+	{
+	}
+protected:
+	QString createCommandString(cx::ImagePtr) override
+	{
+		if (mStopDuringVenvCreation)
+		{
+			this->requestStop();
+		}
+		this->createVenv("true", "");
+		return "true";
+	}
+};
+
 	void checkFilterInit(cx::FilterPtr filter, bool validInput = true, bool validOutput = true, bool print = false)
 	{
 		REQUIRE(filter);
@@ -561,6 +582,50 @@ TEST_CASE("GenericScriptFilter: Script output without a trailing newline is not 
 	REQUIRE(filter->testDeleteProcess());
 
 	CHECK(filter->mCapturedLines.contains("partial"));
+}
+
+namespace
+{
+std::shared_ptr<cxtest::TestGenericScriptFilterCreatingVenv> createPreprocessedFilterCreatingVenv(cx::VisServicesPtr services)
+{
+	std::shared_ptr<cxtest::TestGenericScriptFilterCreatingVenv> filter(new cxtest::TestGenericScriptFilterCreatingVenv(services));
+	cxtest::checkFilterInit(filter, false, false);
+	cx::DataPtr data = cxtest::getImportedTestData(services->patient());
+	REQUIRE(filter->getInputTypes()[0]->setValue(data->getUid()));
+	filter->setTestScriptFile();
+	REQUIRE(filter->preProcess());
+	return filter;
+}
+} // namespace
+
+TEST_CASE("GenericScriptFilter: execute() runs the script after creating a virtual environment", "[unit][not_win64]")
+{
+	cx::LogicManager::initialize();
+	cx::DataLocations::setTestMode();
+	cx::VisServicesPtr services = cx::VisServices::create(cx::logicManager()->getPluginContext());
+
+	std::shared_ptr<cxtest::TestGenericScriptFilterCreatingVenv> filter = createPreprocessedFilterCreatingVenv(services);
+	CHECK(filter->execute());
+	CHECK_FALSE(filter->getProcessWrapper());
+
+	cx::LogicManager::shutdown();
+}
+
+TEST_CASE("GenericScriptFilter: execute() doesn't run the script if stopped while creating a virtual environment", "[unit][not_win64]")
+{
+	cx::LogicManager::initialize();
+	cx::DataLocations::setTestMode();
+	cx::VisServicesPtr services = cx::VisServices::create(cx::logicManager()->getPluginContext());
+
+	std::shared_ptr<cxtest::TestGenericScriptFilterCreatingVenv> filter = createPreprocessedFilterCreatingVenv(services);
+	filter->mStopDuringVenvCreation = true;
+	CHECK_FALSE(filter->execute());
+	CHECK_FALSE(filter->getProcessWrapper());
+
+	filter->mStopDuringVenvCreation = false;
+	CHECK(filter->execute());
+
+	cx::LogicManager::shutdown();
 }
 
 TEST_CASE("GenericScriptFilter: execute() without input doesn't leave a process behind", "[unit]")

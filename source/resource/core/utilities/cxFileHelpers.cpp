@@ -20,51 +20,32 @@ namespace cx
 {
 
 //From http://stackoverflow.com/questions/2536524/copy-directory-using-qt
+/** False if the source does not exist, the destination exists and is not overwritten, or a file cannot be copied. */
 bool copyRecursively(QString sourceDir, QString destinationDir, bool overWriteDirectory)
 {
 	QDir originDirectory(sourceDir);
-
-	if (! originDirectory.exists())
-	{
-		return false;
-	}
-
 	QDir destinationDirectory(destinationDir);
-
-	if(destinationDirectory.exists() && !overWriteDirectory)
+	bool retval = originDirectory.exists() && (overWriteDirectory || !destinationDirectory.exists());
+	if (retval)
 	{
-		return false;
+		if (destinationDirectory.exists())
+		{
+			destinationDirectory.removeRecursively();
+		}
+		retval = originDirectory.mkpath(destinationDir);
 	}
-	else if(destinationDirectory.exists() && overWriteDirectory)
+	if (retval)
 	{
-		destinationDirectory.removeRecursively();
+		foreach (QString directoryName, originDirectory.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+		{
+			retval = copyRecursively(sourceDir + "/" + directoryName, destinationDir + "/" + directoryName, overWriteDirectory) && retval;
+		}
+		foreach (QString fileName, originDirectory.entryList(QDir::Files))
+		{
+			retval = QFile::copy(sourceDir + "/" + fileName, destinationDir + "/" + fileName) && retval;
+		}
 	}
-
-	originDirectory.mkpath(destinationDir);
-
-	foreach (QString directoryName, originDirectory.entryList(QDir::Dirs | \
-															  QDir::NoDotAndDotDot))
-	{
-		QString destinationPath = destinationDir + "/" + directoryName;
-		originDirectory.mkpath(destinationPath);
-		copyRecursively(sourceDir + "/" + directoryName, destinationPath, overWriteDirectory);
-	}
-
-	foreach (QString fileName, originDirectory.entryList(QDir::Files))
-	{
-		QFile::copy(sourceDir + "/" + fileName, destinationDir + "/" + fileName);
-	}
-
-	/*! Possible race-condition mitigation? */
-	QDir finalDestination(destinationDir);
-	finalDestination.refresh();
-
-	if(finalDestination.exists())
-	{
-		return true;
-	}
-
-	return false;
+	return retval;
 }
 
 bool removeNonemptyDirRecursively(const QString & dirName)
