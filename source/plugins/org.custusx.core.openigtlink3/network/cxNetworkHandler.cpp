@@ -535,7 +535,7 @@ bool NetworkHandler::isAtMost(const unsigned char* pixel, unsigned components, i
 bool NetworkHandler::convertZeroesInsideSectorToOnes(ThreadResult &result, int threshold, int newValue)
 {
 	bool retval = false;
-	if(result.USMask)
+	if(result.USMask && result.USMask->GetNumberOfPoints() == result.image->getBaseVtkImageData()->GetNumberOfPoints())
 	{
 		Eigen::Array3i maskDims(result.USMask->GetDimensions());
 		unsigned char* maskPtr = static_cast<unsigned char*> (result.USMask->GetScalarPointer());

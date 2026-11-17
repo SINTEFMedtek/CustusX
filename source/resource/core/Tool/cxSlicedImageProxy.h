@@ -61,7 +61,7 @@ public:
 private:
 	static vtkImageMapToColorsPtr mapComponent(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int component, bool withAlpha);
 	static vtkImageAlgorithmPtr createRGBA(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut);
-	static vtkImageAlgorithmPtr createColorWithLastComponentAlpha(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int components);
+	static vtkImageAppendComponentsPtr mapEachComponent(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int components); ///< Each component through the lut as luminance
 	static vtkImageAlgorithmPtr extractComponent(vtkImageAlgorithmPtr input, int component);
 	static vtkImageAlgorithmPtr createMax(vtkImageAlgorithmPtr first, vtkImageAlgorithmPtr second);
 	vtkImageDataPtr mDummyImage; ///< need this to fool the vtk pipeline when no image is set

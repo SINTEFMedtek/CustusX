@@ -10,6 +10,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "catch.hpp"
+#include <algorithm>
+#include <array>
+#include <vector>
 #include <vtkImageAlgorithm.h>
 #include <vtkImageData.h>
 #include "cxSlicedImageProxy.h"

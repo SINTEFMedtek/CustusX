@@ -71,7 +71,7 @@ void ApplyLUTToImage2DProxy::setInput(vtkImageAlgorithmPtr input, vtkLookupTable
 		}
 		else if (numScalarComponents > 3)
 		{
-			mRedirecter->SetInputConnection(createColorWithLastComponentAlpha(input, lut, numScalarComponents)->GetOutputPort());
+			mRedirecter->SetInputConnection(mapEachComponent(input, lut, numScalarComponents)->GetOutputPort());
 		}
 		else // grayscale
 		{
@@ -110,12 +110,7 @@ vtkImageMapToColorsPtr ApplyLUTToImage2DProxy::mapComponent(vtkImageAlgorithmPtr
 /** The lut is applied to each channel, and the opacity is from the brightest channel, so colors are not see-through */
 vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::createRGBA(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut)
 {
-	vtkImageAppendComponentsPtr merger = vtkImageAppendComponentsPtr::New();
-	for (int i = 0; i < 3; ++i)
-	{
-		merger->AddInputConnection(mapComponent(input, lut, i, false)->GetOutputPort());
-	}
-
+	vtkImageAppendComponentsPtr merger = mapEachComponent(input, lut, 3);
 	vtkImageAlgorithmPtr brightest = createMax(createMax(extractComponent(input, 0), extractComponent(input, 1)), extractComponent(input, 2));
 	vtkImageExtractComponentsPtr alpha = vtkImageExtractComponentsPtr::New();
 	alpha->SetInputConnection(mapComponent(brightest, lut, 0, true)->GetOutputPort());
@@ -141,14 +136,14 @@ vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::createMax(vtkImageAlgorithmPtr firs
 	return retval;
 }
 
-vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::createColorWithLastComponentAlpha(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int components)
+vtkImageAppendComponentsPtr ApplyLUTToImage2DProxy::mapEachComponent(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int components)
 {
-	vtkImageAppendComponentsPtr merger = vtkImageAppendComponentsPtr::New();
+	vtkImageAppendComponentsPtr retval = vtkImageAppendComponentsPtr::New();
 	for (int i = 0; i < components; ++i)
 	{
-		merger->AddInputConnection(mapComponent(input, lut, i, false)->GetOutputPort());
+		retval->AddInputConnection(mapComponent(input, lut, i, false)->GetOutputPort());
 	}
-	return merger;
+	return retval;
 }
 
 vtkImageAlgorithmPtr ApplyLUTToImage2DProxy::getOutputPort()
