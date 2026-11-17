@@ -250,7 +250,8 @@ bool USAcquisition::getWriteColor(ToolPtr tool, const std::vector<VideoSourcePtr
 
 double USAcquisition::getMinColorDifference()
 {
-	return this->getReconstructer()->getParam("Angio color difference")->getValueAsVariant().toDouble();
+	QVariant value = this->getReconstructer()->getParam("Angio color difference")->getValueAsVariant();
+	return value.isValid() ? value.toDouble() : cDefaultMinColorDifference;
 }
 
 }

@@ -102,10 +102,10 @@ std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInp
 		ProcessedUSInputDataPtr input;
 		input.reset(new ProcessedUSInputData(frames[i],
 											 positions,
-											 mFileData.getMask(),
+											 mask,
 											 mFileData.mFilename,
 											 QFileInfo(mFileData.mFilename).completeBaseName() ));
-		if(!mFileData.getMask())
+		if(!mask)
 		{
 			CX_LOG_ERROR() << "ReconstructPreprocessor::createProcessedInput: No US mask";
 			return retval;
@@ -113,7 +113,7 @@ std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInp
 		// Lets the frame positions be converted back to tracking positions (prMt)
 		input->setTrackingTransforms(mPrMd, mFileData.mProbeDefinition.get_tMu() * mFileData.mProbeDefinition.get_uMv());
 		input->setImagesFlipped(mInput.mFlipImages);
-		CX_ASSERT(Eigen::Array3i(frames[i][0]->GetDimensions()).isApprox(Eigen::Array3i(mFileData.getMask()->GetDimensions())));
+		CX_ASSERT(Eigen::Array3i(frames[i][0]->GetDimensions()).isApprox(Eigen::Array3i(mask->GetDimensions())));
 		retval.push_back(input);
 	}
 	return retval;

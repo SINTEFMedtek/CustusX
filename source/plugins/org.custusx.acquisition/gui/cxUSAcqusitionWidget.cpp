@@ -138,8 +138,7 @@ void USAcqusitionWidget::onExtensionRemoved(UsReconstructionExtensionService* se
 	if (found != mExtensionWidgets.end())
 	{
 		mExtensionsLayout->removeWidget(found->second);
-		found->second->hide();
-		found->second->deleteLater();
+		delete found->second;
 		mExtensionWidgets.erase(found);
 	}
 }
