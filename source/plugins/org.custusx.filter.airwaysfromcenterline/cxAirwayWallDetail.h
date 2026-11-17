@@ -55,6 +55,9 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double radiusFilterTolerance = 0.3; ///< deviations from the median radius larger than this, or the relative tolerance, are limited
 	double radiusFilterRelativeTolerance = 0.05; ///< [0-1] of the median radius
 	double shrinkageCompensationDistance = 4.0; ///< smoothing shrinks thin airways; the shrinkage is averaged over this distance along the branch and undone
+	double carinaSharpening = 0.5; ///< [0-1) the wall between two child airways is compressed towards its middle by this fraction at the carina tip. CT blurs the thin carina into a broad hump
+	double carinaExtension = 0.3; ///< the carina tip is extended proximally by up to this times the child airway radius
+	double carinaSharpeningDistance = 3.0; ///< the carina sharpening fades out within this distance distally from the tip, in units of child airway radius
 	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius
 	double maxDistanceFactor = 2.5; ///< no detail on vertices further from the centerline than this times the airway radius
 	// Colors sampled from bronchoscopy video of 24 patients (chroma at equal brightness). Ring brightness carries
@@ -95,6 +98,7 @@ class org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetail
 {
 public:
 	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
+	static void sharpenCarinas(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
 	static void addParametrization(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
 
 	static double generationWeight(int generation);

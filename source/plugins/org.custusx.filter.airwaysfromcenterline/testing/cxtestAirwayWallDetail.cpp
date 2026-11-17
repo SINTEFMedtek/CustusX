@@ -436,4 +436,130 @@ TEST_CASE("AirwayWallDetail: points split at sharp edges are merged, so the deta
 	CHECK(boundaries->GetOutput()->GetNumberOfCells() == 2*numberOfSides); // only the two open ends of the tube
 }
 
+TEST_CASE("AirwayWallDetail: the blunt carina between two child airways is made sharp, the rest of the wall is kept", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	// Parent along -z to a bifurcation at the origin, children 35 degrees to each side in the xz plane, in r-space
+	const double angle = 35.0*M_PI/180.0;
+	cx::Vector3D directionA(std::sin(angle), 0, -std::cos(angle));
+	cx::Vector3D directionB(-std::sin(angle), 0, -std::cos(angle));
+	Eigen::MatrixXd parentPositions(3, 61);
+	for(int i = 0; i < parentPositions.cols(); ++i)
+	{
+		parentPositions.col(i) = Eigen::Vector3d(0, 0, 60 - i);
+	}
+	cx::BranchPtr parent(new cx::Branch());
+	parent->setPositions(parentPositions);
+	parent->setRadius(Eigen::VectorXd::Constant(parentPositions.cols(), 6.0));
+	cx::BranchListPtr branches(new cx::BranchList());
+	branches->addBranch(parent);
+	for(cx::Vector3D direction : {directionA, directionB})
+	{
+		Eigen::MatrixXd positions(3, 41);
+		for(int i = 0; i < positions.cols(); ++i)
+		{
+			positions.col(i) = Eigen::Vector3d(direction*(i + 1));
+		}
+		cx::BranchPtr child(new cx::Branch());
+		child->setPositions(positions);
+		child->setRadius(Eigen::VectorXd::Constant(positions.cols(), 4.0));
+		child->setParentBranch(parent);
+		parent->addChildBranch(child);
+		branches->addBranch(child);
+	}
+
+	// Points on a blunt carina hump below the bifurcation (h distally, w towards child A), and on other walls
+	cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
+	cx::Transform3D dMr = rMd.inverse();
+	cx::Vector3D distal(0, 0, -1);
+	cx::Vector3D across(1, 0, 0);
+	vtkPointsPtr points = vtkPointsPtr::New();
+	for(double w = -4; w <= 4.01; w += 0.5)
+	{
+		for(double z = -1; z <= 1.01; z += 1)
+		{
+			cx::Vector3D p_r = (12 + w*w/4)*distal + w*across + z*cx::Vector3D(0, 1, 0);
+			points->InsertNextPoint(dMr.coord(p_r).data());
+		}
+	}
+	cx::Vector3D tip_r = 12*distal;
+	cx::Vector3D flank_r = 13*distal + 2*across;
+	cx::Vector3D outerWall_r = 13*distal + (13*std::tan(angle) + 3)*across;
+	cx::Vector3D farDistal_r = 30*distal + 1*across;
+	cx::Vector3D parentWall_r = cx::Vector3D(0, 0, 20) + 6*across;
+	vtkIdType tip = points->InsertNextPoint(dMr.coord(tip_r).data());
+	vtkIdType flank = points->InsertNextPoint(dMr.coord(flank_r).data());
+	vtkIdType outerWall = points->InsertNextPoint(dMr.coord(outerWall_r).data());
+	vtkIdType farDistal = points->InsertNextPoint(dMr.coord(farDistal_r).data());
+	vtkIdType parentWall = points->InsertNextPoint(dMr.coord(parentWall_r).data());
+	vtkPolyDataPtr polyData_d = vtkPolyDataPtr::New();
+	polyData_d->SetPoints(points);
+
+	cx::AirwayWallDetail::sharpenCarinas(polyData_d, rMd, branches);
+
+	cx::Vector3D sharpenedFlank_r = rMd.coord(cx::Vector3D(polyData_d->GetPoint(flank)));
+	CHECK(cx::dot(sharpenedFlank_r, across) > 0);
+	CHECK(cx::dot(sharpenedFlank_r, across) < 0.7*cx::dot(flank_r, across)); // compressed towards the middle of the carina
+	CHECK(cx::dot(sharpenedFlank_r - flank_r, distal) < 0); // the carina is extended proximally
+	cx::Vector3D sharpenedTip_r = rMd.coord(cx::Vector3D(polyData_d->GetPoint(tip)));
+	CHECK(std::abs(cx::dot(sharpenedTip_r - tip_r, distal) - (-0.3*4.0)) < 1e-4); // by carinaExtension times the child radius
+	CHECK((sharpenedTip_r - tip_r - cx::dot(sharpenedTip_r - tip_r, distal)*distal).length() < 1e-4);
+	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(outerWall))) - outerWall_r).length() < 1e-4);
+	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(farDistal))) - farDistal_r).length() < 1e-4);
+	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(parentWall))) - parentWall_r).length() < 1e-4);
+}
+
+TEST_CASE("AirwayWallDetail: carinas are sharpened where an airway divides into three", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	// Parent along -z to the division at the origin, three children in the xz plane: 40 degrees to each side and straight on, in r-space
+	const double angle = 40.0*M_PI/180.0;
+	Eigen::MatrixXd parentPositions(3, 61);
+	for(int i = 0; i < parentPositions.cols(); ++i)
+	{
+		parentPositions.col(i) = Eigen::Vector3d(0, 0, 60 - i);
+	}
+	cx::BranchPtr parent(new cx::Branch());
+	parent->setPositions(parentPositions);
+	parent->setRadius(Eigen::VectorXd::Constant(parentPositions.cols(), 6.0));
+	cx::BranchListPtr branches(new cx::BranchList());
+	branches->addBranch(parent);
+	for(double childAngle : {-angle, 0.0, angle})
+	{
+		cx::Vector3D direction(std::sin(childAngle), 0, -std::cos(childAngle));
+		Eigen::MatrixXd positions(3, 41);
+		for(int i = 0; i < positions.cols(); ++i)
+		{
+			positions.col(i) = Eigen::Vector3d(direction*(i + 1));
+		}
+		cx::BranchPtr child(new cx::Branch());
+		child->setPositions(positions);
+		child->setRadius(Eigen::VectorXd::Constant(positions.cols(), 3.0));
+		child->setParentBranch(parent);
+		parent->addChildBranch(child);
+		branches->addBranch(child);
+	}
+
+	// Points on a blunt carina hump between the middle child and the one to the +x side
+	cx::Vector3D distal = cx::Vector3D(std::sin(angle/2), 0, -std::cos(angle/2));
+	cx::Vector3D across = cx::Vector3D(std::cos(angle/2), 0, std::sin(angle/2)); // towards the +x child
+	vtkPointsPtr points = vtkPointsPtr::New();
+	for(double w = -2; w <= 2.01; w += 0.5)
+	{
+		for(double z = -1; z <= 1.01; z += 1)
+		{
+			cx::Vector3D p = (9 + w*w/4)*distal + w*across + z*cx::Vector3D(0, 1, 0);
+			points->InsertNextPoint(p.data());
+		}
+	}
+	cx::Vector3D flank = 10*distal + 1.5*across;
+	vtkIdType flankId = points->InsertNextPoint(flank.data());
+	vtkPolyDataPtr polyData = vtkPolyDataPtr::New();
+	polyData->SetPoints(points);
+
+	cx::AirwayWallDetail::sharpenCarinas(polyData, cx::Transform3D::Identity(), branches);
+
+	cx::Vector3D sharpenedFlank(polyData->GetPoint(flankId));
+	CHECK(cx::dot(sharpenedFlank, across) > 0);
+	CHECK(cx::dot(sharpenedFlank, across) < 0.7*cx::dot(flank, across)); // compressed towards the middle of the carina
+}
+
 } // namespace cxtest
