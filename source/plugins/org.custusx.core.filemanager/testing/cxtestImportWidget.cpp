@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "catch.hpp"
+#include <memory>
 #include <QApplication>
 #include <QHeaderView>
 #include <QScrollBar>
@@ -43,13 +44,23 @@ struct ImportDataTypeWidgetVariables
 class ImportDataTypeWidgetTest : public cx::ImportDataTypeWidget
 {
 public:
-	ImportDataTypeWidgetTest(ImportDataTypeWidgetVariables variables) :
+	ImportDataTypeWidgetTest(ImportDataTypeWidgetVariables& variables) :
 		cx::ImportDataTypeWidget(variables.mImportwidget, variables.mVisServices, variables.mDatas, variables.mParentCandidates, variables.mFileName, variables.mModalitySuggestion)
 	{}
 
 	void setModality(cx::ImagePtr image, cx::IMAGE_MODALITY modalitySuggestion, cx::IMAGE_SUBTYPE subtype = cx::istUNKNOWN)
 	{
 		return cx::ImportDataTypeWidget::setModality(image, modalitySuggestion, subtype);
+	}
+
+	std::map<QString, QString> getParentCandidateList()
+	{
+		return cx::ImportDataTypeWidget::getParentCandidateList();
+	}
+
+	bool wouldCreateParentCycle(cx::DataPtr data, QString parentId) const
+	{
+		return cx::ImportDataTypeWidget::wouldCreateParentCycle(data, parentId);
 	}
 };
 
@@ -96,6 +107,51 @@ TEST_CASE("ImportDataTypeWidget::setModality", "[unit]")
 	CHECK(image->getImageType() == cx::istTHORAX_CT);
 
 	delete widget;
+}
+
+TEST_CASE("ImportDataTypeWidget: Data being imported is not a parent candidate for itself", "[unit]")
+{
+	cx::ImagePtr image = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);
+	image->setName("Lever_C_Art");
+	cx::ImagePtr other = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);
+	other->setName("Lever_C_Pv");
+
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(image);
+	ImportDataTypeWidgetVariables variables(datas);
+	variables.mParentCandidates.push_back(image);
+	variables.mParentCandidates.push_back(other);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	std::map<QString, QString> candidates = widget->getParentCandidateList();
+	CHECK(candidates.size() == 1);
+	CHECK(candidates.count(other->getName()) == 1);
+	CHECK(candidates.count(image->getName()) == 0);
+}
+
+TEST_CASE("ImportDataTypeWidget: Detects parent frames creating a cyclic parent graph", "[unit]")
+{
+	cx::ImagePtr imageA = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);
+	imageA->setName("A");
+	cx::ImagePtr imageB = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);
+	imageB->setName("B");
+	cx::ImagePtr imageC = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);
+	imageC->setName("C");
+	imageA->get_rMd_History()->setParentSpace(imageB->getUid());
+
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(imageB);
+	ImportDataTypeWidgetVariables variables(datas);
+	variables.mParentCandidates.push_back(imageA);
+	variables.mParentCandidates.push_back(imageB);
+	variables.mParentCandidates.push_back(imageC);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	CHECK(widget->wouldCreateParentCycle(imageB, imageA->getUid()));
+	CHECK(widget->wouldCreateParentCycle(imageB, imageB->getUid()));
+	CHECK_FALSE(widget->wouldCreateParentCycle(imageB, imageC->getUid()));
+	CHECK_FALSE(widget->wouldCreateParentCycle(imageB, ""));
+	CHECK_FALSE(widget->wouldCreateParentCycle(imageC, imageA->getUid()));
 }
 
 TEST_CASE("ImportDataTypeWidget::fitQTableWidgetHeightToRows leaves room for a horizontal scrollbar", "[unit][gui][widget]")

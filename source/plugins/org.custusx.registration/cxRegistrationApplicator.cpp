@@ -41,9 +41,21 @@ RegistrationApplicator::~RegistrationApplicator()
  */
 void RegistrationApplicator::updateRegistration(QDateTime oldTime, RegistrationTransform delta_pre_rMd)
 {
+	FrameForest forest(mSource);
+	QDomNode moving = forest.getNode(delta_pre_rMd.mMoving);
+	if (moving.isNull())
+	{
+		reportError(QString("Update Registration: Moving data [%1] not found in the frame forest").arg(delta_pre_rMd.mMoving));
+	}
+	else
+	{
+		this->applyRegistration(oldTime, delta_pre_rMd, forest, moving);
+	}
+}
+
+void RegistrationApplicator::applyRegistration(QDateTime oldTime, RegistrationTransform delta_pre_rMd, FrameForest& forest, QDomNode moving)
+{
 	bool silent = delta_pre_rMd.mTemp;
-  FrameForest forest(mSource);
-  QDomNode moving = forest.getNode(delta_pre_rMd.mMoving);
   DataPtr movingData = mSource[delta_pre_rMd.mMoving];
   QDomNode fixed = forest.getNode(delta_pre_rMd.mFixed);
 

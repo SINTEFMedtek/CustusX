@@ -44,23 +44,25 @@ QDomDocument FrameForest::getDocument()
  */
 void FrameForest::insertFrame(DataPtr data)
 {
-	if(!data)
-		return;
-	QString parentFrame = data->getParentSpace();
-	QString currentFrame = data->getSpace();
+	if (data)
+	{
+		QString parentFrame = data->getParentSpace();
+		QString currentFrame = data->getSpace();
+		QDomNode parentNode = this->getNodeAnyway(parentFrame);
+		QDomNode currentNode = this->getNodeAnyway(currentFrame);
 
-//    if (parentFrame.isEmpty() || currentFrame.isEmpty())
-//    	return;
-
-	QDomNode parentNode = this->getNodeAnyway(parentFrame);
-	QDomNode currentNode = this->getNodeAnyway(currentFrame);
-
-	if (parentNode.isNull())
-		return;
-
-	// move currentNode to child of parentNode
-	currentNode = currentNode.parentNode().removeChild(currentNode);
-	parentNode.appendChild(currentNode);
+		if (this->isAncestorOf(parentNode, currentNode))
+		{
+			CX_LOG_WARNING() << QString("FrameForest: Ignoring parent frame [%1] of [%2], as it would create a cyclic parent graph")
+								.arg(parentFrame).arg(currentFrame);
+		}
+		else if (!parentNode.isNull())
+		{
+			// move currentNode to child of parentNode
+			currentNode = currentNode.parentNode().removeChild(currentNode);
+			parentNode.appendChild(currentNode);
+		}
+	}
 }
 
 /** Given a frame uid, return the QDomNode representing that frame.
@@ -95,7 +97,7 @@ bool FrameForest::isAncestorOf(QDomNode node, QDomNode ancestor)
 
 	std::vector<QDomNode> parents;
 
-	while (!this->isRootNode(node))
+	while (!node.isNull() && !this->isRootNode(node))
 	{
 		if (node == ancestor)
 		{
@@ -125,7 +127,7 @@ bool FrameForest::isRootNode(QDomNode node)
  */
 QDomNode FrameForest::getOldestAncestor(QDomNode node)
 {
-	if (this->isRootNode(node))
+	if (node.isNull() || this->isRootNode(node))
 		return node;
 
 	std::vector<QDomNode> parents;
@@ -148,20 +150,16 @@ QDomNode FrameForest::getOldestAncestor(QDomNode node)
  */
 QDomNode FrameForest::getOldestAncestorNotCommonToRef(QDomNode node, QDomNode ref)
 {
-	//std::cout << "getOldestAncestorNotCommonToRef " << node.toElement().tagName() << " - " << ref.toElement().tagName() << std::endl;
-	if (this->isAncestorOf(ref, node))
-		return QDomNode();
-
-	while (!this->isRootNode(node.parentNode()))
+	QDomNode retval;
+	if (!node.isNull() && !this->isAncestorOf(ref, node))
 	{
-		//std::cout << "getOldestAncestorNotCommonToRef iterate start: " << node.toElement().tagName()  << std::endl;
-		if (this->isAncestorOf(ref, node.parentNode()))
-			break;
-		node = node.parentNode();
-		//std::cout << "getOldestAncestorNotCommonToRef iterate stop: " << node.toElement().tagName()  << std::endl;
+		while (!this->isRootNode(node.parentNode()) && !this->isAncestorOf(ref, node.parentNode()))
+		{
+			node = node.parentNode();
+		}
+		retval = node;
 	}
-	//std::cout << std::endl;
-	return node;
+	return retval;
 }
 
 /** Return the node and all its children recursively in one flat vector.
