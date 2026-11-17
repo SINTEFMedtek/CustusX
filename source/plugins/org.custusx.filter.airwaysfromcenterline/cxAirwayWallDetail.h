@@ -97,17 +97,17 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayRing
 class org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetail
 {
 public:
-	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
-	static void sharpenCarinas(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
-	static void addParametrization(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, AirwayWallDetailParameters parameters = AirwayWallDetailParameters());
+	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
+	static void sharpenCarinas(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
+	static void addParametrization(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
 
 	static double generationWeight(int generation);
 	static bool hasMembranousWall(int generation);
-	static double cartilageMask(double theta, AirwayWallDetailParameters parameters);
-	static double bifurcationWeight(double s, double branchLength, double radius, bool hasParent, bool hasChildren, AirwayWallDetailParameters parameters);
-	static std::vector<AirwayRing> createRings(double branchLength, int generation, unsigned int seed, AirwayWallDetailParameters parameters);
+	static double cartilageMask(double theta, const AirwayWallDetailParameters& parameters);
+	static double bifurcationWeight(double s, double branchLength, double radius, bool hasParent, bool hasChildren, const AirwayWallDetailParameters& parameters);
+	static std::vector<AirwayRing> createRings(double branchLength, int generation, unsigned int seed, const AirwayWallDetailParameters& parameters);
 	static double ringProfile(double s, double theta, const std::vector<AirwayRing>& rings);
-	static double membranousFolds(double theta, double rLocal, AirwayWallDetailParameters parameters);
+	static double membranousFolds(double theta, double rLocal, const AirwayWallDetailParameters& parameters);
 	static double wrapAngle(double angle);
 
 	static int currentVersion();

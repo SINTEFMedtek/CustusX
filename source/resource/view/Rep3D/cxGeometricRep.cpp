@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <vtkPolyData.h>
 #include <vtkPointData.h>
+#include <vtkCellData.h>
 #include <vtkProperty.h>
 #include <vtkActor.h>
 #include <vtkRenderer.h>
@@ -106,12 +107,13 @@ void GraphicalGeometric::setTransformOffset(Transform3D rMrr)
 
 namespace
 {
-/// RGB(A) colors as point scalars, not other point scalars such as the contour value
+/// RGB(A) colors as point scalars, not other point scalars such as the contour value, and no cell colors, which are used then
 bool hasPointColors(vtkPolyDataPtr polyData)
 {
 	vtkDataArray* scalars = polyData ? polyData->GetPointData()->GetScalars() : nullptr;
 	int components = scalars ? scalars->GetNumberOfComponents() : 0;
-	return scalars && scalars->GetDataType() == VTK_UNSIGNED_CHAR && (components == 3 || components == 4);
+	bool hasCellColors = polyData && polyData->GetCellData()->GetScalars();
+	return scalars && !hasCellColors && scalars->GetDataType() == VTK_UNSIGNED_CHAR && (components == 3 || components == 4);
 }
 } // namespace
 
