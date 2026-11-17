@@ -24,9 +24,9 @@ elif [ "${tasks[*]}" = "none" ]; then
 	tasks=()
 fi
 
-# The system python, not one from e.g. conda that happens to be first in PATH
+# On Linux the system python, not one from e.g. conda that happens to be first in PATH. On macOS it is too old.
 systemPython() {
-	if [ -x /usr/bin/python3 ]; then
+	if [ "$(uname)" = "Linux" ] && [ -x /usr/bin/python3 ]; then
 		echo /usr/bin/python3
 	else
 		echo python3
@@ -35,6 +35,17 @@ systemPython() {
 
 venvPython() {
 	"$venv/bin/python" -c "$1" 2>/dev/null
+}
+
+# macOS has timeout only as gtimeout, from Homebrew's coreutils
+withTimeout() {
+	if command -v timeout >/dev/null; then
+		timeout "$DOWNLOAD_TIMEOUT_S" "$@"
+	elif command -v gtimeout >/dev/null; then
+		gtimeout "$DOWNLOAD_TIMEOUT_S" "$@"
+	else
+		"$@"
+	fi
 }
 
 # Only a venv (with pyvenv.cfg) that lacks the packages, so a wrong path or a broken library never deletes anything
@@ -46,22 +57,37 @@ removeUnusableVenv() {
 	fi
 }
 
+# Else pip could install into another python, or a failed install make removeUnusableVenv delete the files there
+isMissingEmptyOrVenv() {
+	local entries
+	[ ! -d "$venv" ] || [ -f "$venv/pyvenv.cfg" ] || { entries="$(ls -A "$venv")" && [ -z "$entries" ]; }
+}
+
 createVenv() {
 	local python
 	python="$(systemPython)"
 	if ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
-		echo "ERROR: $python is too old for TotalSegmentator (needs >= 3.10). Please use Ubuntu 22.04 or 24.04."
+		echo "ERROR: $python is too old for TotalSegmentator (needs >= 3.10)."
+		echo "On Ubuntu, use 22.04 or 24.04. On macOS, install a newer python3, e.g. with Homebrew."
 		return 1
 	fi
 	mkdir -p "$(dirname "$venv")" || return 1
 	if ! "$python" -m venv "$venv"; then
-		echo "$python -m venv failed, trying to install python3-venv"
-		sudo apt-get install -y python3-venv && "$python" -m venv "$venv" || return 1
+		if command -v apt-get >/dev/null; then
+			echo "$python -m venv failed, trying to install python3-venv"
+			sudo apt-get install -y python3-venv && "$python" -m venv "$venv" || return 1
+		else
+			return 1
+		fi
 	fi
 }
 
 installVenv() {
 	removeUnusableVenv
+	if ! isMissingEmptyOrVenv; then
+		echo "ERROR: $venv is not empty, and not a virtual environment. Remove it, or use another path."
+		return 1
+	fi
 	if [ ! -x "$venv/bin/python" ]; then
 		createVenv || return 1
 	fi
@@ -74,7 +100,7 @@ downloadWeights() {
 	local task attempt
 	for task in "${tasks[@]}"; do
 		for attempt in 1 2 3; do
-			if timeout "$DOWNLOAD_TIMEOUT_S" "$venv/bin/totalseg_download_weights" -t "$task"; then
+			if withTimeout "$venv/bin/totalseg_download_weights" -t "$task"; then
 				break
 			elif [ "$attempt" -lt 3 ]; then
 				echo "Download attempt $attempt for $task failed, retrying in 5s..."
