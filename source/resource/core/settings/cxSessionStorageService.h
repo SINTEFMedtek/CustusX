@@ -46,8 +46,9 @@ public:
     SessionStorageService();
     virtual ~SessionStorageService();
 
-	virtual void load(QString dir) = 0; ///< load session from dir, or create new session in this location if none exist
+	virtual void load(QString dir) = 0; ///< load session from dir, or create new session in this location if none exist.
 	virtual void save() = 0; ///< Save all application data to XML file
+	virtual bool saveAs(QString dir) = 0; ///< Save the session, also one without a patient, as a new patient in dir, which becomes the active patient. The data is kept. False if dir exists or cannot be written
 	virtual void clear() = 0;
 	virtual bool isValid() const = 0;
 	virtual QString getRootFolder() const = 0;
@@ -59,6 +60,7 @@ public:
 
 signals:
 	void cleared(); ///< emitted when session is cleared, before isLoading is called
+	void aboutToChangeFolder(); ///< emitted once at the start of saveAs, load and clear, before the session folder is copied or changed. Services that write files into the folder in the background finish them here
 	void sessionChanged(); ///< emitted after change to a new session (new or loaded or cleared)
 	void isSaving(QDomElement& root); ///< xml storage is available
 	void isSavingSecond(QDomElement& root); ///< Triggered after the isSaving signal, to allow for data that

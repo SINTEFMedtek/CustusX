@@ -77,6 +77,7 @@ signals:
 private slots:
 	void checkIfReadySlot();
 	void recordStarted();
+	void finishSaving();
 	void recordStopped();
 	void recordCancelled();
 
