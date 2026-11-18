@@ -29,9 +29,6 @@ class ShowDataTreeNodeBase : public TreeNodeImpl
 public:
 	ShowDataTreeNodeBase(TreeRepositoryWeakPtr repo, DataPtr data);
 	virtual ~ShowDataTreeNodeBase() {}
-//	virtual QString getUid() const;
-//	virtual QString getName() const;
-//	virtual QString getType() const;
 	virtual TreeNodePtr getParent() const;
 	virtual bool isVisibleNode() const;
 	virtual void activate();

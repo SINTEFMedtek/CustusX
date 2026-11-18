@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxBaseWidget.h"
 #include <memory>
+#include <vector>
 #include "cxForwardDeclarations.h"
 #include "cxPopupToolbarWidget.h"
 #include "cxXmlOptionItem.h"
@@ -25,6 +26,10 @@ class QTreeWidgetItem;
 class QTreeView;
 class QSplitter;
 class QLineEdit;
+class QVariant;
+class QMenu;
+class QKeyEvent;
+class QResizeEvent;
 
 namespace cx
 {
@@ -34,13 +39,14 @@ class TreeItemModel;
 class EraseDataToolButton;
 typedef std::shared_ptr<class TreeNode> TreeNodePtr;
 typedef std::shared_ptr<class TreeRepository> TreeRepositoryPtr;
+typedef std::shared_ptr<class StringListProperty> StringListPropertyPtr;
 
 
 /**
  * \class BrowserWidget
  *
  * \brief Shows a treestructure containing the loaded images, meshes
- * and tools.
+ * and tools, with shortcuts for showing them in the view groups.
  * \ingroup cxGUI
  *
  * \date Feb 11, 2010
@@ -63,6 +69,8 @@ protected:
 
 protected:
 	virtual void prePaintEvent();
+	virtual void resizeEvent(QResizeEvent* event);
+	virtual bool eventFilter(QObject* watched, QEvent* event);
   
 private:
   void createGUI();
@@ -78,6 +86,16 @@ private:
   void onNodeExpanded(const QModelIndex & index);
   void expandRestore(QModelIndex index);
   bool setCurrentNode(QString uid, QModelIndex index);
+  bool handleKeyPress(QKeyEvent* event);
+  void onDoubleClicked(const QModelIndex& index);
+  void onContextMenu(const QPoint& pos);
+  std::vector<TreeNodePtr> getSelectedNodes();
+  std::vector<QVariant> getViewGroupStates(const std::vector<TreeNodePtr>& nodes, int group) const;
+  void toggleInViewGroup(std::vector<TreeNodePtr> nodes, int group);
+  void setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bool visible);
+  void addViewGroupActions(QMenu* menu, std::vector<TreeNodePtr> nodes);
+  void addStringPropertyMenu(QMenu* menu, StringPropertyPtr property);
+  void addStringListPropertyMenu(QMenu* menu, StringListPropertyPtr property);
 
   VisServicesPtr mServices;
   ControllableSplitter* mSplitter;

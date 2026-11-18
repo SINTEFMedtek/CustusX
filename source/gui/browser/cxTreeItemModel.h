@@ -49,14 +49,17 @@ public:
   TreeNodePtr getNodeFromIndex(const QModelIndex& index);
   TreeRepositoryPtr repo() { return mRepository; }
   StringListPropertyPtr getShowColumnsProperty() { return mShowColumnsProperty; }
+  bool isViewGroupColumn(int col) const;
+  int getActiveViewGroup() const;
+  bool hasViewGroupColumn(int group) const;
 
 signals:
-//  void hasBeenReset();
   void loaded();
   void currentItemChanged();
 
 public slots:
   void update();
+  void onActiveViewGroupChanged();
 
 private slots:
   void currentItemChangedSlot(const QModelIndex& current, const QModelIndex& previous);
@@ -71,13 +74,13 @@ private:
   VisServicesPtr mServices;
   StringListPropertyPtr mShowColumnsProperty;
 
-  bool isViewGroupColumn(int col) const;
   int viewGroupFromColumn(int col) const;
 
   TreeNode* itemFromIndex(const QModelIndex& index) const;
   void fillModelTreeFromViewManager(TreeNodePtr root);
   QIcon getColorIcon(QColor color) const;
   QColor adjustColorToContrastWithWhite(QColor color) const;
+  QVariant getHeaderText(int section) const;
   void createShowColumnsProperty();
   void onShowColumnsChanged();
 };

@@ -116,8 +116,6 @@ std::shared_ptr<QWidget> ToolTreeNode::createPropertiesWidget() const
 															   this->getServices()->spaceProvider(),
 															   NULL));
 
-//	return new ToolPropertiesWidget(NULL);
-//	return new QLabel(QString("Tool widget %1 ").arg(mTool->getName()));
 }
 
 

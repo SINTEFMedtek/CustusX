@@ -27,6 +27,14 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxProfile.h"
 #include "cxStringListSelectWidget.h"
 #include "cxDataSelectWidget.h"
+#include "cxBrowserShortcuts.h"
+#include "cxViewService.h"
+#include "cxVisServices.h"
+#include "cxStringListProperty.h"
+#include <QKeyEvent>
+#include <QActionGroup>
+#include <algorithm>
+#include <QResizeEvent>
 
 namespace cx
 {
@@ -34,7 +42,8 @@ namespace cx
 BrowserWidget::BrowserWidget(QWidget* parent, VisServicesPtr services) :
 	BaseWidget(parent, "BrowserWidget", "Browser"),
 	mServices(services),
-	mModel(NULL)
+	mModel(NULL),
+	mSplitter(NULL)
 {
 	mOptions = profile()->getXmlSettings().descend(this->objectName());
 	this->setModified();
@@ -51,13 +60,17 @@ void BrowserWidget::createGUI()
 	connect(mModel, &TreeItemModel::currentItemChanged, this, &BrowserWidget::onCurrentItemChanged);
 	connect(mModel, &TreeItemModel::loaded, this, &BrowserWidget::onLoaded);
 
-	//layout
 	mTreeView = new QTreeView(this);
-//	mTreeView->setRootIsDecorated(false);
-//	mTreeView->setTreePosition(1);
 	mTreeView->setModel(mModel);
+	mTreeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	mTreeView->setExpandsOnDoubleClick(false);
+	mTreeView->setContextMenuPolicy(Qt::CustomContextMenu);
+	mTreeView->installEventFilter(this);
 	connect(mTreeView.data(), &QTreeView::collapsed, this, &BrowserWidget::onNodeCollapsed);
 	connect(mTreeView.data(), &QTreeView::expanded, this, &BrowserWidget::onNodeExpanded);
+	connect(mTreeView.data(), &QTreeView::doubleClicked, this, &BrowserWidget::onDoubleClicked);
+	connect(mTreeView.data(), &QTreeView::customContextMenuRequested, this, &BrowserWidget::onContextMenu);
+	connect(mServices->view().get(), &ViewService::activeViewChanged, mModel, &TreeItemModel::onActiveViewGroupChanged);
 	mModel->setSelectionModel(mTreeView->selectionModel());
 
 	mPopupWidget = new PopupToolbarWidget(this);
@@ -72,8 +85,189 @@ void BrowserWidget::createGUI()
 	layout->addWidget(mSplitter, 1);
 	mSplitter->addLeftWidget(mTreeView, "browser");
 	mSplitter->addRightWidget(mPropertiesWidget, "properties");
+	mSplitter->setOrientation(BrowserShortcuts::splitterOrientationForSize(this->size()));
 
 	this->createButtonWidget(mPopupWidget->getToolbar());
+}
+
+void BrowserWidget::resizeEvent(QResizeEvent* event)
+{
+	BaseWidget::resizeEvent(event);
+	if (mSplitter)
+	{
+		mSplitter->setOrientation(BrowserShortcuts::splitterOrientationForSize(event->size()));
+	}
+}
+
+bool BrowserWidget::eventFilter(QObject* watched, QEvent* event)
+{
+	bool retval = false;
+	if ((watched == mTreeView) && (event->type() == QEvent::KeyPress))
+	{
+		retval = this->handleKeyPress(static_cast<QKeyEvent*>(event));
+	}
+	if (!retval)
+	{
+		retval = BaseWidget::eventFilter(watched, event);
+	}
+	return retval;
+}
+
+bool BrowserWidget::handleKeyPress(QKeyEvent* event)
+{
+	bool retval = false;
+	Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
+	int group = BrowserShortcuts::viewGroupFromKey(event->key());
+	bool allowedModifiers = (modifiers == Qt::NoModifier) || ((group >= 0) && (modifiers == Qt::ShiftModifier));
+	if (event->key() == Qt::Key_Space)
+	{
+		group = mModel->getActiveViewGroup();
+	}
+	if (allowedModifiers && mModel->hasViewGroupColumn(group))
+	{
+		this->toggleInViewGroup(this->getSelectedNodes(), group);
+		retval = true;
+	}
+	return retval;
+}
+
+void BrowserWidget::onDoubleClicked(const QModelIndex& index)
+{
+	TreeNodePtr node = mModel->getNodeFromIndex(index);
+	std::vector<TreeNodePtr> nodes;
+	if (node)
+	{
+		nodes.push_back(node);
+	}
+	int group = mModel->getActiveViewGroup();
+	bool isCheckBoxColumn = mModel->isViewGroupColumn(index.column());
+	bool hasVisibility = mModel->hasViewGroupColumn(group) && BrowserShortcuts::hasVisibility(this->getViewGroupStates(nodes, group));
+	if (!isCheckBoxColumn && hasVisibility)
+	{
+		this->toggleInViewGroup(nodes, group);
+	}
+	else if (!isCheckBoxColumn)
+	{
+		QModelIndex nameIndex = index.sibling(index.row(), 0);
+		mTreeView->setExpanded(nameIndex, !mTreeView->isExpanded(nameIndex));
+	}
+}
+
+std::vector<TreeNodePtr> BrowserWidget::getSelectedNodes()
+{
+	std::vector<TreeNodePtr> retval;
+	QModelIndexList rows = mTreeView->selectionModel()->selectedRows(0);
+	for (const QModelIndex& index : rows)
+	{
+		TreeNodePtr node = mModel->getNodeFromIndex(index);
+		if (node)
+		{
+			retval.push_back(node);
+		}
+	}
+	if (retval.empty() && mModel->getCurrentItem())
+	{
+		retval.push_back(mModel->getCurrentItem());
+	}
+	return retval;
+}
+
+std::vector<QVariant> BrowserWidget::getViewGroupStates(const std::vector<TreeNodePtr>& nodes, int group) const
+{
+	std::vector<QVariant> retval;
+	for (const TreeNodePtr& node : nodes)
+	{
+		retval.push_back(node->getViewGroupVisibility(group));
+	}
+	return retval;
+}
+
+void BrowserWidget::toggleInViewGroup(std::vector<TreeNodePtr> nodes, int group)
+{
+	bool visible = BrowserShortcuts::visibilityAfterToggle(this->getViewGroupStates(nodes, group));
+	this->setInViewGroup(nodes, group, visible);
+}
+
+void BrowserWidget::setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bool visible)
+{
+	for (const TreeNodePtr& node : nodes)
+	{
+		QVariant state = node->getViewGroupVisibility(group);
+		bool isShown = state.isValid() && (state.toInt() != Qt::Unchecked);
+		if (state.isValid() && (isShown != visible))
+		{
+			node->setViewGroupVisibility(group, visible);
+		}
+	}
+	mTreeView->viewport()->update();
+}
+
+void BrowserWidget::onContextMenu(const QPoint& pos)
+{
+	QMenu menu(this);
+	this->addViewGroupActions(&menu, this->getSelectedNodes());
+	menu.addSeparator();
+	this->addStringPropertyMenu(&menu, mModel->repo()->getModeProperty());
+	this->addStringListPropertyMenu(&menu, mModel->repo()->getVisibilityProperty());
+	this->addStringListPropertyMenu(&menu, mModel->getShowColumnsProperty());
+	menu.exec(mTreeView->viewport()->mapToGlobal(pos));
+}
+
+void BrowserWidget::addViewGroupActions(QMenu* menu, std::vector<TreeNodePtr> nodes)
+{
+	int activeGroup = mModel->getActiveViewGroup();
+	for (int group = 0; mModel->hasViewGroupColumn(group); ++group)
+	{
+		std::vector<QVariant> states = this->getViewGroupStates(nodes, group);
+		if (BrowserShortcuts::hasVisibility(states))
+		{
+			QString active = (group == activeGroup) ? " (active)" : "";
+			QAction* action = menu->addAction(QString("Show in view group %1%2").arg(group).arg(active));
+			action->setShortcut(QKeySequence(Qt::Key_0 + group));
+			action->setCheckable(true);
+			action->setChecked(!BrowserShortcuts::visibilityAfterToggle(states));
+			connect(action, &QAction::triggered, this, [=](bool checked) { this->setInViewGroup(nodes, group, checked); });
+		}
+	}
+}
+
+void BrowserWidget::addStringPropertyMenu(QMenu* menu, StringPropertyPtr property)
+{
+	QMenu* submenu = menu->addMenu(property->getDisplayName());
+	submenu->setToolTipsVisible(true);
+	submenu->setToolTip(property->getHelp());
+	QActionGroup* group = new QActionGroup(submenu);
+	QStringList range = property->getValueRange();
+	for (const QString& value : range)
+	{
+		QAction* action = submenu->addAction(property->convertInternal2Display(value));
+		action->setCheckable(true);
+		action->setChecked(property->getValue() == value);
+		group->addAction(action);
+		connect(action, &QAction::triggered, this, [=]() { property->setValue(value); });
+	}
+}
+
+void BrowserWidget::addStringListPropertyMenu(QMenu* menu, StringListPropertyPtr property)
+{
+	QMenu* submenu = menu->addMenu(property->getDisplayName());
+	QStringList range = property->getValueRange();
+	for (const QString& value : range)
+	{
+		QAction* action = submenu->addAction(property->convertInternal2Display(value));
+		action->setCheckable(true);
+		action->setChecked(property->getValue().contains(value));
+		connect(action, &QAction::triggered, this, [=](bool checked)
+		{
+			QStringList values = property->getValue();
+			values.removeAll(value);
+			if (checked)
+			{
+				values.push_back(value);
+			}
+			property->setValue(values);
+		});
+	}
 }
 
 void BrowserWidget::onNodeCollapsed(const QModelIndex & index)
@@ -102,7 +296,6 @@ void BrowserWidget::prePaintEvent()
 	if (!mModel)
 		this->createGUI();
 	mPopupWidget->refresh();
-//	CX_LOG_CHANNEL_DEBUG("CA") << "BrowserWidget::prePaintEvent() modified";
 	mModel->update();
 	this->resetView();
 }
@@ -118,14 +311,12 @@ void BrowserWidget::updateNodeName()
 
 
 	mName->setText(node->getName());
-//	mName->addAction(node->getIcon(), QLineEdit::LeadingPosition);
 
 	int height = mName->height();
 
 	QFontMetrics fm(QFont("", 0));
-	mName->setFixedSize(fm.width(mName->text())+height*2, height);
+	mName->setFixedSize(fm.horizontalAdvance(mName->text())+height*2, height);
 
-//    this->adjustSize();
 }
 
 
@@ -200,7 +391,6 @@ void BrowserWidget::expandRestore(QModelIndex index)
 	TreeNodePtr node = mModel->getNodeFromIndex(index);
 	if (index.isValid() && !mExpanded.contains(node->getUid()))
 		return;
-//	CX_LOG_CHANNEL_DEBUG("CA") << " expandRestore " << node->getUid();
 
 	mTreeView->expand(index);
 
@@ -215,19 +405,10 @@ void BrowserWidget::expandRestore(QModelIndex index)
 bool BrowserWidget::setCurrentNode(QString uid, QModelIndex index)
 {
 	TreeNodePtr node = mModel->getNodeFromIndex(index);
-//	CX_LOG_CHANNEL_DEBUG("CA") << " setCurrentNode: inspecting node " << node->getUid();
 
 	if (node && (node->getUid()==uid))
 	{
-//		CX_LOG_CHANNEL_DEBUG("CA") << " setCurrentNode: HIT, setting current index " << node->getUid();
-//		std::function<void()> f =
-//				boost::bind(&QItemSelectionModel::setCurrentIndex,
-//							mTreeView->selectionModel(),
-//							index,
-//							QItemSelectionModel::Current);
-//		QTimer::singleShot(0, f);
 		mTreeView->selectionModel()->setCurrentIndex(index, QItemSelectionModel::Select);
-//		mTreeView->selectionModel()->setCurrentIndex(index, QItemSelectionModel::Current);
 		return true;
 	}
 
@@ -248,21 +429,17 @@ void BrowserWidget::resetView()
 	if (mExpanded.empty())
 	{
 		this->expandDefault(QModelIndex());
-//		CX_LOG_CHANNEL_DEBUG("CA") << "===BrowserWidget:: rebuild default()";
 
 		for (unsigned i=0; i<mModel->columnCount(); ++i)
 			mTreeView->resizeColumnToContents(i);
 	}
 	else
 	{
-//		CX_LOG_CHANNEL_DEBUG("CA") << "===BrowserWidget::reset content() ";// << mExpanded.join("\n ");
 		this->expandRestore(QModelIndex());
 	}
 
-//	CX_LOG_CHANNEL_DEBUG("CA") << "===BrowserWidget::setCurrentNode  " << mActiveNodeUid;
 	this->setCurrentNode(mActiveNodeUid, QModelIndex());
 
-//.	mActiveNodeUid = node->getUid();
 }
 
 void BrowserWidget::onLoaded()
@@ -273,7 +450,6 @@ void BrowserWidget::onLoaded()
 
 void BrowserWidget::onCurrentItemChanged()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << " ***********  BrowserWidget::onCurrentItemChanged()";
 
 	TreeNodePtr node = mModel->getCurrentItem();
 
@@ -288,12 +464,8 @@ void BrowserWidget::onCurrentItemChanged()
 	if (node)
 	{
 		mActiveNodeUid = node->getUid();
-//		CX_LOG_CHANNEL_DEBUG("CA") << "   store CurrentNode  " << mActiveNodeUid;
 		std::shared_ptr<QWidget> widget = node->createPropertiesWidget();
 		mPropertiesWidget->setWidget(widget);
-//		CX_LOG_CHANNEL_DEBUG("CA") << "mPropertiesWidget: " << mPropertiesWidget->parent();
-//		if (widget)
-//			CX_LOG_CHANNEL_DEBUG("CA") << "                 : " << widget->parent();
 	}
 }
 

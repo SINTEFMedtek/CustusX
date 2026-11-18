@@ -38,14 +38,11 @@ namespace cx
 DataTreeNode::DataTreeNode(TreeRepositoryWeakPtr repo, DataPtr data) :
 	TreeNodeImpl(repo), mData(data)
 {
-	// too expensive: this happens for every position change in some cases (metrics),
-	// while nothing is changed in the gui.
-//	connect(mData.get(), &Data::transformChanged, this, &TreeNode::changed);
+	// Not connected to Data::transformChanged: it fires on every position change for metrics.
 }
 
 DataTreeNode::~DataTreeNode()
 {
-//	disconnect(mData.get(), &Data::transformChanged, this, &TreeNode::changed);
 }
 
 QString DataTreeNode::getUid() const
@@ -116,7 +113,6 @@ QVariant DataTreeNode::getColor() const
 	if (mesh)
 		return mesh->getColor();
 	return QVariant();
-//	return QColor("black");
 }
 
 QVariant DataTreeNode::getFont() const
@@ -148,7 +144,6 @@ QVariant DataTreeNode::getViewGroupVisibility(int index) const
 	if ((props.hasVolume3D() || props.hasSlice3D()) && props.hasSlice2D())
 		return Qt::CheckState(2);
 	return Qt::CheckState(1);
-//	return true;
 }
 
 void DataTreeNode::setViewGroupVisibility(int index, bool value)

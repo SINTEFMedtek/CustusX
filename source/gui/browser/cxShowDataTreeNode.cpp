@@ -63,7 +63,6 @@ QIcon ShowDataTreeNodeBase::getIcon() const
 QVariant ShowDataTreeNodeBase::getColor() const
 {
 	return this->getParent()->getColor();
-//	return QColor("black");
 }
 
 QVariant ShowDataTreeNodeBase::getFont() const
@@ -76,7 +75,6 @@ QVariant ShowDataTreeNodeBase::getViewGroupVisibility(int index) const
 	ViewGroupDataPtr group = this->getServices()->view()->getGroup(index);
 	DataViewProperties props = group->getProperties(mData->getUid());
 
-	//	if ((props.hasVolume3D() || props.hasSlice3D()) && props.hasSlice2D())
 	if (props.containsAnyFlagsIn(this->getDefiningDataViewProperties()))
 		return Qt::CheckState(2);
 	else

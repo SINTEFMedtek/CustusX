@@ -32,7 +32,24 @@ QString GroupTreeNode::getUid() const
 
 QString GroupTreeNode::getName() const
 {
-	return QString("%1 group").arg(mTypeName);
+	QString retval = QString("%1 group").arg(mTypeName);
+	if (mTypeName == "tool")
+	{
+		retval = "Tools";
+	}
+	else if (mTypeName == "data")
+	{
+		retval = "Data";
+	}
+	else if (mTypeName == "space")
+	{
+		retval = "Coordinate spaces";
+	}
+	else if (mTypeName == "view")
+	{
+		retval = "View groups";
+	}
+	return retval;
 }
 
 QString GroupTreeNode::getType() const

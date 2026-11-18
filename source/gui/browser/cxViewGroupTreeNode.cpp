@@ -50,7 +50,6 @@ TreeNodePtr ViewGroupTreeNode::getParent() const
 
 void ViewGroupTreeNode::activate()
 {
-//	this->getServices()->view()->set... need a method for setting active view group
 }
 
 QString ViewGroupTreeNode::getType() const

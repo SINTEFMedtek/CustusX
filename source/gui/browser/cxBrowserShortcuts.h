@@ -1,0 +1,39 @@
+/*=========================================================================
+This file is part of CustusX, an Image Guided Therapy Application.
+
+Copyright (c) SINTEF Department of Medical Technology.
+All rights reserved.
+
+CustusX is released under a BSD 3-Clause license.
+
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
+=========================================================================*/
+#ifndef CXBROWSERSHORTCUTS_H
+#define CXBROWSERSHORTCUTS_H
+
+#include "cxGuiExport.h"
+#include <vector>
+#include <qnamespace.h>
+class QVariant;
+class QSize;
+
+namespace cx
+{
+
+/**
+ * Pure logic behind the Browser widget's shortcuts and layout.
+ *
+ * \ingroup cxGUI
+ */
+class cxGui_EXPORT BrowserShortcuts
+{
+public:
+	static int viewGroupFromKey(int key); ///< Qt::Key_0..Key_9 -> view group 0..9, otherwise -1
+	static bool visibilityAfterToggle(const std::vector<QVariant>& checkStates); ///< Show all if any item is hidden, else hide all
+	static bool hasVisibility(const std::vector<QVariant>& checkStates); ///< True if any item can be shown in a view group
+	static Qt::Orientation splitterOrientationForSize(QSize size); ///< Properties below the tree when taller than wide
+};
+
+} // namespace cx
+
+#endif // CXBROWSERSHORTCUTS_H

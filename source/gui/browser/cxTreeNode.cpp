@@ -46,7 +46,6 @@ QString CachedTreeNode::getType() const
 
 std::vector<TreeNodePtr> CachedTreeNode::getVisibleChildren() const
 {
-//	return mBase->getVisibleChildren();
 	if (!mVisibleChildrenSet)
 	{
 		std::vector<TreeNodePtr> children = mBase->getVisibleChildren();
@@ -63,7 +62,6 @@ std::vector<TreeNodePtr> CachedTreeNode::getVisibleChildren() const
 
 TreeNodePtr CachedTreeNode::getVisibleParent() const
 {
-//	return mBase->getVisibleParent();
 	if (!mVisibleParent.lock())
 		mVisibleParent = mBase->getVisibleParent();
 	return mVisibleParent.lock();

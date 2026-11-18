@@ -78,24 +78,36 @@ void TreeRepository::createVisibilityProperty()
 {
 	QStringList allNodeTypes = QStringList() << "data" << "metric" << "image" << "model" << "tool" << "view";
 	mVisibilityProperty = StringListProperty::initialize("visible_node_types",
-														"Visibility",
-														"Select visible node types",
+														"Item types",
+														"Select which types of items to list",
 														allNodeTypes,
 														allNodeTypes,
 														 mOptions.getElement());
+	std::map<QString, QString> names;
+	names["data"] = "Data";
+	names["metric"] = "Metrics";
+	names["image"] = "Images";
+	names["model"] = "Models";
+	names["tool"] = "Tools";
+	names["view"] = "View groups";
+	mVisibilityProperty->setDisplayNames(names);
 	connect(mVisibilityProperty.get(), &StringListProperty::changed, this, &TreeRepository::invalidate);
 }
 
 void TreeRepository::createModeProperty()
 {
-	QStringList allModes = QStringList() << "spaces" << "flat";
+	QStringList allModes = QStringList() << "flat" << "spaces";
 
 	mModeProperty = StringProperty::initialize("mode",
-											   "mode",
-											   "Node display mode",
+											   "Group items",
+											   "Group the items by type, or by the coordinate space they belong to",
 											   allModes.front(),
 											   allModes,
 											   mOptions.getElement());
+	std::map<QString, QString> names;
+	names["flat"] = "By type";
+	names["spaces"] = "By coordinate space";
+	mModeProperty->setDisplayNames(names);
 	connect(mModeProperty.get(), &Property::changed, this, &TreeRepository::loaded);
 }
 
@@ -106,7 +118,6 @@ TreeRepository::~TreeRepository()
 
 void TreeRepository::update()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeRepository::update(), invalid=" << mInvalid;
 	if (mInvalid)
 		this->rebuild();
 	mInvalid = true;
@@ -114,7 +125,6 @@ void TreeRepository::update()
 
 void TreeRepository::invalidate()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeRepository::invalidate()";
 	mInvalid = true;
 	emit invalidated();
 }
@@ -187,15 +197,11 @@ QStringList TreeRepository::getAllNodeTypes() const
 
 void TreeRepository::insertTopNode()
 {
-	//	TreeNodePtr topnode(new TopTreeNode(mSelf));
-//	mNodes.push_back(topnode);
 	this->appendNode(new TopTreeNode(mSelf));
-//	CX_LOG_CHANNEL_DEBUG("CA") << "  - built topnode";
 }
 
 void TreeRepository::rebuild()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "  reuild tree...";
 	for (unsigned i=0; i<mNodes.size(); ++i)
 		disconnect(mNodes[i].get(), &TreeNode::changed, this, &TreeRepository::onChanged);
 	mNodes.clear();
@@ -236,8 +242,6 @@ void TreeRepository::rebuild()
 		this->appendNode(new ViewGroupTreeNode(mSelf, i));
 	}
 
-//	for (unsigned i=0; i<mNodes.size(); ++i)
-//		CX_LOG_CHANNEL_DEBUG("CA") << "  node: " << mNodes[i]->getUid();
 }
 
 void TreeRepository::insertGroupNode(QString groupname)
@@ -283,7 +287,6 @@ void TreeRepository::appendNode(TreeNode* rawNode)
 	{
 		// TODO need a more detailed change policy: invalidate only when parent/childe
 		// structure is changed.
-//		connect(node.get(), &TreeNode::changed, this, &TreeRepository::invalidated);
 		connect(node.get(), &TreeNode::changed, this, &TreeRepository::onChanged);
 		mNodes.push_back(node);
 	}
@@ -292,7 +295,6 @@ void TreeRepository::appendNode(TreeNode* rawNode)
 void TreeRepository::onChanged()
 {
 	TreeNode* node = dynamic_cast<TreeNode*>(sender());
-//	CX_LOG_CHANNEL_DEBUG("CA") << "   TreeRepository::onChanged() node=" << ((node)?node->getName():"-");
 	emit changed(node);
 }
 
