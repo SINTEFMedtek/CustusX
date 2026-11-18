@@ -51,7 +51,7 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 	this->connectToConnectionEvents();
 	this->connectToDeviceEvents();
 	connect(this, &NetworkHandler::connected, this, &NetworkHandler::clearTimestampSynchronization);
-	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); });
+	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); mDroppedImagesReported = false; });
 
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(periodicProcess()));
 	mTimer->start(5);
@@ -60,11 +60,9 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 NetworkHandler::~NetworkHandler()
 {
 	mTimer->stop();
-	std::list<QFutureWatcher<ThreadResult>*>::iterator iter;
-	int i = 0;
-	for (iter=mSaveImageThreads.begin(); iter!=mSaveImageThreads.end();)
+	for (QFutureWatcher<ThreadResult>* watcher : mSaveImageThreads)
 	{
-		(*iter)->waitForFinished();
+		watcher->waitForFinished();
 	}
 }
 
@@ -234,14 +232,18 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 			if(thread)
 			{
 				//Discarding images to prevent crash, especially as debug mode can stack up a high number of threads
-				if(mSaveImageThreads.size() < 5)
+				if(mSaveImageThreads.size() < mMaxImageThreads)
 				{
 					result.image = cximage->copy();//Thread need a copy, as VTK object isn't threadsafe
 					QFuture<ThreadResult> future = QtConcurrent::run(this, &NetworkHandler::processImage, result);
-					QFutureWatcher<ThreadResult>* futureWatcher = new QFutureWatcher<ThreadResult>();
+					QFutureWatcher<ThreadResult>* futureWatcher = new QFutureWatcher<ThreadResult>(this);
 					connect(futureWatcher, SIGNAL(finished()), this, SLOT(futureImageFinished()));
 					futureWatcher->setFuture(future);
 					mSaveImageThreads.push_back(futureWatcher);
+				}
+				else
+				{
+					this->reportDroppedImage(deviceName);
 				}
 			}
 			else
@@ -351,21 +353,15 @@ void NetworkHandler::resendProbedefinition()
 	}
 }
 
+/** Emits the processed images in the order they were received, stopping at the first one still being processed */
 void NetworkHandler::futureImageFinished()
 {
-	std::list<QFutureWatcher<ThreadResult>*>::iterator iter;
-	int i = 0;
-	for (iter=mSaveImageThreads.begin(); iter!=mSaveImageThreads.end();)
+	while (!mSaveImageThreads.empty() && mSaveImageThreads.front()->isFinished())
 	{
-		++i;
-		if (!(*iter)->isFinished())
-		{
-			++iter;
-			continue;
-		}
-		ThreadResult threadResult = (*iter)->future().result();
-		delete *iter;
-		iter = mSaveImageThreads.erase(iter);
+		QFutureWatcher<ThreadResult>* watcher = mSaveImageThreads.front();
+		mSaveImageThreads.pop_front();
+		ThreadResult threadResult = watcher->future().result();
+		watcher->deleteLater();
 
 		//Always emitting probedefinitions slows down fps from 30 to 17. No threading gives 13
 		//Probedefinitions may still need to be always be sent for combining IGSTK tracking with OpenIGTLink video?
@@ -381,6 +377,15 @@ void NetworkHandler::futureImageFinished()
 		saveThreadResult(threadResult);
 	}
 	 // CX_LOG_DEBUG() << "Threads: " << mSaveImageThreads.size();
+}
+
+void NetworkHandler::reportDroppedImage(QString deviceName)
+{
+	if (!mDroppedImagesReported)
+	{
+		CX_LOG_WARNING() << "NetworkHandler: Dropping images from " << deviceName << ", as the image processing doesn't keep up";
+		mDroppedImagesReported = true;
+	}
 }
 
 void NetworkHandler::saveThreadResult(ThreadResult &threadResult)

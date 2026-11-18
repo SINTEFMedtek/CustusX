@@ -12,6 +12,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <QCoreApplication>
 #include <QEventLoop>
+#include <QElapsedTimer>
+#include <qtconcurrentrun.h>
+#include <atomic>
 #include "vtkTimerLog.h"
 #include "igtlioConnector.h"
 #include "igtlioDevice.h"
@@ -137,7 +140,12 @@ public:
 	{
 		return this->processImage(result);
 	}
-
+	void addImageThread(std::function<cx::ThreadResult()> work)
+	{
+		QFutureWatcher<cx::ThreadResult>* watcher = new QFutureWatcher<cx::ThreadResult>(this);
+		watcher->setFuture(QtConcurrent::run(work));
+		mSaveImageThreads.push_back(watcher);
+	}
 };
 
 } //namespace
@@ -478,6 +486,60 @@ TEST_CASE("NetworkHandler ThreadResult", "[plugins][org.custusx.core.openigtlink
 	networkHandler.testSaveThreadResult(result);
 	devices = networkHandler.getDevices();
 	CHECK(devices.size() == 1);
+}
+
+TEST_CASE("NetworkHandler: destruction waits for the image processing threads", "[plugins][org.custusx.core.openigtlink3][unit]")
+{
+	std::atomic<bool> finished(false);
+	std::unique_ptr<NetworkHandlerTester> networkHandler(new NetworkHandlerTester(igtlioLogicPointer::New()));
+	networkHandler->addImageThread([&finished]()
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		finished = true;
+		return cx::ThreadResult();
+	});
+	networkHandler.reset();
+	CHECK(finished);
+}
+
+void processEventsFor(int duration_ms)
+{
+	QElapsedTimer timer;
+	timer.start();
+	while (timer.elapsed() < duration_ms)
+	{
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+}
+
+TEST_CASE("NetworkHandler: processed images are emitted in the order they were received", "[plugins][org.custusx.core.openigtlink3][unit]")
+{
+	NetworkHandlerTester networkHandler(igtlioLogicPointer::New());
+	QStringList emitted;
+	QObject::connect(&networkHandler, &cx::NetworkHandler::image, [&emitted](cx::ImagePtr image) { emitted << image->getUid(); });
+	cx::ThreadResult first = networkHandler.testCreateThreadResultObject("first", cx::ImagePtr(new cx::Image("first", cx::Image::createDummyImageData(2, 1))));
+	cx::ThreadResult second = networkHandler.testCreateThreadResultObject("second", cx::ImagePtr(new cx::Image("second", cx::Image::createDummyImageData(2, 1))));
+	std::atomic<bool> releaseFirst(false);
+
+	networkHandler.addImageThread([first, &releaseFirst]()
+	{
+		while (!releaseFirst)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		return first;
+	});
+	networkHandler.addImageThread([second]() { return second; });
+	processEventsFor(100);
+	networkHandler.testFutureImageFinished();
+	CHECK(emitted.isEmpty());
+
+	releaseFirst = true;
+	processEventsFor(100);
+	networkHandler.testFutureImageFinished();
+	INFO("emitted: " << emitted.join(",").toStdString());
+	CHECK(emitted == QStringList({"first", "second"}));
 }
 
 TEST_CASE("NetworkHandler Process empty ThreadResult", "[plugins][org.custusx.core.openigtlink3][unit]")

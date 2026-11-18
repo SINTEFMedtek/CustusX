@@ -115,6 +115,7 @@ protected:
 	double synchronizedTimestamp(QString clockId, double sentTimestampSec, double received_ms); ///< The sender's timestamp converted to the system clock, with an offset estimated per clockId
 	void clearTimestampSynchronization(); ///< A new connection may have another sender clock
 	void saveThreadResult(ThreadResult &threadResult);
+	void reportDroppedImage(QString deviceName); ///< Once per connection
 	ThreadResult createThreadResultObject(QString deviceName, ImagePtr image = ImagePtr());
 
 	igtlioLogicPointer mLogic;
@@ -126,7 +127,9 @@ protected:
 	QSet<QString> mClockProblemsReported;
 	QSet<QString> mInvalidMetadataReported;
 
-	std::list<QFutureWatcher<ThreadResult>*> mSaveImageThreads;
+	std::list<QFutureWatcher<ThreadResult>*> mSaveImageThreads; ///< In the order the images were received
+	const unsigned mMaxImageThreads = 20; ///< More than the messages OpenIGTLinkIO keeps per device (5), so a burst of queued images isn't dropped
+	bool mDroppedImagesReported = false;
 	std::map<QString, ThreadResult> mDevices;
 };
 
