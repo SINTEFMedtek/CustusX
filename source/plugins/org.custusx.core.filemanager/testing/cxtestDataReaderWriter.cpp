@@ -35,6 +35,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <ctkDICOMDatabase.h>
 #include <ctkDICOMIndexer.h>
 #include <QDir>
+#include <vtkImageData.h>
 #include "cxDicomConverter.h"
 #include "cxLogicManager.h"
 #include "cxDICOMReader.h"
@@ -180,6 +181,19 @@ TEST_CASE("DICOMReader: Import Kaisa", "[integration]")
 	database->closeDatabase();
 	reader.deleteDatabase(database);
 	CHECK(dir.isEmpty());
+}
+
+TEST_CASE("DICOMReader: Imported series keep the DICOM frame of reference", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	DICOMReaderTest reader;
+
+	std::vector<cx::DataPtr> datas = reader.read(inputDicomDataDirectory);
+	REQUIRE(datas.size() == 1);
+	cx::ImagePtr image = std::dynamic_pointer_cast<cx::Image>(datas[0]);
+	REQUIRE(image);
+	CHECK(image->getBaseVtkImageData()->GetDimensions()[2] == 20);
+	CHECK_FALSE(image->getDicomFrameOfReferenceUid().isEmpty());
 }
 
 TEST_CASE("DICOMReader: Create and delete database files", "[unit]")

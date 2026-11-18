@@ -38,6 +38,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxViewService.h"
 #include "cxImportWidget.h"
 #include "cxCustomMetaImage.h"
+#include "cxImportPreview.h"
+#include <algorithm>
 
 namespace cx
 {
@@ -73,9 +75,9 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mFilename(filename),
 	mParentCandidates(parentCandidates),
 	mSelectedIndexInTable(0),
+	mPreview(NULL),
 	mImageTypeCombo(NULL),
 	mModalityCombo(NULL)
-
 {
 	mAnatomicalCoordinateSystems = new QComboBox();
 	mAnatomicalCoordinateSystems->addItem("LPS"); //CX
@@ -97,7 +99,7 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mTableWidget = new QTableWidget();
 	mTableWidget->setRowCount(0);
 	mTableWidget->setColumnCount(7);
-	mTableHeader<<""<<"Series num"<<"#"<<"Name"<<"Type"<<"Slice spacing"<<"Space";
+	mTableHeader<<"Import"<<"Series num"<<"#"<<"Name"<<"Type"<<"Slice spacing"<<"Space";
 	mTableWidget->setHorizontalHeaderLabels(mTableHeader);
 	mTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mTableWidget->verticalHeader()->setVisible(false);
@@ -135,13 +137,10 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 		else
 		{
 
-			QIcon trashcan(":/icons/open_icon_library/edit-delete-2.png");
-			QPushButton *removeButton = new QPushButton(trashcan,"");
-			connect(removeButton, &QPushButton::clicked, this, &ImportDataTypeWidget::removeRowFromTableAndDataFromImportList);
-
 			int newRowIndex = mTableWidget->rowCount();
 			mTableWidget->setRowCount(newRowIndex+1);
-			mTableWidget->setCellWidget(newRowIndex, 0, removeButton);
+			mTableWidget->setItem(newRowIndex, mImportColumn, this->createImportCheckbox());
+			mRowData.push_back(mData[i]);
 			mTableWidget->setItem(newRowIndex, mNumSlicesColumn, new QTableWidgetItem("1"));
 			mTableWidget->setItem(newRowIndex, mFilenameColumn, new QTableWidgetItem(name));
 			mTableWidget->setItem(newRowIndex, mTypeColumn, new QTableWidgetItem(type));
@@ -150,6 +149,17 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	}
 	this->addPointMetricGroupsToTable();
 	fitQTableWidgetHeightToRows(mTableWidget);
+
+	for (const DataPtr& data : mRowData)
+	{
+		mRowInfos.push_back(ImportSeriesSelection::createInfo(data));
+	}
+	mRecommended = ImportSeriesSelection::recommend(mRowInfos);
+	this->selectRecommended();
+
+	mPreview = new QLabel();
+	mPreview->setAlignment(Qt::AlignCenter);
+	mPreview->setToolTip("Middle slice of the selected series");
 
 	//gui
 	QVBoxLayout *topLayout = new QVBoxLayout(this);
@@ -170,8 +180,10 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	gridLayout->addWidget(mParentCandidatesCB, 3, 1);
 	gridLayout->addWidget(new QLabel("Convert data to unsigned?"), 4, 0);
 	gridLayout->addWidget(mShouldConvertDataToUnsigned, 4,1);
-	gridLayout->addWidget(mTableWidget, 5, 0, 1, 2);
+	gridLayout->addWidget(this->createSelectionButtons(), 5, 0, 1, 2);
+	gridLayout->addWidget(mTableWidget, 6, 0, 1, 2);
 	gridLayout->addWidget(mStackedWidgetImageParameters);
+	gridLayout->addWidget(mPreview, 8, 0, 1, 2);
 	gridLayout->setSpacing(1);//Make Widget more compact
 
 	groupBox->setLayout(gridLayout);
@@ -180,6 +192,162 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 
 	connect(mImportWidget, &ImportWidget::readyToImport, this, &ImportDataTypeWidget::prepareDataForImport);
 	connect(mImportWidget, &ImportWidget::parentCandidatesUpdated, this, &ImportDataTypeWidget::update);
+
+	if (!mRowData.empty())
+	{
+		mTableWidget->setCurrentCell(0, mFilenameColumn);
+	}
+}
+
+QWidget* ImportDataTypeWidget::createSelectionButtons()
+{
+	QWidget* retval = new QWidget(this);
+	QHBoxLayout* layout = new QHBoxLayout(retval);
+	layout->setMargin(0);
+	layout->addWidget(new QLabel("Select for import:"));
+
+	QPushButton* recommended = new QPushButton("Recommended");
+	recommended->setToolTip("Select the largest series for each modality and frame of reference, "
+							"and skip series with very few slices");
+	connect(recommended, &QPushButton::clicked, this, &ImportDataTypeWidget::selectRecommended);
+	layout->addWidget(recommended);
+
+	QPushButton* all = new QPushButton("All");
+	connect(all, &QPushButton::clicked, this, &ImportDataTypeWidget::selectAll);
+	layout->addWidget(all);
+
+	QPushButton* none = new QPushButton("None");
+	connect(none, &QPushButton::clicked, this, &ImportDataTypeWidget::selectNone);
+	layout->addWidget(none);
+	layout->addStretch();
+
+	retval->setVisible(mRowData.size() > 1);
+	return retval;
+}
+
+QTableWidgetItem* ImportDataTypeWidget::createImportCheckbox()
+{
+	QTableWidgetItem* item = new QTableWidgetItem();
+	item->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+	item->setCheckState(Qt::Checked);
+	return item;
+}
+
+void ImportDataTypeWidget::selectRecommended()
+{
+	std::vector<bool> selected;
+	for (unsigned row = 0; row < mRowData.size(); ++row)
+	{
+		bool recommended = (row >= mRecommended.size()) || mRecommended[row].selected;
+		selected.push_back(recommended);
+		QString reason = (row < mRecommended.size()) ? mRecommended[row].reason : QString();
+		mTableWidget->item(row, mImportColumn)->setToolTip(reason);
+		mTableWidget->item(row, mFilenameColumn)->setToolTip(reason);
+	}
+	this->setRowsSelected(selected);
+}
+
+void ImportDataTypeWidget::selectAll()
+{
+	this->setRowsSelected(std::vector<bool>(mRowData.size(), true));
+}
+
+void ImportDataTypeWidget::selectNone()
+{
+	this->setRowsSelected(std::vector<bool>(mRowData.size(), false));
+}
+
+void ImportDataTypeWidget::setRowsSelected(const std::vector<bool>& selected)
+{
+	for (unsigned row = 0; (row < mRowData.size()) && (row < selected.size()); ++row)
+	{
+		mTableWidget->item(row, mImportColumn)->setCheckState(selected[row] ? Qt::Checked : Qt::Unchecked);
+	}
+}
+
+std::vector<bool> ImportDataTypeWidget::getRowSelection() const
+{
+	std::vector<bool> retval;
+	for (unsigned row = 0; row < mRowData.size(); ++row)
+	{
+		retval.push_back(mTableWidget->item(row, mImportColumn)->checkState() == Qt::Checked);
+	}
+	return retval;
+}
+
+bool ImportDataTypeWidget::isSelectedForImport(DataPtr data) const
+{
+	int row = this->findRow(data);
+	return (row < 0) || this->getRowSelection()[row];
+}
+
+int ImportDataTypeWidget::findRow(DataPtr data) const
+{
+	int retval = -1;
+	for (unsigned row = 0; row < mRowData.size(); ++row)
+	{
+		if (mRowData[row] == data)
+		{
+			retval = row;
+		}
+	}
+	return retval;
+}
+
+void ImportDataTypeWidget::setData(std::vector<DataPtr> datas)
+{
+	mData = datas;
+	std::vector<bool> selected;
+	for (const DataPtr& data : mRowData)
+	{
+		selected.push_back(std::find(datas.begin(), datas.end(), data) != datas.end());
+	}
+	this->setRowsSelected(selected);
+}
+
+std::vector<DataPtr> ImportDataTypeWidget::getDataSelectedForImport() const
+{
+	std::vector<DataPtr> retval;
+	std::vector<bool> selected = this->getRowSelection();
+	for (const DataPtr& data : mData)
+	{
+		int row = this->findRow(data);
+		if (data && ((row < 0) || selected[row]))
+		{
+			retval.push_back(data);
+		}
+	}
+	return retval;
+}
+
+std::vector<QString> ImportDataTypeWidget::getRowUids() const
+{
+	std::vector<QString> retval;
+	for (const DataPtr& data : mRowData)
+	{
+		retval.push_back(data->getUid());
+	}
+	return retval;
+}
+
+void ImportDataTypeWidget::updatePreview(int row)
+{
+	ImagePtr image;
+	if ((row >= 0) && (row < int(mRowData.size())))
+	{
+		image = std::dynamic_pointer_cast<Image>(mRowData[row]);
+	}
+	if (mPreview && image)
+	{
+		int previewSize = 256;
+		QImage preview = ImportPreview::createMiddleSlice(image->getBaseVtkImageData(), image->getInitialWindowWidth(),
+														  image->getInitialWindowLevel(), previewSize);
+		mPreview->setPixmap(QPixmap::fromImage(preview));
+	}
+	else if (mPreview)
+	{
+		mPreview->clear();
+	}
 }
 
 QTableWidgetItem *ImportDataTypeWidget::createCheckbox(QString text)
@@ -278,26 +446,10 @@ void ImportDataTypeWidget::updateTableWithSliceSpacing(ImagePtr image)
 void ImportDataTypeWidget::tableItemSelected(int currentRow, int currentColumn, int previousRow, int previousColumn)
 {
 	mStackedWidgetImageParameters->setCurrentIndex(currentRow);
-}
-
-void ImportDataTypeWidget::removeRowFromTableAndDataFromImportList()
-{
-	QPushButton *button = qobject_cast<QPushButton*>(QObject::sender());
-	int rowindex = this->findRowIndexContainingButton(button, mTableWidget);
-	QString fullfilename = mTableWidget->item(rowindex, mFilenameColumn)->text();
-	if(rowindex != -1)
-		mTableWidget->removeRow(rowindex);
-
-	for (std::vector<DataPtr>::iterator it = mData.begin(); it != mData.end();)
+	if (currentRow != previousRow)
 	{
-		if((*it)->getName() == fullfilename)
-			mData.erase(it);
-		else
-			++ it;
+		this->updatePreview(currentRow);
 	}
-
-	QWidget *widgetToRemove = mStackedWidgetImageParameters->widget(rowindex);
-	mStackedWidgetImageParameters->removeWidget(widgetToRemove);
 }
 
 void ImportDataTypeWidget::updateImageType()
@@ -373,12 +525,16 @@ void ImportDataTypeWidget::updateParentCandidatesComboBox()
 
 void ImportDataTypeWidget::importAllData()
 {
+	QString chosenParent = mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString();
+	std::vector<int> parents = ImportSeriesSelection::findParents(mRowInfos, this->getRowSelection());
+	std::vector<QString> uids = this->getRowUids();
 	for(unsigned i=0; i<mData.size(); ++i)
 	{
 		if(mData[i])
 		{
-			QString parentId = (mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString());
-			mData[i]->get_rMd_History()->setParentSpace(parentId);
+			int row = this->findRow(mData[i]);
+			QString parent = (row < 0) ? chosenParent : ImportSeriesSelection::resolveParent(row, chosenParent, uids, parents);
+			mData[i]->get_rMd_History()->setParentSpace(parent);
 
 			mServices->patient()->insertData(mData[i]);
 			mServices->view()->autoShowData(mData[i]);
@@ -512,6 +668,7 @@ void ImportDataTypeWidget::update()
 
 void ImportDataTypeWidget::prepareDataForImport()
 {
+	mData = this->getDataSelectedForImport();
 	if(mShouldConvertDataToUnsigned->isChecked())
 		this->applyConversionToUnsigned();
 
@@ -585,17 +742,8 @@ QStringList ImportDataTypeWidget::splitStringIntoSeparateParts(QString current)
 {
 	current = removeParenthesis(current);
 
-	QStringList list = current.split(".", QString::SkipEmptyParts);
-	QStringList list2;
-	for (int i = 0; i < list.size(); ++i)
-	{
-		list2 << list[i].split("_", QString::SkipEmptyParts);
-	}
-	QStringList currentParts;
-	for (int i = 0; i < list2.size(); ++i)
-	{
-		currentParts << list2[i].split("-", QString::SkipEmptyParts);
-	}
+	QStringList currentParts = current.split(QRegExp("[._-]"));
+	currentParts.removeAll("");
 	return currentParts;
 }
 

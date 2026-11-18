@@ -511,6 +511,16 @@ QString Image::getDicomSeriesNumber()
 	return mDicomSeriesNumber;
 }
 
+void Image::setDicomFrameOfReferenceUid(QString uid)
+{
+	mDicomFrameOfReferenceUid = uid;
+}
+
+QString Image::getDicomFrameOfReferenceUid() const
+{
+	return mDicomFrameOfReferenceUid;
+}
+
 void Image::addXml(QDomNode& dataNode)
 {
 	Data::addXml(dataNode);

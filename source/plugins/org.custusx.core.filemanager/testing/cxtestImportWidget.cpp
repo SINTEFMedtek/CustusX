@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "catch.hpp"
+#include <memory>
 #include <QApplication>
 #include <QHeaderView>
 #include <QScrollBar>
@@ -120,4 +121,53 @@ TEST_CASE("ImportDataTypeWidget::fitQTableWidgetHeightToRows leaves room for a h
 	REQUIRE(table->horizontalScrollBar()->isVisible());
 	QRect lastRow = table->visualRect(table->model()->index(0, 1));
 	CHECK(lastRow.bottom() < table->viewport()->height());
+}
+
+namespace
+{
+cx::ImagePtr createCTSeries(int slices)
+{
+	cx::ImagePtr retval = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,slices), 100);
+	retval->setModality(cx::imCT);
+	retval->setDicomFrameOfReferenceUid("1.2.3");
+	return retval;
+}
+}
+
+TEST_CASE("ImportDataTypeWidget: only the recommended series are selected for import", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr overview = createCTSeries(2);
+	cx::ImagePtr smaller = createCTSeries(12);
+	cx::ImagePtr largest = createCTSeries(20);
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(overview);
+	datas.push_back(smaller);
+	datas.push_back(largest);
+
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	CHECK_FALSE(widget->isSelectedForImport(overview));
+	CHECK_FALSE(widget->isSelectedForImport(smaller));
+	CHECK(widget->isSelectedForImport(largest));
+
+}
+
+TEST_CASE("ImportDataTypeWidget: setData selects exactly the given data for import", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr smaller = createCTSeries(12);
+	cx::ImagePtr largest = createCTSeries(20);
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(smaller);
+	datas.push_back(largest);
+
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	std::vector<cx::DataPtr> chosen;
+	chosen.push_back(smaller);
+	widget->setData(chosen);
+	CHECK(widget->isSelectedForImport(smaller));
+	CHECK_FALSE(widget->isSelectedForImport(largest));
+
 }

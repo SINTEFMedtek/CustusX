@@ -158,6 +158,8 @@ public:
 	bool is2D();
 	void setDicomSeriesNumber(QString seriesNumber);
 	QString getDicomSeriesNumber();
+	void setDicomFrameOfReferenceUid(QString uid); ///< Kept in memory only, not saved with the patient
+	QString getDicomFrameOfReferenceUid() const;
 
 signals:
 	void vtkImageDataChanged(QString uid = QString()); ///< emitted when the vktimagedata are invalidated and must be retrieved anew.
@@ -219,6 +221,7 @@ private:
 	ImageLUT2DPtr mTresholdPreviewLookupTable2D;
 
 	QString mDicomSeriesNumber;
+	QString mDicomFrameOfReferenceUid;
 };
 
 } // end namespace cx

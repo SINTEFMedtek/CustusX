@@ -52,46 +52,55 @@ ctkDICOMItemPtr DicomImageReader::item() const
 
 double DicomImageReader::getDouble(const DcmTagKey& tag, const unsigned long pos, const OFBool searchIntoSub) const
 {
-//	return this->getDouble(mDataset, tag, pos, searchIntoSub);
 	double retval = 0;
 	OFCondition condition;
 	condition = mDataset->findAndGetFloat64(tag, retval, pos, searchIntoSub);
 	if (!condition.good())
 	{
-		QString tagName = this->item()->TagDescription(tag);
-		this->error(QString("Failed to get tag %1/%2").arg(tagName).arg(pos));
+		QString issue = QString("missing %1").arg(this->item()->TagDescription(tag));
+		bool optional = (tag == DCM_WindowCenter) || (tag == DCM_WindowWidth);
+		if (optional)
+		{
+			this->addNote(issue);
+		}
+		else
+		{
+			this->addWarning(issue);
+		}
 	}
 	return retval;
 }
-//double DicomImageReader::getDouble(DcmObject* dcmObject, const DcmTagKey& tag, const unsigned long pos, const OFBool searchIntoSub) const
-//{
-//	DcmStack stack;
-//	dcmObject->search(tag, stack);
 
-//	DcmElement* element = dynamic_cast<DcmElement*>(stack.top());
+void DicomImageReader::addWarning(QString issue) const
+{
+	if (!mWarnings.contains(issue))
+	{
+		mWarnings << issue;
+	}
+}
 
-//		if(!element)
-//		{
-//			QString tagName = this->item()->TagDescription(tag);
-//			this->error(QString("Failed to get DcmAttributeTag with tag %1/%2").arg(tagName).arg(pos));
-//			return 0;
-//		}
-//		else
-//		{
-//			double val;
-//			element->getFloat64(val);
-//		}
+void DicomImageReader::addNote(QString issue) const
+{
+	if (!mNotes.contains(issue))
+	{
+		mNotes << issue;
+	}
+}
 
-//	double retval = 0;
-//	OFCondition condition;
-//	condition = element->getFloat64(retval, pos);
-//	if (!condition.good())
-//	{
-//		QString tagName = this->item()->TagDescription(tag);
-//		this->error(QString("Failed to get tag %1/%2").arg(tagName).arg(pos));
-//	}
-//	return retval;
-//}
+QStringList DicomImageReader::getWarnings() const
+{
+	return mWarnings;
+}
+
+QStringList DicomImageReader::getNotes() const
+{
+	return mNotes;
+}
+
+QString DicomImageReader::getFrameOfReferenceUid() const
+{
+	return this->item()->GetElementAsString(DCM_FrameOfReferenceUID);
+}
 
 DicomImageReader::WindowLevel DicomImageReader::getWindowLevel() const
 {
@@ -150,7 +159,7 @@ Transform3D DicomImageReader::getImageTransformPatient() const
 	Vector3D zero_vec(0,0,0);
 	if( similar(e_x,zero_vec) && similar(e_y,zero_vec)) // Zero matrix
 	{
-		report("Set transform matrix to identity");
+		this->addWarning("missing image orientation, identity orientation used");
 		e_x[0]=1;
 		e_y[1]=1;
 	}
@@ -167,20 +176,13 @@ ctkDICOMItemPtr DicomImageReader::wrapInCTK(DcmItem* item) const
 	return retval;
 }
 
-void DicomImageReader::error(QString message) const
-{
-	reportError(QString("Dicom convert: [%1] in %2").arg(message).arg(mFilename));
-}
-
 vtkImageDataPtr DicomImageReader::createVtkImageData()
 {
-	//TODO: Use DicomImage::createMonochromeImage() to get a monochrome copy for convenience
-
 	DicomImage dicomImage(mFilename.toLatin1().data()); //, CIF_MayDetachPixelData );
 	const DiPixel *pixels = dicomImage.getInterData();
 	if (!pixels)
 	{
-		this->error("Found no pixel data");
+		this->addWarning("no pixel data");
 		return vtkImageDataPtr();
 	}
 
@@ -198,31 +200,25 @@ vtkImageDataPtr DicomImageReader::createVtkImageData()
 	switch (pixels->getRepresentation())
 	{
 	case EPR_Uint8:
-//		std::cout << "  VTK_UNSIGNED_CHAR" << std::endl;
 		data->AllocateScalars(VTK_UNSIGNED_CHAR, samplesPerPixel);
 		break;
 	case EPR_Uint16:
-//		std::cout << "  VTK_UNSIGNED_SHORT" << std::endl;
 		data->AllocateScalars(VTK_UNSIGNED_SHORT, samplesPerPixel);
 		break;
 	case EPR_Uint32:
-//		std::cout << "  VTK_UNSIGNED_INT" << std::endl;
 		data->AllocateScalars(VTK_UNSIGNED_INT, samplesPerPixel);
 		break;
 	case EPR_Sint8:
-//		std::cout << "  VTK_CHAR" << std::endl;
 		data->AllocateScalars(VTK_CHAR, samplesPerPixel);
 		break;
 	case EPR_Sint16:
-//		std::cout << "  VTK_SHORT" << std::endl;
 		data->AllocateScalars(VTK_SHORT, samplesPerPixel);
 		break;
 	case EPR_Sint32:
-//		std::cout << "  VTK_INT" << std::endl;
 		data->AllocateScalars(VTK_INT, samplesPerPixel);
 		break;
 	default:
-		CX_LOG_WARNING() << "Unknown pixel format: " << pixels->getRepresentation();
+		this->addWarning(QString("unknown pixel format %1").arg(pixels->getRepresentation()));
 		return vtkImageDataPtr();
 		break;
 	}
@@ -231,7 +227,7 @@ vtkImageDataPtr DicomImageReader::createVtkImageData()
 
 	if (pixels->getCount()!=scalarSize)
 	{
-		CX_LOG_WARNING() << "DicomImageReader::createVtkImageData: Mismatch in pixel counts: " << pixels->getCount() << " != " << scalarSize << " Wrong number of bytesPerPixel? = " << bytesPerPixel;
+		this->addWarning(QString("pixel count %1 does not match image size %2").arg(pixels->getCount()).arg(scalarSize));
 		return vtkImageDataPtr();//Prevent seg.fault. in memcopy line below
 	}
 	memcpy(data->GetScalarPointer(), pixels->getData(), pixels->getCount()*bytesPerPixel);
@@ -250,7 +246,7 @@ Eigen::Array3d DicomImageReader::getSpacing() const
 	{
 		double sliceSpacing = this->getSliceSpacing();
 		if(similar(sliceSpacing, 0))
-			CX_LOG_WARNING() << "Cannot get slice spacing. Spacing set to 0. ";
+			this->addWarning("cannot find the slice spacing, spacing set to 0");
 		else
 			spacing[2] = sliceSpacing;
 	}
@@ -267,36 +263,37 @@ bool DicomImageReader::isMultiFrameImage() const
 	return true;
 }
 
-double DicomImageReader::calculateMultiFrameSpacing(int frameIndex) const
+double DicomImageReader::distanceBetweenFrames(const QVector<double>& xPos, const QVector<double>& yPos, const QVector<double>& zPos, int frameIndex)
 {
-	static QVector<double> xPos = this->getPositions(0);
-	static QVector<double> yPos = this->getPositions(1);
-	static QVector<double> zPos = this->getPositions(2);
-
-	if (frameIndex < 1 || frameIndex > (zPos.length()-1))
-		return 0;
-
-	double dist = std::sqrt( pow(xPos[frameIndex] - xPos[frameIndex-1],2)
-			+ pow(yPos[frameIndex] - yPos[frameIndex-1],2)  + pow(zPos[frameIndex] - zPos[frameIndex-1],2) );
-	return dist;
+	double retval = 0;
+	bool valid = (frameIndex >= 1) && (frameIndex < zPos.size()) && (xPos.size() == zPos.size()) && (yPos.size() == zPos.size());
+	if (valid)
+	{
+		retval = std::sqrt( pow(xPos[frameIndex] - xPos[frameIndex-1],2)
+				+ pow(yPos[frameIndex] - yPos[frameIndex-1],2)  + pow(zPos[frameIndex] - zPos[frameIndex-1],2) );
+	}
+	return retval;
 }
 
 double DicomImageReader::getSliceSpacing() const
 {
+	QVector<double> xPos = this->getPositions(0);
+	QVector<double> yPos = this->getPositions(1);
 	QVector<double> zPos = this->getPositions(2);
-	if(zPos.size() < 2)
-		return 0;
 
-	double retval = calculateMultiFrameSpacing(1);
-
-	double tolerance = retval/10000;
-
-	for(int i = 2; i < zPos.size(); ++i)
+	double retval = 0;
+	if (zPos.size() >= 2)
 	{
-		double dist = calculateMultiFrameSpacing(i);
-		if(!similar(dist, retval,tolerance))
-			CX_LOG_WARNING() << "Distance between frame: " << i - 1 << " and " << i << " is: "
-							<< dist << " != " << "Dist between frame 0 and 1: " << retval;
+		retval = distanceBetweenFrames(xPos, yPos, zPos, 1);
+		double tolerance = retval/10000;
+		for(int i = 2; i < zPos.size(); ++i)
+		{
+			double dist = distanceBetweenFrames(xPos, yPos, zPos, i);
+			if(!similar(dist, retval,tolerance))
+			{
+				this->addWarning(QString("uneven frame spacing, %1 mm used").arg(retval));
+			}
+		}
 	}
 	return retval;
 }
@@ -322,27 +319,15 @@ QVector<double> DicomImageReader::getPositions(int cIndex) const
 			condition = stackElement->getFloat64(val, cIndex);
 			if(condition.bad())
 			{
-				CX_LOG_WARNING() << "Cannot get pos for frame " << i;
+				this->addWarning(QString("cannot read the position of frame %1").arg(i));
 				return retval;
 			}
 			retval << val;
-			//			CX_LOG_DEBUG() << "frame " << i << " pos: " << val;
 		}
 	}
 	while(condition.good());
 	return retval;
 }
-
-//Transform3D DicomImageReader::getTransform(DcmItem* dcmItem)
-//{
-
-//		e_x[i] = this->getDouble(DCM_ImageOrientationPatient, i, OFTrue);
-//		e_y[i] = this->getDouble(DCM_ImageOrientationPatient, i+3, OFTrue);
-//		pos[i] = this->getDouble(DCM_ImagePositionPatient, i, OFTrue);
-
-
-//	condition = stackElement->findAndGetOFString(DCM_ImagePositionPatient, value, 2, OFTrue);
-//}
 
 Eigen::Array3i DicomImageReader::getDim(const DicomImage& dicomImage) const
 {

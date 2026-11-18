@@ -14,6 +14,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxImage.h"
 #include <memory>
+#include <map>
+#include <QStringList>
 #include "org_custusx_core_filemanager_Export.h"
 class ctkDICOMDatabase;
 
@@ -36,7 +38,10 @@ public:
 	virtual ~DicomConverter();
 
 	void setDicomDatabase(ctkDICOMDatabase* database);
-	ImagePtr convertToImage(QString seriesUid);
+	ImagePtr convertToImage(QString seriesUid); ///< Logs one summary line for the series
+
+	static QString formatSeriesSummary(QString label, bool imported, QString failureReason, int localizerCount,
+									   std::map<QString, int> warningCounts, std::map<QString, int> noteCounts);
 
 private:
 	QString generateUid(DicomImageReaderPtr reader);
@@ -45,13 +50,24 @@ private:
 	std::map<double, ImagePtr> sortImagesAlongDirection(std::vector<ImagePtr> images, Vector3D  e_sort);
 	ImagePtr mergeSlices(std::map<double, ImagePtr> sorted) const;
 	double getMeanSliceDistance(std::map<double, ImagePtr> sorted) const;
-	bool slicesFormRegularGrid(std::map<double, ImagePtr> sorted, Vector3D e_sort) const;
+	bool slicesFormRegularGrid(std::map<double, ImagePtr> sorted, Vector3D e_sort);
 	// ignoreLocalizerImages is a tag to ignore special images. For now only localizer images are ignored
 	ImagePtr createCxImageFromDicomFile(QString filename, bool ignoreLocalizerImages);
 	std::vector<ImagePtr> createImages(QStringList files);
 	QString convertToValidName(QString text) const;
 
+	void countIssue(std::map<QString, int>& counts, QString issue);
+	void countIssues(std::map<QString, int>& counts, QStringList issues);
+	static QString formatIssues(const std::map<QString, int>& counts);
+	void reportSeriesSummary(bool imported);
+	void resetSeriesSummary();
+
 	ctkDICOMDatabase* mDatabase;
+	QString mSeriesLabel;
+	QString mFailureReason;
+	int mLocalizerCount;
+	std::map<QString, int> mWarningCounts;
+	std::map<QString, int> mNoteCounts;
 };
 
 } /* namespace cx */

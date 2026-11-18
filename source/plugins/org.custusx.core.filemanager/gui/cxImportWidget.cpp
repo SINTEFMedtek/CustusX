@@ -407,14 +407,9 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 		QString fileType = mFileManager->getFileReaderName(filename);
 		if(fileType == "DICOMReader")
 		{
-			//Only allow adding one dicom series to prevent duplicates, and long processing time
 			if(addedDICOM)
 			{
-				//If import of multiple series is something we need:
-				//All DICOM files can be added to a QStringList before sending them to the reader.
-				//Then the reader can determine which files are from the same/different series
-				CX_LOG_WARNING() << "Import of multiple DICOM series at once is not supported. Skipping series based on file: " << filename;
-				//continue;//Need to remove?
+				CX_LOG_WARNING() << "Several DICOM files or folders were selected. Each is read separately, so a series may be listed more than once.";
 			}
 			addedDICOM = true;
 		}

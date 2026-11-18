@@ -23,8 +23,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPatientModelService.h"
 #include "cxRegistrationTransform.h"
 #include "cxDataInterface.h"
+#include "cxImportSeriesSelection.h"
 class QTableWidget;
 class QStackedWidget;
+class QLabel;
 
 namespace cx
 {
@@ -45,7 +47,8 @@ public:
 	//Functions used by SimpleImportDataDialog
 	QTableWidget* getSimpleTableWidget();
 	std::vector<DataPtr> getDatas() {return mData;};
-	void setData(std::vector<DataPtr> datas) {mData = datas;}
+	void setData(std::vector<DataPtr> datas); ///< Also marks exactly these data for import
+	bool isSelectedForImport(DataPtr data) const;
 
 	const int mCheckBoxCTColumn;
 	const int mCheckBoxPETColumn;
@@ -60,7 +63,9 @@ private slots:
 	void pointMetricGroupSpaceChanged(int index);
 	void updateImageType();
 	void tableItemSelected(int currentRow, int currentColumn, int previousRow, int previousColumn);
-	void removeRowFromTableAndDataFromImportList();
+	void selectRecommended();
+	void selectAll();
+	void selectNone();
 
 protected:
 	void setModality(ImagePtr image, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype = istUNKNOWN);
@@ -76,6 +81,14 @@ private:
 	void updateParentCandidatesComboBox();
 
 	void importAllData();
+	QWidget* createSelectionButtons();
+	QTableWidgetItem* createImportCheckbox();
+	void setRowsSelected(const std::vector<bool>& selected);
+	std::vector<bool> getRowSelection() const;
+	std::vector<DataPtr> getDataSelectedForImport() const;
+	int findRow(DataPtr data) const;
+	std::vector<QString> getRowUids() const;
+	void updatePreview(int row);
 
 	void applyParentTransformImport();
 	void applyConversionLPS();
@@ -97,6 +110,10 @@ private:
 	ImportWidget* mImportWidget;
 	VisServicesPtr mServices;
 	std::vector<DataPtr> mData;
+	std::vector<DataPtr> mRowData;
+	std::vector<ImportSeriesInfo> mRowInfos;
+	std::vector<ImportSeriesChoice> mRecommended;
+	QLabel* mPreview;
 	QString mFilename;
 	std::vector<DataPtr> &mParentCandidates;
 
@@ -119,6 +136,7 @@ private:
 	QWidget* mImageTypeCombo;
 	QWidget* mModalityCombo;
 
+	int mImportColumn = 0;
 	int mSeriesNumColumn = 1;
 	int mNumSlicesColumn = 2;
 	int mFilenameColumn = 3;

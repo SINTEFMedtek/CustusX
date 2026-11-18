@@ -9,6 +9,26 @@ Import is performed in 3 steps:
 2. Enter correct parameters for all files.
 3. Press import button.
 
+Selecting DICOM series
+===========================================================
+A DICOM folder often contains many series. All series are listed, and the **Import** check box
+in each row decides which of them are imported.
+
+* The largest series for each modality and frame of reference is selected automatically.
+  Series with fewer than 10 slices, like localizer or overview images, are not selected.
+  Hold the mouse over a row to see why it was selected or not.
+* Use the **Recommended**, **All** and **None** buttons to change the selection quickly.
+* Click a row to see a preview of the middle slice of that series.
+
+Series that share a DICOM frame of reference, usually the CT series from one exam, are connected
+on import: the largest of them becomes the parent of the others, so they move together in
+registrations. The largest series gets the parent chosen in **Set parent**.
+
+No patient information is imported. The image name comes from the series description. The
+temporary DICOM database used while reading the files is deleted after the import. The DICOM
+import logs one line for each series that had problems, with the series number and description
+but without file paths.
+
 File Parameters
 ===========================================================
 Anatomical coordinate system

@@ -1,0 +1,245 @@
+/*=========================================================================
+This file is part of CustusX, an Image Guided Therapy Application.
+
+Copyright (c) SINTEF Department of Medical Technology.
+All rights reserved.
+
+CustusX is released under a BSD 3-Clause license.
+
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
+=========================================================================*/
+#include "catch.hpp"
+#include <vtkImageData.h>
+#include "cxImportSeriesSelection.h"
+#include "cxImportPreview.h"
+#include "cxDicomConverter.h"
+#include "cxDicomImageReader.h"
+#include "cxImage.h"
+#include "cxtestUtilities.h"
+
+namespace
+{
+cx::ImportSeriesInfo createSeries(QString modality, QString frameOfReference, int slices, int inPlane = 512)
+{
+	cx::ImportSeriesInfo retval;
+	retval.isImage = true;
+	retval.modality = modality;
+	retval.frameOfReferenceUid = frameOfReference;
+	retval.slices = slices;
+	retval.voxels = double(inPlane) * inPlane * slices;
+	return retval;
+}
+}
+
+namespace cxtest
+{
+
+TEST_CASE("ImportSeriesSelection: a single series is always selected", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 1));
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	REQUIRE(choices.size() == 1);
+	CHECK(choices[0].selected);
+}
+
+TEST_CASE("ImportSeriesSelection: series with few slices are not selected", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 3));
+	series.push_back(createSeries("CT", "for1", 200));
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	CHECK_FALSE(choices[0].selected);
+	CHECK(choices[0].reason.contains("3 slices"));
+	CHECK(choices[1].selected);
+}
+
+TEST_CASE("ImportSeriesSelection: the largest series per modality and frame of reference is selected", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 100));
+	series.push_back(createSeries("CT", "for1", 300));
+	series.push_back(createSeries("CT", "for1", 300, 256));
+	series.push_back(createSeries("MR", "for1", 50));
+	series.push_back(createSeries("CT", "for2", 80));
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	CHECK_FALSE(choices[0].selected);
+	CHECK(choices[1].selected);
+	CHECK_FALSE(choices[2].selected);
+	CHECK(choices[3].selected);
+	CHECK(choices[4].selected);
+}
+
+TEST_CASE("ImportSeriesSelection: all series are selected when none has many slices", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CR", "for1", 1));
+	series.push_back(createSeries("CR", "for1", 1));
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	CHECK(choices[0].selected);
+	CHECK(choices[1].selected);
+}
+
+TEST_CASE("ImportSeriesSelection: series without a frame of reference are not compared", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "", 100));
+	series.push_back(createSeries("CT", "", 200));
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	CHECK(choices[0].selected);
+	CHECK(choices[1].selected);
+}
+
+TEST_CASE("ImportSeriesSelection: the chosen parent never makes a cycle", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<QString> uids;
+	uids.push_back("child");
+	uids.push_back("root");
+	uids.push_back("other");
+	std::vector<int> parents;
+	parents.push_back(1);
+	parents.push_back(-1);
+	parents.push_back(-1);
+
+	CHECK(cx::ImportSeriesSelection::resolveParent(0, "child", uids, parents) == "root");
+	CHECK(cx::ImportSeriesSelection::resolveParent(1, "child", uids, parents) == "");
+	CHECK(cx::ImportSeriesSelection::resolveParent(2, "child", uids, parents) == "child");
+	CHECK(cx::ImportSeriesSelection::resolveParent(1, "existing", uids, parents) == "existing");
+	CHECK(cx::ImportSeriesSelection::resolveParent(2, "other", uids, parents) == "");
+}
+
+TEST_CASE("ImportSeriesSelection: data that are not images are always selected", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(cx::ImportSeriesInfo());
+	series.push_back(createSeries("CT", "for1", 100));
+	series.push_back(createSeries("CT", "for1", 200));
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	CHECK(choices[0].selected);
+	CHECK_FALSE(choices[1].selected);
+	CHECK(choices[2].selected);
+}
+
+TEST_CASE("ImportSeriesSelection: series in the same frame of reference get the largest as parent", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 100));
+	series.push_back(createSeries("CT", "for1", 300));
+	series.push_back(createSeries("MR", "for1", 50));
+	series.push_back(createSeries("CT", "for2", 80));
+	series.push_back(createSeries("CT", "", 80));
+	series.push_back(createSeries("CT", "", 90));
+	std::vector<bool> selected(series.size(), true);
+
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, selected);
+	CHECK(parents[0] == 1);
+	CHECK(parents[1] == -1);
+	CHECK(parents[2] == 1);
+	CHECK(parents[3] == -1);
+	CHECK(parents[4] == -1);
+	CHECK(parents[5] == -1);
+}
+
+TEST_CASE("ImportSeriesSelection: series not selected for import get no children", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 100));
+	series.push_back(createSeries("CT", "for1", 300));
+	series.push_back(createSeries("CT", "for1", 200));
+	std::vector<bool> selected;
+	selected.push_back(true);
+	selected.push_back(false);
+	selected.push_back(true);
+
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, selected);
+	CHECK(parents[0] == 2);
+	CHECK(parents[1] == -1);
+	CHECK(parents[2] == -1);
+}
+
+TEST_CASE("ImportSeriesSelection: info is read from the image", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr image = cxtest::Utilities::create3DImage(Eigen::Array3i(4, 5, 6), 100);
+	image->setModality(cx::imCT);
+	image->setDicomFrameOfReferenceUid("1.2.3");
+
+	cx::ImportSeriesInfo info = cx::ImportSeriesSelection::createInfo(image);
+	CHECK(info.isImage);
+	CHECK(info.modality == "CT");
+	CHECK(info.frameOfReferenceUid == "1.2.3");
+	CHECK(info.slices == 6);
+	CHECK(info.voxels == Approx(120));
+	CHECK_FALSE(cx::ImportSeriesSelection::createInfo(cx::DataPtr()).isImage);
+}
+
+TEST_CASE("ImportPreview: middle slice is scaled down and windowed", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr image = cxtest::Utilities::create3DImage(Eigen::Array3i(40, 20, 5), 100);
+	vtkImageDataPtr volume = image->getBaseVtkImageData();
+
+	QImage preview = cx::ImportPreview::createMiddleSlice(volume, 200, 100, 10);
+	CHECK(preview.width() == 10);
+	CHECK(preview.height() == 5);
+	CHECK(qGray(preview.pixel(0, 0)) == 128);
+
+	QImage dark = cx::ImportPreview::createMiddleSlice(volume, 10, 200, 10);
+	CHECK(qGray(dark.pixel(0, 0)) == 0);
+
+	QImage bright = cx::ImportPreview::createMiddleSlice(volume, 10, 0, 10);
+	CHECK(qGray(bright.pixel(0, 0)) == 255);
+}
+
+TEST_CASE("ImportPreview: color images use the mean of the color components", "[unit][org.custusx.core.filemanager]")
+{
+	vtkImageDataPtr volume = vtkImageDataPtr::New();
+	volume->SetExtent(0, 1, 0, 1, 0, 0);
+	volume->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	for (int j = 0; j <= 1; ++j)
+	{
+		for (int i = 0; i <= 1; ++i)
+		{
+			volume->SetScalarComponentFromDouble(i, j, 0, 0, 255);
+			volume->SetScalarComponentFromDouble(i, j, 0, 1, 0);
+			volume->SetScalarComponentFromDouble(i, j, 0, 2, 0);
+		}
+	}
+	QImage preview = cx::ImportPreview::createMiddleSlice(volume, 255, 127.5, 10);
+	CHECK(qGray(preview.pixel(0, 0)) == 85);
+}
+
+TEST_CASE("ImportPreview: no preview without an image", "[unit][org.custusx.core.filemanager]")
+{
+	CHECK(cx::ImportPreview::createMiddleSlice(vtkImageDataPtr(), 100, 50, 256).isNull());
+}
+
+TEST_CASE("DicomConverter: one summary line per series", "[unit][org.custusx.core.filemanager]")
+{
+	std::map<QString, int> none;
+	std::map<QString, int> warnings;
+	warnings["missing image orientation, identity orientation used"] = 12;
+	std::map<QString, int> notes;
+	notes["missing Window Center"] = 12;
+
+	QString ok = cx::DicomConverter::formatSeriesSummary("DICOM series 3 \"Thorax\"", true, "", 0, none, none);
+	CHECK(ok == "DICOM series 3 \"Thorax\"");
+
+	QString failed = cx::DicomConverter::formatSeriesSummary("DICOM series 4 \"Scout\"", false, "uneven slice spacing", 2, warnings, notes);
+	CHECK(failed == "DICOM series 4 \"Scout\": not imported: uneven slice spacing; 2 localizer images ignored; "
+					"missing image orientation, identity orientation used (12 files); missing Window Center (12 files)");
+}
+
+TEST_CASE("DicomImageReader: distance between frames", "[unit][org.custusx.core.filemanager]")
+{
+	QVector<double> x;
+	QVector<double> y;
+	QVector<double> z;
+	x << 0 << 0 << 3;
+	y << 0 << 0 << 4;
+	z << 0 << 2 << 2;
+	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 1) == Approx(2));
+	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 2) == Approx(5));
+	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 0) == Approx(0));
+	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 3) == Approx(0));
+}
+
+} // namespace cxtest

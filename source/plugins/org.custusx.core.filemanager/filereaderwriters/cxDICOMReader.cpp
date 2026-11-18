@@ -273,10 +273,9 @@ std::vector<ImagePtr> DICOMReader::importSeries(QString fileName, bool readBestS
 
 QStringList DICOMReader::findAllSubfoldersWithDicomFiles(QString folder, QProgressDialog &progress)
 {
-	CX_LOG_INFO() << "Finding all subfolders in: " << folder;
 	QStringList subDirs = findAllSubDirs(folder);
 
-	progress.setLabelText("Searcing all subdirectories for DICOM series: "+folder);
+	progress.setLabelText("Searching all subfolders for DICOM series...");
 	progress.setMaximum(subDirs.size());
 	QStringList retval;
 	for(int i = 0; i < subDirs.size(); ++i)
@@ -408,10 +407,9 @@ std::vector<ImagePtr> DICOMReader::importAllSeries(ctkDICOMDatabasePtr database,
 
 		if (convertedImage)
 			retval.push_back(convertedImage);
-		else
-			reportWarning(QString("Failed to convert DICOM series %1").arg(allSeriesUid[i]));
 	}
 
+	report(QString("Read %1 of %2 DICOM series").arg(retval.size()).arg(allSeriesUid.size()));
 	return retval;
 }
 
