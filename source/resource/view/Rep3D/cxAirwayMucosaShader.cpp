@@ -1,0 +1,418 @@
+/*=========================================================================
+This file is part of CustusX, an Image Guided Therapy Application.
+
+Copyright (c) SINTEF Department of Medical Technology.
+All rights reserved.
+
+CustusX is released under a BSD 3-Clause license.
+
+See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
+=========================================================================*/
+
+#include "cxAirwayMucosaShader.h"
+#include <cmath>
+#include <cstdint>
+#include <algorithm>
+#include <map>
+#include <vector>
+#include <QStringList>
+#include <vtkActor.h>
+#include <vtkProperty.h>
+#include <vtkTexture.h>
+#include <vtkImageData.h>
+#include <vtkUnsignedCharArray.h>
+#include <vtkPointData.h>
+#include <vtkShaderProperty.h>
+#include <vtkOpenGLPolyDataMapper.h>
+#include <vtkOpenGLVertexBufferObject.h>
+#include <QImage>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include "cxSettings.h"
+
+namespace cx
+{
+
+namespace
+{
+QString glslNumber(double value)
+{
+	return QString::number(value, 'f', 6);
+}
+
+QString glslVector(Vector3D value)
+{
+	return QString("vec3(%1, %2, %3)").arg(glslNumber(value[0])).arg(glslNumber(value[1])).arg(glslNumber(value[2]));
+}
+
+/** The 13 directions to the neighbours in a 3x3x3 grid, one of each opposite pair: axes, face diagonals and cube diagonals.
+ *  Each has two texture axes perpendicular to it, and an offset so that the projections show different parts of the texture. */
+QString projectionConstants()
+{
+	std::vector<Vector3D> directions;
+	for(int x = -1; x <= 1; ++x)
+		for(int y = -1; y <= 1; ++y)
+			for(int z = -1; z <= 1; ++z)
+			{
+				Vector3D d(x, y, z);
+				bool firstOfPair = x > 0 || (x == 0 && y > 0) || (x == 0 && y == 0 && z > 0);
+				if(firstOfPair)
+					directions.push_back(d.normalized());
+			}
+	QStringList d, u, v, offsets;
+	for(size_t i = 0; i < directions.size(); ++i)
+	{
+		Vector3D helper = std::abs(directions[i][2]) < 0.9 ? Vector3D(0, 0, 1) : Vector3D(1, 0, 0);
+		Vector3D uAxis = helper.cross(directions[i]).normalized();
+		Vector3D vAxis = directions[i].cross(uAxis);
+		d << glslVector(directions[i]);
+		u << glslVector(uAxis);
+		v << glslVector(vAxis);
+		offsets << QString("vec2(%1, %2)").arg(glslNumber(std::fmod(0.37*i, 1.0))).arg(glslNumber(std::fmod(0.61*i, 1.0)));
+	}
+	return QString("const vec3 mucosaDirection[13] = vec3[](%1);\n"
+				   "const vec3 mucosaU[13] = vec3[](%2);\n"
+				   "const vec3 mucosaV[13] = vec3[](%3);\n"
+				   "const vec2 mucosaOffset[13] = vec2[](%4);\n").arg(d.join(", ")).arg(u.join(", ")).arg(v.join(", ")).arg(offsets.join(", "));
+}
+
+/** The pattern is projected from the mesh coordinates, which VTK may otherwise shift and scale before they reach the shader */
+void setMeshCoordinatesInShader(vtkActorPtr actor, bool keepCoordinates)
+{
+	vtkOpenGLPolyDataMapper* mapper = vtkOpenGLPolyDataMapper::SafeDownCast(actor->GetMapper());
+	if(mapper)
+	{
+		mapper->SetVBOShiftScaleMethod(keepCoordinates ? vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE : vtkOpenGLVertexBufferObject::AUTO_SHIFT_SCALE);
+	}
+}
+
+double smoothstep(double edge0, double edge1, double x)
+{
+	double t = std::min(1.0, std::max(0.0, (x - edge0)/(edge1 - edge0)));
+	return t*t*(3.0 - 2.0*t);
+}
+
+uint32_t hashInt(int x, int y, uint32_t seed)
+{
+	uint32_t h = seed*0x9E3779B9u ^ uint32_t(x)*0x85EBCA6Bu ^ uint32_t(y)*0xC2B2AE35u;
+	h ^= h >> 16;
+	h *= 0x7FEB352Du;
+	h ^= h >> 15;
+	h *= 0x846CA68Bu;
+	h ^= h >> 16;
+	return h;
+}
+
+double random01(int x, int y, uint32_t seed)
+{
+	return double(hashInt(x, y, seed) & 0xFFFFFFu)/double(0x1000000u);
+}
+
+int wrap(int i, int period)
+{
+	int retval = i % period;
+	return (retval < 0) ? retval + period : retval;
+}
+
+/** Smooth value noise [0-1], repeating after period */
+double periodicNoise(double x, double y, int period, uint32_t seed)
+{
+	int ix = int(std::floor(x));
+	int iy = int(std::floor(y));
+	double fx = x - ix;
+	double fy = y - iy;
+	double ux = fx*fx*(3.0 - 2.0*fx);
+	double uy = fy*fy*(3.0 - 2.0*fy);
+	double n00 = random01(wrap(ix, period), wrap(iy, period), seed);
+	double n10 = random01(wrap(ix + 1, period), wrap(iy, period), seed);
+	double n01 = random01(wrap(ix, period), wrap(iy + 1, period), seed);
+	double n11 = random01(wrap(ix + 1, period), wrap(iy + 1, period), seed);
+	return (n00*(1.0 - ux) + n10*ux)*(1.0 - uy) + (n01*(1.0 - ux) + n11*ux)*uy;
+}
+
+/** Difference between the distances to the second nearest and nearest random cell points, in cell units: 0 on the walls between the cells */
+double cellWall(double x, double y, int period, uint32_t seed)
+{
+	int ix = int(std::floor(x));
+	int iy = int(std::floor(y));
+	double d1 = 8.0;
+	double d2 = 8.0;
+	for(int cx = ix - 1; cx <= ix + 1; ++cx)
+	{
+		for(int cy = iy - 1; cy <= iy + 1; ++cy)
+		{
+			double px = cx + random01(wrap(cx, period), wrap(cy, period), seed);
+			double py = cy + random01(wrap(cx, period), wrap(cy, period), seed + 1);
+			double d = (px - x)*(px - x) + (py - y)*(py - y);
+			if(d < d1)
+			{
+				d2 = d1;
+				d1 = d;
+			}
+			else if(d < d2)
+			{
+				d2 = d;
+			}
+		}
+	}
+	return std::sqrt(d2) - std::sqrt(d1);
+}
+
+/** [0-1] coverage at (u, v) in the tile of wavy vessels of varying width, along parts of the walls between random cells */
+double vesselCoverage(double u, double v, double tileSize, double spacing, double halfWidth, double tortuosity, double pixel, uint32_t seed)
+{
+	int cells = std::max(1, int(std::round(tileSize/spacing)));
+	spacing = tileSize/cells;
+	double x = u*cells;
+	double y = v*cells;
+	double wx = periodicNoise(2.0*x, 2.0*y, 2*cells, seed + 10) - 0.5;
+	double wy = periodicNoise(2.0*x, 2.0*y, 2*cells, seed + 11) - 0.5;
+	x += tortuosity*wx;
+	y += tortuosity*wy;
+	double sx = periodicNoise(7.0*x, 7.0*y, 7*cells, seed + 12) - 0.5; // small wiggles
+	double sy = periodicNoise(7.0*x, 7.0*y, 7*cells, seed + 13) - 0.5;
+	x += 0.25*tortuosity*sx;
+	y += 0.25*tortuosity*sy;
+	double distance = 0.5*spacing*cellWall(x, y, cells, seed);
+	double width = halfWidth*(0.6 + 0.6*periodicNoise(3.0*x, 3.0*y, 3*cells, seed + 14)); // varying along the vessel
+	double present = smoothstep(0.25, 0.45, periodicNoise(2.0*x + 7.3, 2.0*y + 7.3, 2*cells, seed + 15)); // not every cell wall is a vessel, so the network is broken into branches
+	double line = 1.0 - smoothstep(width - pixel, width + pixel, distance);
+	return present*line*std::min(1.0, width/pixel);
+}
+
+/** [0-1] varying density of the vessels over the wall */
+double vesselDensity(double u, double v, const AirwayMucosaShaderParameters& parameters)
+{
+	int patches = std::max(1, int(std::round(parameters.tileSize/parameters.patchSize)));
+	double noise = periodicNoise(u*patches, v*patches, patches, parameters.seed + 200);
+	return 1.0 - parameters.patchiness*(1.0 - smoothstep(0.25, 0.75, noise));
+}
+
+/** PROTOTYPE: RGB image with the color factor from bronchoscopy video. Seamless, as the generated one. */
+vtkImageDataPtr loadVideoVesselImage(QString fileName)
+{
+	QImage qimage = QImage(fileName).convertToFormat(QImage::Format_RGB888);
+	if(qimage.isNull())
+		return vtkImageDataPtr();
+	vtkImageDataPtr image = vtkImageDataPtr::New();
+	image->SetDimensions(qimage.width(), qimage.height(), 1);
+	image->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	unsigned char* data = static_cast<unsigned char*>(image->GetScalarPointer());
+	for(int j = 0; j < qimage.height(); ++j)
+		std::copy(qimage.constScanLine(j), qimage.constScanLine(j) + 3*qimage.width(), data + 3*size_t(j)*qimage.width());
+	return image;
+}
+
+QString imageKey(const AirwayMucosaShaderParameters& p)
+{
+	if(!p.videoTexture.isEmpty())
+		return p.videoTexture;
+	return QString("%1 %2 %3 %4 %5 %6 %7 %8 %9 %10").arg(p.vesselSpacing).arg(p.vesselWidth).arg(p.capillarySpacing).arg(p.capillaryWidth)
+			.arg(p.tortuosity).arg(p.patchiness).arg(p.patchSize).arg(p.tileSize).arg(p.textureSize).arg(p.seed);
+}
+
+/** The vessel image is the same for all views, and takes some time to compute */
+vtkImageDataPtr cachedVesselImage(const AirwayMucosaShaderParameters& parameters)
+{
+	static std::map<QString, vtkImageDataPtr> cache;
+	QString key = imageKey(parameters);
+	if(cache.find(key) == cache.end())
+	{
+		cache[key] = parameters.videoTexture.isEmpty() ? AirwayMucosaShader::createVesselImage(parameters) : loadVideoVesselImage(parameters.videoTexture);
+	}
+	return cache[key];
+}
+
+vtkTexturePtr createVesselTexture(const AirwayMucosaShaderParameters& parameters)
+{
+	vtkTexturePtr texture = vtkTexturePtr::New();
+	texture->SetInputData(cachedVesselImage(parameters));
+	texture->SetColorModeToDirectScalars();
+	texture->InterpolateOn();
+	texture->MipmapOn();
+	texture->RepeatOn();
+	return texture;
+}
+} // namespace
+
+/** PROTOTYPE: use $CX_VESSEL_VIDEO_TEXTURE or ~/Fraxinus/VesselTexturePrototype/vessel_texture.png if it exists.
+ *  The tile size in mm can be given in a .txt file with the same base name. */
+AirwayMucosaShaderParameters AirwayMucosaShaderParameters::withLocalVideoTexture()
+{
+	AirwayMucosaShaderParameters parameters;
+	QString fileName = qEnvironmentVariable("CX_VESSEL_VIDEO_TEXTURE");
+	if(fileName.isEmpty())
+		fileName = QDir::homePath() + "/Fraxinus/VesselTexturePrototype/vessel_texture.png";
+	if(!QFileInfo::exists(fileName) || !loadVideoVesselImage(fileName))
+		return parameters;
+	parameters.videoTexture = fileName;
+	QFile sizeFile(QFileInfo(fileName).path() + "/" + QFileInfo(fileName).completeBaseName() + ".txt");
+	if(sizeFile.open(QIODevice::ReadOnly))
+	{
+		bool ok = false;
+		double tileSize = QString(sizeFile.readAll()).trimmed().toDouble(&ok);
+		if(ok && tileSize > 0)
+			parameters.videoTextureTileSize = tileSize;
+	}
+	return parameters;
+}
+
+QString AirwayMucosaShaderParameters::vesselStrengthSettingKey()
+{
+	return "View3D/airwayVesselStrength";
+}
+
+/// The vessel pattern repeats after this distance in mm. Larger values give larger and fewer vessels.
+QString AirwayMucosaShaderParameters::vesselTileSizeSettingKey()
+{
+	return "View3D/airwayVesselTileSize";
+}
+
+bool AirwayMucosaShaderParameters::isSettingKey(QString key)
+{
+	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey();
+}
+
+AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
+{
+	AirwayMucosaShaderParameters parameters = withLocalVideoTexture();
+	parameters.vesselStrength = std::min(std::max(settings()->value(vesselStrengthSettingKey(), parameters.vesselStrength).toDouble(), 0.0), 2.0);
+	double& tileSize = parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize;
+	double settingsTileSize = settings()->value(vesselTileSizeSettingKey(), tileSize).toDouble();
+	if(settingsTileSize > 0.1)
+		tileSize = settingsTileSize;
+	return parameters;
+}
+
+const char* AirwayMucosaShader::textureName()
+{
+	return "mucosaVesselTexture";
+}
+
+void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParameters& parameters)
+{
+	if(actor)
+	{
+		setMeshCoordinatesInShader(actor, true);
+		actor->GetProperty()->SetTexture(textureName(), createVesselTexture(parameters));
+		vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
+		shaderProperty->ClearAllShaderReplacements();
+		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Dec", true, vertexDeclarations().toStdString(), false);
+		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Impl", true, vertexImplementation().toStdString(), false);
+		shaderProperty->AddFragmentShaderReplacement("//VTK::TMap::Dec", true, fragmentDeclarations(parameters).toStdString(), false);
+		shaderProperty->AddFragmentShaderReplacement("//VTK::Color::Impl", true, fragmentImplementation().toStdString(), false);
+	}
+}
+
+void AirwayMucosaShader::remove(vtkActorPtr actor)
+{
+	if(actor)
+	{
+		setMeshCoordinatesInShader(actor, false);
+		actor->GetProperty()->RemoveTexture(textureName());
+		actor->GetShaderProperty()->ClearAllShaderReplacements();
+	}
+}
+
+/** Red: the larger vessels, green: the fine vessels, blue: their density. Repeats seamlessly. */
+vtkImageDataPtr AirwayMucosaShader::createVesselImage(const AirwayMucosaShaderParameters& parameters)
+{
+	int size = parameters.textureSize;
+	double pixel = parameters.tileSize/size;
+	vtkImageDataPtr image = vtkImageDataPtr::New();
+	image->SetDimensions(size, size, 1);
+	image->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	unsigned char* data = static_cast<unsigned char*>(image->GetScalarPointer());
+	for(int j = 0; j < size; ++j)
+	{
+		for(int i = 0; i < size; ++i)
+		{
+			double u = (i + 0.5)/size;
+			double v = (j + 0.5)/size;
+			double vessels = vesselCoverage(u, v, parameters.tileSize, parameters.vesselSpacing, parameters.vesselWidth, parameters.tortuosity, pixel, parameters.seed);
+			double capillaries = vesselCoverage(u, v, parameters.tileSize, parameters.capillarySpacing, parameters.capillaryWidth, parameters.tortuosity, pixel, parameters.seed + 100);
+			unsigned char* rgb = data + 3*(size_t(j)*size + i);
+			rgb[0] = static_cast<unsigned char>(std::round(255.0*vessels));
+			rgb[1] = static_cast<unsigned char>(std::round(255.0*capillaries));
+			rgb[2] = static_cast<unsigned char>(std::round(255.0*vesselDensity(u, v, parameters)));
+		}
+	}
+	return image;
+}
+
+QString AirwayMucosaShader::vertexDeclarations()
+{
+	return "//VTK::PositionVC::Dec\n"
+		   "out vec3 mucosaPositionMC;\n"
+		   "out vec3 mucosaNormalMC;\n";
+}
+
+QString AirwayMucosaShader::vertexImplementation()
+{
+	return "//VTK::PositionVC::Impl\n"
+		   "  mucosaPositionMC = vertexMC.xyz;\n"
+		   "  mucosaNormalMC = normalMC;\n";
+}
+
+/** After the texture declarations, which the vessel texture is among */
+QString AirwayMucosaShader::fragmentDeclarations(const AirwayMucosaShaderParameters& parameters)
+{
+	QString code = R"(//VTK::TMap::Dec
+in vec3 mucosaPositionMC;
+in vec3 mucosaNormalMC;
+
+// The vessel texture projected along 13 directions, blended by the surface normal. With only the three axes, the vessels
+// are stretched up to 1.7 times on walls that are oblique to all of them, as in many of the small airways.
+const int MUCOSA_DIRECTIONS = 13;
+PROJECTION_CONSTANTS
+vec3 mucosaVesselColorFactor(vec3 p, vec3 n)
+{
+  n = normalize(n);
+  vec3 q = p/TILE_SIZE;
+  // One mipmap level for all lookups, computed here because the derivatives are undefined inside the branches below
+  float lod = log2(max(max(length(dFdx(q)), length(dFdy(q)))*TEXTURE_SIZE, 1e-6));
+  vec3 vessels = vec3(0.0);
+  float weightSum = 0.0;
+  for(int i = 0; i < MUCOSA_DIRECTIONS; ++i)
+  {
+    float w = max(abs(dot(n, mucosaDirection[i])) - 0.86, 0.0); // the nearest direction is within 28 degrees, usually 1-2 lookups
+    if(w > 0.0)
+    {
+      w *= w;
+      vec2 uv = vec2(dot(q, mucosaU[i]), dot(q, mucosaV[i])) + mucosaOffset[i];
+      vessels += w*textureLod(TEXTURE_NAME, uv, lod).rgb;
+      weightSum += w;
+    }
+  }
+  vessels /= max(weightSum, 1e-6);
+VESSEL_FACTOR_CODE
+}
+)";
+	if(parameters.videoTexture.isEmpty())
+		code.replace("VESSEL_FACTOR_CODE", "  float coverage = VESSEL_STRENGTH*vessels.b*max(vessels.r, CAPILLARY_STRENGTH*vessels.g);\n"
+										   "  return max(mix(vec3(1.0), VESSEL_COLOR_FACTOR, coverage), 0.0);");
+	else
+		code.replace("VESSEL_FACTOR_CODE", "  return max(mix(vec3(1.0), VIDEO_TEXTURE_SCALE*vessels, VESSEL_STRENGTH), 0.0);");
+	code.replace("PROJECTION_CONSTANTS", projectionConstants());
+	code.replace("TEXTURE_SIZE", glslNumber(cachedVesselImage(parameters)->GetDimensions()[0]));
+	code.replace("VIDEO_TEXTURE_SCALE", glslNumber(parameters.videoTextureScale));
+	code.replace("TEXTURE_NAME", textureName());
+	code.replace("TILE_SIZE", glslNumber(parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize));
+	code.replace("CAPILLARY_STRENGTH", glslNumber(parameters.capillaryStrength));
+	code.replace("VESSEL_STRENGTH", glslNumber(parameters.vesselStrength));
+	code.replace("VESSEL_COLOR_FACTOR", glslVector(parameters.vesselColorFactor));
+	return code;
+}
+
+QString AirwayMucosaShader::fragmentImplementation()
+{
+	return "//VTK::Color::Impl\n"
+		   "  {\n"
+		   "    vec3 vesselFactor = mucosaVesselColorFactor(mucosaPositionMC, mucosaNormalMC);\n"
+		   "    ambientColor *= vesselFactor;\n"
+		   "    diffuseColor *= vesselFactor;\n"
+		   "  }\n";
+}
+
+} // namespace cx

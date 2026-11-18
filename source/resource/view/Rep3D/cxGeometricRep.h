@@ -63,6 +63,9 @@ private:
 	void meshChangedSlot();
 	void transformChangedSlot();
 	void clipPlanesChangedSlot();
+	void updateMucosaShader(bool forceApply = false);
+	void settingsChangedSlot(QString key);
+	bool mUseMucosaShader = false;
 };
 
 

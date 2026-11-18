@@ -30,6 +30,7 @@ cx_add_class_qt_moc(CX_RESOURCE_VISUALIZATION_FILES
     Rep3D/cxVolumetricRep
     Rep3D/cxSlicePlanes3DRep
     Rep3D/cxGeometricRep
+    Rep3D/cxAirwayMucosaShader
     Rep3D/cxFiberBundleRep
     Rep3D/cxPointMetricRep
     Rep3D/cxDistanceMetricRep

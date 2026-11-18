@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 
 #include "cxGeometricRep.h"
+#include "cxAirwayMucosaShader.h"
 
 #include <vtkPolyData.h>
 #include <vtkPointData.h>
@@ -25,6 +26,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMesh.h"
 #include "cxView.h"
 #include "cxLogger.h"
+#include "cxSettings.h"
 
 #include "cxTypeConversions.h"
 #include "cxVtkHelperClasses.h"
@@ -37,6 +39,7 @@ GraphicalGeometric::GraphicalGeometric()
 	m_rMrr = Transform3D::Identity();
 	mGraphicalPolyDataPtr.reset(new GraphicalPolyData3D());
 	mGraphicalGlyph3DDataPtr.reset(new GraphicalGlyph3DData());
+	connect(settings(), &Settings::valueChangedFor, this, &GraphicalGeometric::settingsChangedSlot);
 }
 GraphicalGeometric::~GraphicalGeometric()
 {
@@ -133,6 +136,7 @@ void GraphicalGeometric::meshChangedSlot()
 	mMesh->updateVtkPolyDataWithTexture();
 	mGraphicalPolyDataPtr->setData(mMesh->getVtkPolyData());
 	mGraphicalPolyDataPtr->setTexture(mMesh->getVtkTexture());
+	updateMucosaShader();
 	
 	mGraphicalPolyDataPtr->setOpacity(1.0);
 	if(mMesh->getUseColorFromPolydataScalars())
@@ -169,6 +173,32 @@ void GraphicalGeometric::meshChangedSlot()
 	dest->SetSpecular(src.mSpecular->getValue());
 	dest->SetSpecularPower(src.mSpecularPower->getValue());
     dest->SetLineWidth(src.mLineWidth->getValue());
+}
+
+void GraphicalGeometric::settingsChangedSlot(QString key)
+{
+	if(mMesh && AirwayMucosaShaderParameters::isSettingKey(key))
+		this->updateMucosaShader(true);
+}
+
+/** Blood vessels on the detailed airway walls of the virtual bronchoscopy */
+void GraphicalGeometric::updateMucosaShader(bool forceApply)
+{
+	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
+	bool hasNormals = polyData && polyData->GetPointData()->GetNormals();
+	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals; // the shader projects the vessels along the normals
+	if(useMucosaShader != mUseMucosaShader || (forceApply && useMucosaShader))
+	{
+		mUseMucosaShader = useMucosaShader;
+		if(mUseMucosaShader)
+		{
+			AirwayMucosaShader::apply(mGraphicalPolyDataPtr->getActor(), AirwayMucosaShaderParameters::fromSettings());
+		}
+		else
+		{
+			AirwayMucosaShader::remove(mGraphicalPolyDataPtr->getActor());
+		}
+	}
 }
 
 /**called when transform is changed
