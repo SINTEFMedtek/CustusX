@@ -4,7 +4,7 @@
 # Usage: cxCreateTotalSegmentatorVenv.sh venvPath [task ...]
 # venvPath = The venv root, e.g. ~/CustusX/virtualEnvironments/TotalSegmentator/venv
 # task = Tasks to download weights for. Default: all the script filters use. "none" downloads no weights.
-# Exits with 1 if the venv could not be installed. A failed weight download only gives a warning.
+# Exits with 1 if the venv could not be installed, and 3 if only some weights could not be downloaded (2 is bash's own error code).
 
 TOTALSEG_VERSION="2.18.0" # The CLI changes between releases: re-check totalseg_download_weights when bumping
 DIPY_VERSION="1.11.0" # The newest dipy with prebuilt wheels for Python 3.10 (Ubuntu 22.04)
@@ -97,17 +97,22 @@ installVenv() {
 }
 
 downloadWeights() {
-	local task attempt
+	local task attempt result
 	for task in "${tasks[@]}"; do
 		for attempt in 1 2 3; do
-			if withTimeout "$venv/bin/totalseg_download_weights" -t "$task"; then
+			result=0
+			withTimeout "$venv/bin/totalseg_download_weights" -t "$task" || result=$?
+			if [ "$result" -eq 0 ]; then
 				break
-			elif [ "$attempt" -lt 3 ]; then
+			elif [ "$result" -ne 124 ] && [ "$attempt" -lt 3 ]; then
 				echo "Download attempt $attempt for $task failed, retrying in 5s..."
 				sleep 5
 			else
+				# No retry after a timeout (124): a hanging connection would block for hours
 				echo "WARNING: Could not download the TotalSegmentator weights for $task."
 				echo "         TotalSegmentator downloads them when a filter first needs them."
+				retval=3
+				break
 			fi
 		done
 	done
