@@ -15,6 +15,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxManualRegistrationWidget.h"
 #include "cxPatientModelService.h"
 
+class QTimer;
+
 namespace cx
 {
 
@@ -24,13 +26,16 @@ namespace cx
  * or xyz+angles. The writing of the matrix is handled
  * exactly like an image registration.
  *
+ * Changes are applied as one temporary registration while the widget is in use,
+ * saved after a short pause, and stored as a permanent registration when the widget is hidden.
+ *
  *  \ingroup org_custusx_registration_method_manual
  *  \date Feb 16, 2012
  *  \author Christian Askeland, SINTEF
  *  \author Ole Vegard Solberg, SINTEF
  *  \author Geir Arne Tangen, SINTEF
  */
-class ManualPatientRegistrationWidget: public BaseWidget
+class org_custusx_registration_method_manual_EXPORT ManualPatientRegistrationWidget: public BaseWidget
 {
 Q_OBJECT
 public:
@@ -40,21 +45,24 @@ ManualPatientRegistrationWidget(RegServicesPtr services, QWidget* parent, QStrin
 	}
 protected:
 	void showEvent(QShowEvent *event);
+	void hideEvent(QHideEvent *event);
 	RegServicesPtr mServices;
 
 private slots:
 	void matrixWidgetChanged();
 	void patientMatrixChanged();
+	void commitPendingRegistration();
+	void autoSave();
 
 private:
 	QString getDescription();
 	bool	isValid() const;
-	Transform3D getMatrixFromBackend();
-	void setMatrixFromWidget(Transform3D M);
 
 	QVBoxLayout*		mVerticalLayout;
 	QLabel*				mLabel;
 	Transform3DWidget*	mMatrixWidget;
+	QTimer*				mAutoSaveTimer;
+	bool				mRegistrationPending;
 };
 } //cx
 #endif // CXMANUALPATIENTREGISTRATIONWIDGET_H

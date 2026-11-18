@@ -37,7 +37,7 @@ public:
 	ManualImage2ImageRegistrationWidget(RegServicesPtr services, QWidget* parent, QString objectName);
 	virtual QString getDescription();
 	virtual Transform3D getMatrixFromBackend();
-	virtual void setMatrixFromWidget(Transform3D M);
+	virtual void setMatrixFromWidget(Transform3D M, bool temporary);
 
     bool    isValid() const;
     double  getAverageAccuracy(int& numActiveLandmarks);
@@ -47,6 +47,7 @@ private:
 
     void    updateAverageAccuracyLabel();
     double  getAccuracy(QString uid);
+	Transform3D getInitial_rMd() const;
     bool    isAverageAccuracyValid(int& numberOfActiveLandmarks);
 
 };
