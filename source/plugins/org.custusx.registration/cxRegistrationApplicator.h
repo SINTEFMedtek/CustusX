@@ -40,7 +40,7 @@ public:
   RegistrationApplicator(const std::map<QString, DataPtr>& source);
   ~RegistrationApplicator();
 
-  virtual void updateRegistration(QDateTime oldTime, RegistrationTransform deltaTransform);
+  virtual bool updateRegistration(QDateTime oldTime, RegistrationTransform deltaTransform); ///< false if the moving data isn't found
 
 private:
   std::map<QString, DataPtr> mSource;

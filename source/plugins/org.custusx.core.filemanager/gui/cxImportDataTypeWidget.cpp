@@ -319,12 +319,13 @@ std::map<QString, QString> ImportDataTypeWidget::getParentCandidateList()
 	std::map<QString, QString> parentCandidates;
 	for(unsigned i=0; i<mParentCandidates.size(); ++i)
 	{
-		// Data can't be its own parent
-		if(std::find(mData.begin(), mData.end(), mParentCandidates[i]) != mData.end())
+		// Data can't be its own parent, also not another object with the same uid
+		QString uid = mParentCandidates[i]->getUid();
+		bool isImported = std::any_of(mData.begin(), mData.end(), [uid](DataPtr data) { return data && data->getUid() == uid; });
+		if (!isImported)
 		{
-			continue;
+			parentCandidates[mParentCandidates[i]->getName()] = uid;
 		}
-		parentCandidates[mParentCandidates[i]->getName()] = mParentCandidates[i]->getUid();
 	}
 
 	return parentCandidates;

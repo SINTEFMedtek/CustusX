@@ -39,18 +39,20 @@ RegistrationApplicator::~RegistrationApplicator()
  * Registration is done relative to masterFrame, i.e. data is moved relative to the masterFrame.
  *
  */
-void RegistrationApplicator::updateRegistration(QDateTime oldTime, RegistrationTransform delta_pre_rMd)
+bool RegistrationApplicator::updateRegistration(QDateTime oldTime, RegistrationTransform delta_pre_rMd)
 {
 	FrameForest forest(mSource);
 	QDomNode moving = forest.getNode(delta_pre_rMd.mMoving);
-	if (moving.isNull())
-	{
-		reportError(QString("Update Registration: Moving data [%1] not found in the frame forest").arg(delta_pre_rMd.mMoving));
-	}
-	else
+	bool retval = !moving.isNull();
+	if (retval)
 	{
 		this->applyRegistration(oldTime, delta_pre_rMd, forest, moving);
 	}
+	else if (!delta_pre_rMd.mTemp)
+	{
+		reportError(QString("Update Registration: Moving data [%1] not found in the frame forest").arg(delta_pre_rMd.mMoving));
+	}
+	return retval;
 }
 
 void RegistrationApplicator::applyRegistration(QDateTime oldTime, RegistrationTransform delta_pre_rMd, FrameForest& forest, QDomNode moving)

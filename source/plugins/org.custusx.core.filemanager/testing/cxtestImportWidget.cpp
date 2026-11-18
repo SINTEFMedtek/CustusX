@@ -129,6 +129,21 @@ TEST_CASE("ImportDataTypeWidget: Data being imported is not a parent candidate f
 	CHECK(candidates.count(image->getName()) == 0);
 }
 
+TEST_CASE("ImportDataTypeWidget: Patient data with the uid of the data being imported is not a parent candidate", "[unit]")
+{
+	cx::ImagePtr image = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);
+	cx::ImagePtr imported(new cx::Image("sameUid", image->getBaseVtkImageData(), "Imported"));
+	cx::ImagePtr loaded(new cx::Image("sameUid", image->getBaseVtkImageData(), "Loaded"));
+
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(imported);
+	ImportDataTypeWidgetVariables variables(datas);
+	variables.mParentCandidates.push_back(loaded);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	CHECK(widget->getParentCandidateList().empty());
+}
+
 TEST_CASE("ImportDataTypeWidget: Detects parent frames creating a cyclic parent graph", "[unit]")
 {
 	cx::ImagePtr imageA = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,3), 200);

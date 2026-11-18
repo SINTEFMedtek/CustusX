@@ -127,12 +127,9 @@ bool FrameForest::isRootNode(QDomNode node)
  */
 QDomNode FrameForest::getOldestAncestor(QDomNode node)
 {
-	if (node.isNull() || this->isRootNode(node))
-		return node;
-
 	std::vector<QDomNode> parents;
 
-	while (!this->isRootNode(node.parentNode()))
+	while (!node.isNull() && !this->isRootNode(node) && !this->isRootNode(node.parentNode()))
 	{
 		if(std::find(parents.begin(), parents.end(), node) != parents.end())
 		{
