@@ -38,7 +38,7 @@ class org_custusx_usreconstruction_EXPORT UsReconstructionRunner : public QObjec
 {
 	Q_OBJECT
 public:
-	struct Outputs
+	struct org_custusx_usreconstruction_EXPORT Outputs
 	{
 		Outputs();
 		bool mUsVolume;
