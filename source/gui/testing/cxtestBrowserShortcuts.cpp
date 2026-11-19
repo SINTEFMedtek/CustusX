@@ -13,6 +13,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QVariant>
 #include <QSize>
 #include "cxBrowserShortcuts.h"
+#include "cxBrowserUndoStack.h"
+#include "cxDataInterface.h"
+#include "cxImage.h"
+#include "cxtestUtilities.h"
 
 namespace cxtest
 {
@@ -58,6 +62,74 @@ TEST_CASE("BrowserShortcuts: properties go below the tree in a tall widget", "[u
 	CHECK(cx::BrowserShortcuts::splitterOrientationForSize(QSize(300, 800)) == Qt::Vertical);
 	CHECK(cx::BrowserShortcuts::splitterOrientationForSize(QSize(800, 300)) == Qt::Horizontal);
 	CHECK(cx::BrowserShortcuts::splitterOrientationForSize(QSize(400, 400)) == Qt::Horizontal);
+}
+
+TEST_CASE("BrowserShortcuts: data are sorted by type, then name", "[unit][gui]")
+{
+	CHECK(cx::BrowserShortcuts::isSortedBefore("image", "b", "trackedStream", "a"));
+	CHECK(cx::BrowserShortcuts::isSortedBefore("trackedStream", "z", "mesh", "a"));
+	CHECK(cx::BrowserShortcuts::isSortedBefore("mesh", "z", "pointMetric", "a"));
+	CHECK(cx::BrowserShortcuts::isSortedBefore("distanceMetric", "z", "unknownType", "a"));
+	CHECK(cx::BrowserShortcuts::isSortedBefore("image", "a", "image", "b"));
+	CHECK_FALSE(cx::BrowserShortcuts::isSortedBefore("image", "b", "image", "a"));
+}
+
+TEST_CASE("BrowserShortcuts: a parent must not be in the subtree of its child", "[unit][gui]")
+{
+	std::map<QString, QString> parentOf;
+	parentOf["root"] = "";
+	parentOf["child"] = "root";
+	parentOf["grandchild"] = "child";
+	parentOf["loopA"] = "loopB";
+	parentOf["loopB"] = "loopA";
+
+	CHECK(cx::BrowserShortcuts::isInSubtree("child", "child", parentOf));
+	CHECK(cx::BrowserShortcuts::isInSubtree("grandchild", "root", parentOf));
+	CHECK_FALSE(cx::BrowserShortcuts::isInSubtree("root", "child", parentOf));
+	CHECK_FALSE(cx::BrowserShortcuts::isInSubtree("loopA", "root", parentOf));
+	CHECK(cx::BrowserShortcuts::isInSubtree("loopA", "loopB", parentOf));
+}
+
+TEST_CASE("StringPropertyParentFrame: no parent and missing parents are named", "[unit][gui]")
+{
+	cx::ImagePtr parent = cxtest::Utilities::create3DImage();
+	CHECK(cx::StringPropertyParentFrame::getParentDisplayName("", cx::DataPtr()) == "<none>");
+	CHECK(cx::StringPropertyParentFrame::getParentDisplayName("deleted_seg", cx::DataPtr()) == "<missing: deleted_seg>");
+	CHECK(cx::StringPropertyParentFrame::getParentDisplayName(parent->getUid(), parent) == parent->getName());
+}
+
+TEST_CASE("BrowserUndoStack: undo runs the last change first", "[unit][gui]")
+{
+	cx::BrowserUndoStack stack;
+	QStringList undone;
+	CHECK_FALSE(stack.canUndo());
+	stack.push("first", [&]() { undone << "first"; });
+	stack.push("second", [&]() { undone << "second"; });
+	CHECK(stack.getUndoDescription() == "second");
+
+	stack.undo();
+	CHECK(stack.getUndoDescription() == "first");
+	stack.undo();
+	CHECK_FALSE(stack.canUndo());
+	stack.undo();
+	CHECK(undone == QStringList() << "second" << "first");
+}
+
+TEST_CASE("BrowserUndoStack: only the newest changes are kept", "[unit][gui]")
+{
+	cx::BrowserUndoStack stack(2);
+	int calls = 0;
+	stack.push("a", [&]() { ++calls; });
+	stack.push("b", [&]() { ++calls; });
+	stack.push("c", [&]() { ++calls; });
+	stack.undo();
+	stack.undo();
+	CHECK_FALSE(stack.canUndo());
+	CHECK(calls == 2);
+
+	stack.push("d", [&]() { ++calls; });
+	stack.clear();
+	CHECK_FALSE(stack.canUndo());
 }
 
 } // namespace cxtest

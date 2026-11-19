@@ -15,17 +15,17 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <memory>
 #include <vector>
 #include "cxForwardDeclarations.h"
-#include "cxPopupToolbarWidget.h"
 #include "cxXmlOptionItem.h"
 #include "cxControllableSplitter.h"
 #include "cxReplacableContentWidget.h"
+#include "cxBrowserUndoStack.h"
+#include <map>
 
 class QTreeWidget;
 class QVBoxLayout;
 class QTreeWidgetItem;
 class QTreeView;
 class QSplitter;
-class QLineEdit;
 class QVariant;
 class QMenu;
 class QKeyEvent;
@@ -34,12 +34,11 @@ class QResizeEvent;
 namespace cx
 {
 
-class PopupToolbarWidget;
 class TreeItemModel;
-class EraseDataToolButton;
 typedef std::shared_ptr<class TreeNode> TreeNodePtr;
 typedef std::shared_ptr<class TreeRepository> TreeRepositoryPtr;
 typedef std::shared_ptr<class StringListProperty> StringListPropertyPtr;
+class DataViewProperties;
 
 
 /**
@@ -74,13 +73,8 @@ protected:
   
 private:
   void createGUI();
-  void onPopup();
   void onCurrentItemChanged();
-  void createButtonWidget(QWidget* widget);
-  XmlOptionItem getShowToolbarOption();
   void expandDefault(QModelIndex index);
-  void updateNodeName();
-  void eraseCurrentNode();
   void onLoaded();
   void onNodeCollapsed(const QModelIndex & index);
   void onNodeExpanded(const QModelIndex & index);
@@ -94,20 +88,31 @@ private:
   void toggleInViewGroup(std::vector<TreeNodePtr> nodes, int group);
   void setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bool visible);
   void addViewGroupActions(QMenu* menu, std::vector<TreeNodePtr> nodes);
-  void addStringPropertyMenu(QMenu* menu, StringPropertyPtr property);
-  void addStringListPropertyMenu(QMenu* menu, StringListPropertyPtr property);
+  std::vector<DataPtr> getData(const std::vector<TreeNodePtr>& nodes) const;
+  void addSetParentMenu(QMenu* menu, std::vector<DataPtr> datas);
+  std::vector<DataPtr> getParentCandidates(const std::vector<DataPtr>& children) const;
+  void addSetParentAction(QMenu* menu, std::vector<DataPtr> datas, QString parentUid, QString text, QString current);
+  void addDeleteAction(QMenu* menu, std::vector<TreeNodePtr> nodes);
+  void deleteNodes(std::vector<TreeNodePtr> nodes);
+  void pushDeleteUndo(std::vector<DataPtr> datas);
+  void pushViewGroupUndo(int group, QString description);
+  std::map<QString, DataViewProperties> getViewGroupProperties(int group) const;
+  void restoreViewGroupProperties(int group, const std::map<QString, DataViewProperties>& properties);
+  void refreshTree();
+  QWidget* createSettingsRow();
+  void showSettingsPopup(QWidget* anchor);
+  void addRadioButtons(QVBoxLayout* layout, StringPropertyPtr property);
+  void addCheckBoxes(QVBoxLayout* layout, StringListPropertyPtr property);
 
   VisServicesPtr mServices;
   ControllableSplitter* mSplitter;
   QPointer<ReplacableContentWidget> mPropertiesWidget;
-  PopupToolbarWidget* mPopupWidget;
   XmlOptionFile mOptions;
-  QLineEdit* mName;
-  EraseDataToolButton* mRemoveButton;
 
   StringPropertyPtr mFilterSelector;
   QList<QString> mExpanded;
   QString mActiveNodeUid;
+  BrowserUndoStack mUndo;
 };
 }//end namespace cx
 

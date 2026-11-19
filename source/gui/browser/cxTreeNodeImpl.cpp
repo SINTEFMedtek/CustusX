@@ -9,6 +9,7 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxTreeNodeImpl.h"
+#include <QLabel>
 #include "cxTreeRepository.h"
 #include "cxLogger.h"
 #include <QIcon>
@@ -87,6 +88,16 @@ TreeRepositoryPtr TreeNodeImpl::repo()
 const TreeRepositoryPtr TreeNodeImpl::repo() const
 {
 	return mRepository.lock();
+}
+
+std::shared_ptr<QWidget> TreeNodeImpl::createInfoLabel(QString html) const
+{
+	QLabel* label = new QLabel(html);
+	label->setWordWrap(true);
+	label->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+	label->setTextFormat(Qt::RichText);
+	label->setMargin(4);
+	return std::shared_ptr<QWidget>(label);
 }
 
 QIcon TreeNodeImpl::addBackgroundColorToIcon(QIcon input, QColor color) const

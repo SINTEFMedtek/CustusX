@@ -13,6 +13,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxGuiExport.h"
 #include <vector>
+#include <map>
+#include <QString>
 #include <qnamespace.h>
 class QVariant;
 class QSize;
@@ -32,6 +34,9 @@ public:
 	static bool visibilityAfterToggle(const std::vector<QVariant>& checkStates); ///< Show all if any item is hidden, else hide all
 	static bool hasVisibility(const std::vector<QVariant>& checkStates); ///< True if any item can be shown in a view group
 	static Qt::Orientation splitterOrientationForSize(QSize size); ///< Properties below the tree when taller than wide
+	static int typeOrder(QString dataType); ///< Images first, then streams, meshes, metrics and the rest
+	static bool isSortedBefore(QString typeA, QString nameA, QString typeB, QString nameB);
+	static bool isInSubtree(QString uid, QString root, const std::map<QString, QString>& parentOf); ///< True if uid is root or has root as an ancestor
 };
 
 } // namespace cx

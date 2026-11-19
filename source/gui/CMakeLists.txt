@@ -26,6 +26,7 @@ cx_add_class_qt_moc(cxGui_SRCS
     #----------------------
     dataWidgets/cxVolumePropertiesWidget
     dataWidgets/cxVolumeInfoWidget
+    dataWidgets/cxDataBasicInfoWidget
     dataWidgets/cxShadingWidget
     dataWidgets/cxCroppingWidget
     dataWidgets/cxClippingWidget
@@ -108,6 +109,7 @@ cx_add_class(cxGui_SRCS
 	${cxGui_SRCS}
 	browser/cxReplacableContentWidget
 	browser/cxBrowserShortcuts
+	browser/cxBrowserUndoStack
 	cxMainWindowApplicationComponent.h
 )
 

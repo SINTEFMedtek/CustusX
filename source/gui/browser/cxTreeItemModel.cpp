@@ -235,6 +235,7 @@ bool TreeItemModel::setData(const QModelIndex& index, const QVariant& value, int
 		if (this->isViewGroupColumn(index.column()))
 		{
 			TreeNode *item = this->itemFromIndex(index);
+			emit viewGroupAboutToChange(this->viewGroupFromColumn(index.column()));
 			item->setViewGroupVisibility(this->viewGroupFromColumn(index.column()), value.value<int>());
 		}
 		return true;

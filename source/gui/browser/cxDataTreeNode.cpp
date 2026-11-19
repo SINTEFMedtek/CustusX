@@ -9,6 +9,9 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxDataTreeNode.h"
+#include "cxTrackedStream.h"
+#include "cxStreamPropertiesWidget.h"
+#include "cxDataBasicInfoWidget.h"
 #include <memory>
 #include "cxPatientModelService.h"
 #include "cxDefinitions.h"
@@ -194,7 +197,20 @@ std::shared_ptr<QWidget> DataTreeNode::createPropertiesWidget() const
 		return widget;
 
 	}
-	return std::shared_ptr<QWidget>(new QLabel(QString("Data widget %1 ").arg(mData->getName())));
+	if (std::dynamic_pointer_cast<TrackedStream>(mData))
+	{
+		std::shared_ptr<StreamPropertiesWidget> widget = wrepo->find<StreamPropertiesWidget>();
+		if (!widget)
+		{
+			widget.reset(new StreamPropertiesWidget(this->getServices()->patient(), this->getServices()->view(), NULL));
+			wrepo->add(widget);
+		}
+		widget->setStream(mData->getUid());
+		return widget;
+	}
+	DataBasicInfoWidget* info = new DataBasicInfoWidget(this->getServices()->patient(), NULL);
+	info->setData(mData);
+	return std::shared_ptr<QWidget>(info);
 }
 
 

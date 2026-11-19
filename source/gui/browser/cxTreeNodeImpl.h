@@ -56,6 +56,7 @@ protected:
 	const TreeRepositoryPtr repo() const;
 
 	QIcon addBackgroundColorToIcon(QIcon input, QColor color) const;
+	std::shared_ptr<QWidget> createInfoLabel(QString html) const;
 };
 
 } // namespace cx

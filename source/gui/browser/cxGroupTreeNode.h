@@ -34,8 +34,10 @@ public:
 	virtual TreeNodePtr getParent() const;
 	virtual bool isVisibleNode() const;
 	virtual QIcon getIcon() const;
+	virtual std::shared_ptr<QWidget> createPropertiesWidget() const;
 
 private:
+	QString getDescription() const;
 	QString mTypeName;
 };
 

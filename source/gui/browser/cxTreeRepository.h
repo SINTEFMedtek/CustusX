@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXTREEREPOSITORY_H
 
 #include <vector>
+#include <map>
 #include <memory>
 #include <QString>
 #include <QObject>
@@ -116,6 +117,7 @@ private:
 	void insertSpaceNode(CoordinateSystem space);
 	void insertToolNode(ToolPtr tool);
 	void insertGroupNode(QString groupname);
+	std::vector<DataPtr> getSortedData(const std::map<QString, DataPtr>& source) const;
 	void appendNode(TreeNode* rawNode);
 	void startListen();
 	void stopListen();

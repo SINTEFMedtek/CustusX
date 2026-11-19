@@ -9,6 +9,8 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxTreeRepository.h"
+#include <algorithm>
+#include "cxBrowserShortcuts.h"
 #include <memory>
 #include "cxPatientModelService.h"
 #include "cxDefinitions.h"
@@ -215,9 +217,9 @@ void TreeRepository::rebuild()
 	this->insertSpaceNode(CoordinateSystem(csREF));
 
 	std::map<QString, DataPtr> source = this->getServices()->patient()->getDatas();
-	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
+	for (const DataPtr& data : this->getSortedData(source))
 	{
-		this->insertDataNode(iter->second);
+		this->insertDataNode(data);
 	}
 	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
 	{
@@ -242,6 +244,20 @@ void TreeRepository::rebuild()
 		this->appendNode(new ViewGroupTreeNode(mSelf, i));
 	}
 
+}
+
+std::vector<DataPtr> TreeRepository::getSortedData(const std::map<QString, DataPtr>& source) const
+{
+	std::vector<DataPtr> retval;
+	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
+	{
+		retval.push_back(iter->second);
+	}
+	std::stable_sort(retval.begin(), retval.end(), [](const DataPtr& a, const DataPtr& b)
+	{
+		return BrowserShortcuts::isSortedBefore(a->getType(), a->getName(), b->getType(), b->getName());
+	});
+	return retval;
 }
 
 void TreeRepository::insertGroupNode(QString groupname)

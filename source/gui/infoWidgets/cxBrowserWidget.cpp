@@ -19,20 +19,28 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QMenu>
 #include <QLabel>
 #include "cxTreeNode.h"
-#include "cxPopupToolbarWidget.h"
 #include <QWidgetAction>
 #include <QCheckBox>
 #include "boost/bind/bind.hpp"
 #include "cxTreeRepository.h"
 #include "cxProfile.h"
-#include "cxStringListSelectWidget.h"
 #include "cxDataSelectWidget.h"
 #include "cxBrowserShortcuts.h"
 #include "cxViewService.h"
 #include "cxVisServices.h"
 #include "cxStringListProperty.h"
 #include <QKeyEvent>
-#include <QActionGroup>
+#include <QToolButton>
+#include <QFrame>
+#include <QRadioButton>
+#include <QCheckBox>
+#include <QButtonGroup>
+#include <QGridLayout>
+#include "cxViewGroupData.h"
+#include <QMessageBox>
+#include "cxPatientModelService.h"
+#include "cxData.h"
+#include "cxRegistrationTransform.h"
 #include <algorithm>
 #include <QResizeEvent>
 
@@ -71,23 +79,23 @@ void BrowserWidget::createGUI()
 	connect(mTreeView.data(), &QTreeView::doubleClicked, this, &BrowserWidget::onDoubleClicked);
 	connect(mTreeView.data(), &QTreeView::customContextMenuRequested, this, &BrowserWidget::onContextMenu);
 	connect(mServices->view().get(), &ViewService::activeViewChanged, mModel, &TreeItemModel::onActiveViewGroupChanged);
+	connect(mModel, &TreeItemModel::viewGroupAboutToChange, this, [=](int group)
+	{
+		this->pushViewGroupUndo(group, QString("show/hide in view group %1").arg(group));
+	});
 	mModel->setSelectionModel(mTreeView->selectionModel());
 
-	mPopupWidget = new PopupToolbarWidget(this);
-	connect(mPopupWidget, &PopupToolbarWidget::popup, this, &BrowserWidget::onPopup);
-	layout->addWidget(mPopupWidget);
-	mPopupWidget->setPopupVisible(this->getShowToolbarOption().readValue(QString::number(false)).toInt());
 
 	mPropertiesWidget = new ReplacableContentWidget(this);
 	mPropertiesWidget->setWidgetDeleteOld(new QLabel("no\nproperties\nselected"));
+
+	layout->addWidget(this->createSettingsRow());
 
 	mSplitter = new ControllableSplitter(mOptions.descend("splitter"), this);
 	layout->addWidget(mSplitter, 1);
 	mSplitter->addLeftWidget(mTreeView, "browser");
 	mSplitter->addRightWidget(mPropertiesWidget, "properties");
 	mSplitter->setOrientation(BrowserShortcuts::splitterOrientationForSize(this->size()));
-
-	this->createButtonWidget(mPopupWidget->getToolbar());
 }
 
 void BrowserWidget::resizeEvent(QResizeEvent* event)
@@ -116,6 +124,11 @@ bool BrowserWidget::eventFilter(QObject* watched, QEvent* event)
 bool BrowserWidget::handleKeyPress(QKeyEvent* event)
 {
 	bool retval = false;
+	if (event->matches(QKeySequence::Undo))
+	{
+		mUndo.undo();
+		retval = true;
+	}
 	Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
 	int group = BrowserShortcuts::viewGroupFromKey(event->key());
 	bool allowedModifiers = (modifiers == Qt::NoModifier) || ((group >= 0) && (modifiers == Qt::ShiftModifier));
@@ -123,7 +136,7 @@ bool BrowserWidget::handleKeyPress(QKeyEvent* event)
 	{
 		group = mModel->getActiveViewGroup();
 	}
-	if (allowedModifiers && mModel->hasViewGroupColumn(group))
+	if (!retval && allowedModifiers && mModel->hasViewGroupColumn(group))
 	{
 		this->toggleInViewGroup(this->getSelectedNodes(), group);
 		retval = true;
@@ -190,14 +203,23 @@ void BrowserWidget::toggleInViewGroup(std::vector<TreeNodePtr> nodes, int group)
 
 void BrowserWidget::setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bool visible)
 {
+	std::vector<TreeNodePtr> changed;
 	for (const TreeNodePtr& node : nodes)
 	{
 		QVariant state = node->getViewGroupVisibility(group);
 		bool isShown = state.isValid() && (state.toInt() != Qt::Unchecked);
 		if (state.isValid() && (isShown != visible))
 		{
-			node->setViewGroupVisibility(group, visible);
+			changed.push_back(node);
 		}
+	}
+	if (!changed.empty())
+	{
+		this->pushViewGroupUndo(group, QString("%1 in view group %2").arg(visible ? "show" : "hide").arg(group));
+	}
+	for (const TreeNodePtr& node : changed)
+	{
+		node->setViewGroupVisibility(group, visible);
 	}
 	mTreeView->viewport()->update();
 }
@@ -205,12 +227,278 @@ void BrowserWidget::setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bo
 void BrowserWidget::onContextMenu(const QPoint& pos)
 {
 	QMenu menu(this);
-	this->addViewGroupActions(&menu, this->getSelectedNodes());
+	std::vector<TreeNodePtr> nodes = this->getSelectedNodes();
+	if (mUndo.canUndo())
+	{
+		QAction* undo = menu.addAction(QString("Undo %1").arg(mUndo.getUndoDescription()));
+		undo->setShortcut(QKeySequence::Undo);
+		connect(undo, &QAction::triggered, this, [=]() { mUndo.undo(); });
+		menu.addSeparator();
+	}
+	this->addViewGroupActions(&menu, nodes);
 	menu.addSeparator();
-	this->addStringPropertyMenu(&menu, mModel->repo()->getModeProperty());
-	this->addStringListPropertyMenu(&menu, mModel->repo()->getVisibilityProperty());
-	this->addStringListPropertyMenu(&menu, mModel->getShowColumnsProperty());
+	this->addSetParentMenu(&menu, this->getData(nodes));
+	this->addDeleteAction(&menu, nodes);
 	menu.exec(mTreeView->viewport()->mapToGlobal(pos));
+}
+
+std::vector<DataPtr> BrowserWidget::getData(const std::vector<TreeNodePtr>& nodes) const
+{
+	std::vector<DataPtr> retval;
+	for (const TreeNodePtr& node : nodes)
+	{
+		DataPtr data = mServices->patient()->getData(node->getUid());
+		if (data && (node->getType() == "data"))
+		{
+			retval.push_back(data);
+		}
+	}
+	return retval;
+}
+
+void BrowserWidget::addSetParentMenu(QMenu* menu, std::vector<DataPtr> datas)
+{
+	if (!datas.empty())
+	{
+		QMenu* submenu = menu->addMenu("Set parent");
+		submenu->setToolTipsVisible(true);
+		QString current = datas.front()->getParentSpace();
+		this->addSetParentAction(submenu, datas, "", "<none>", current);
+		submenu->addSeparator();
+		for (const DataPtr& candidate : this->getParentCandidates(datas))
+		{
+			this->addSetParentAction(submenu, datas, candidate->getUid(), candidate->getName(), current);
+		}
+	}
+}
+
+std::vector<DataPtr> BrowserWidget::getParentCandidates(const std::vector<DataPtr>& children) const
+{
+	std::map<QString, DataPtr> all = mServices->patient()->getDatas();
+	std::map<QString, QString> parentOf;
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
+	{
+		parentOf[iter->first] = iter->second->getParentSpace();
+	}
+	std::vector<DataPtr> retval;
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
+	{
+		bool wouldMakeCycle = false;
+		for (const DataPtr& child : children)
+		{
+			wouldMakeCycle = wouldMakeCycle || BrowserShortcuts::isInSubtree(iter->first, child->getUid(), parentOf);
+		}
+		if (!wouldMakeCycle)
+		{
+			retval.push_back(iter->second);
+		}
+	}
+	std::stable_sort(retval.begin(), retval.end(), [](const DataPtr& a, const DataPtr& b)
+	{
+		return BrowserShortcuts::isSortedBefore(a->getType(), a->getName(), b->getType(), b->getName());
+	});
+	return retval;
+}
+
+void BrowserWidget::addSetParentAction(QMenu* menu, std::vector<DataPtr> datas, QString parentUid, QString text, QString current)
+{
+	QAction* action = menu->addAction(text);
+	action->setCheckable(true);
+	action->setChecked(parentUid == current);
+	action->setToolTip("Data connected to a parent move together with it in registrations");
+	connect(action, &QAction::triggered, this, [=]()
+	{
+		std::map<DataPtr, QString> previous;
+		for (const DataPtr& data : datas)
+		{
+			previous[data] = data->getParentSpace();
+			data->get_rMd_History()->addParentSpace(parentUid);
+		}
+		mUndo.push("set parent", [=]()
+		{
+			for (std::map<DataPtr, QString>::const_iterator iter = previous.begin(); iter != previous.end(); ++iter)
+			{
+				iter->first->get_rMd_History()->addParentSpace(iter->second);
+			}
+			this->refreshTree();
+		});
+		this->refreshTree();
+	});
+}
+
+void BrowserWidget::addDeleteAction(QMenu* menu, std::vector<TreeNodePtr> nodes)
+{
+	std::vector<TreeNodePtr> removable;
+	for (const TreeNodePtr& node : nodes)
+	{
+		if (node->isRemovable())
+		{
+			removable.push_back(node);
+		}
+	}
+	if (!removable.empty())
+	{
+		QAction* action = menu->addAction(QIcon(":/icons/open_icon_library/edit-delete-2.png"), "Delete...");
+		connect(action, &QAction::triggered, this, [=]() { this->deleteNodes(removable); });
+	}
+}
+
+void BrowserWidget::deleteNodes(std::vector<TreeNodePtr> nodes)
+{
+	QString question = (nodes.size() == 1)
+			? QString("Delete %1 from the patient?").arg(nodes.front()->getName())
+			: QString("Delete %1 items from the patient?").arg(nodes.size());
+	if (QMessageBox::question(this, "Delete", question) == QMessageBox::Yes)
+	{
+		this->pushDeleteUndo(this->getData(nodes));
+		for (const TreeNodePtr& node : nodes)
+		{
+			node->remove();
+		}
+	}
+}
+
+void BrowserWidget::pushDeleteUndo(std::vector<DataPtr> datas)
+{
+	std::vector<std::map<QString, DataViewProperties> > views;
+	for (unsigned group = 0; group < mServices->view()->groupCount(); ++group)
+	{
+		views.push_back(this->getViewGroupProperties(group));
+	}
+	mUndo.push("delete", [=]()
+	{
+		for (const DataPtr& data : datas)
+		{
+			mServices->patient()->insertData(data);
+		}
+		for (unsigned group = 0; group < views.size(); ++group)
+		{
+			this->restoreViewGroupProperties(group, views[group]);
+		}
+		this->refreshTree();
+	});
+}
+
+void BrowserWidget::pushViewGroupUndo(int group, QString description)
+{
+	std::map<QString, DataViewProperties> before = this->getViewGroupProperties(group);
+	mUndo.push(description, [=]()
+	{
+		this->restoreViewGroupProperties(group, before);
+		mTreeView->viewport()->update();
+	});
+}
+
+std::map<QString, DataViewProperties> BrowserWidget::getViewGroupProperties(int group) const
+{
+	std::map<QString, DataViewProperties> retval;
+	ViewGroupDataPtr groupData = mServices->view()->getGroup(group);
+	std::map<QString, DataPtr> datas = mServices->patient()->getDatas();
+	for (std::map<QString, DataPtr>::iterator iter = datas.begin(); (iter != datas.end()) && groupData; ++iter)
+	{
+		retval[iter->first] = groupData->getProperties(iter->first);
+	}
+	return retval;
+}
+
+void BrowserWidget::restoreViewGroupProperties(int group, const std::map<QString, DataViewProperties>& properties)
+{
+	ViewGroupDataPtr groupData = mServices->view()->getGroup(group);
+	for (std::map<QString, DataViewProperties>::const_iterator iter = properties.begin(); (iter != properties.end()) && groupData; ++iter)
+	{
+		DataViewProperties current = groupData->getProperties(iter->first);
+		bool same = (current.hasVolume3D() == iter->second.hasVolume3D())
+				&& (current.hasSlice3D() == iter->second.hasSlice3D())
+				&& (current.hasSlice2D() == iter->second.hasSlice2D());
+		if (!same)
+		{
+			groupData->setProperties(iter->first, iter->second);
+		}
+	}
+}
+
+void BrowserWidget::refreshTree()
+{
+	mModel->repo()->invalidate();
+	this->setModified();
+}
+
+QWidget* BrowserWidget::createSettingsRow()
+{
+	QWidget* row = new QWidget(this);
+	QHBoxLayout* layout = new QHBoxLayout(row);
+	layout->setMargin(0);
+	layout->addStretch();
+	QToolButton* button = new QToolButton(row);
+	button->setIcon(QIcon(":/icons/open_icon_library/system-run-5.png"));
+	button->setAutoRaise(true);
+	button->setToolTip("Browser settings: grouping, item types and columns");
+	connect(button, &QToolButton::clicked, this, [=]() { this->showSettingsPopup(button); });
+	layout->addWidget(button);
+	return row;
+}
+
+void BrowserWidget::showSettingsPopup(QWidget* anchor)
+{
+	QFrame* popup = new QFrame(this, Qt::Popup);
+	popup->setAttribute(Qt::WA_DeleteOnClose);
+	popup->setFrameStyle(QFrame::StyledPanel);
+	QVBoxLayout* layout = new QVBoxLayout(popup);
+	this->addRadioButtons(layout, mModel->repo()->getModeProperty());
+	this->addCheckBoxes(layout, mModel->repo()->getVisibilityProperty());
+	this->addCheckBoxes(layout, mModel->getShowColumnsProperty());
+	popup->adjustSize();
+	QPoint position = anchor->mapToGlobal(QPoint(anchor->width() - popup->width(), anchor->height()));
+	popup->move(position);
+	popup->show();
+}
+
+void BrowserWidget::addRadioButtons(QVBoxLayout* layout, StringPropertyPtr property)
+{
+	QLabel* title = new QLabel(QString("<b>%1</b>").arg(property->getDisplayName()));
+	title->setToolTip(property->getHelp());
+	layout->addWidget(title);
+	QButtonGroup* group = new QButtonGroup(layout->parentWidget());
+	for (const QString& value : property->getValueRange())
+	{
+		QRadioButton* button = new QRadioButton(property->convertInternal2Display(value));
+		button->setChecked(property->getValue() == value);
+		group->addButton(button);
+		layout->addWidget(button);
+		connect(button, &QRadioButton::toggled, this, [=](bool checked)
+		{
+			if (checked)
+			{
+				property->setValue(value);
+			}
+		});
+	}
+}
+
+void BrowserWidget::addCheckBoxes(QVBoxLayout* layout, StringListPropertyPtr property)
+{
+	layout->addWidget(new QLabel(QString("<b>%1</b>").arg(property->getDisplayName())));
+	QGridLayout* grid = new QGridLayout;
+	layout->addLayout(grid);
+	int columns = 3;
+	QStringList range = property->getValueRange();
+	for (int i = 0; i < range.size(); ++i)
+	{
+		QString value = range[i];
+		QCheckBox* box = new QCheckBox(property->convertInternal2Display(value));
+		box->setChecked(property->getValue().contains(value));
+		grid->addWidget(box, i / columns, i % columns);
+		connect(box, &QCheckBox::toggled, this, [=](bool checked)
+		{
+			QStringList values = property->getValue();
+			values.removeAll(value);
+			if (checked)
+			{
+				values.push_back(value);
+			}
+			property->setValue(values);
+		});
+	}
 }
 
 void BrowserWidget::addViewGroupActions(QMenu* menu, std::vector<TreeNodePtr> nodes)
@@ -231,45 +519,6 @@ void BrowserWidget::addViewGroupActions(QMenu* menu, std::vector<TreeNodePtr> no
 	}
 }
 
-void BrowserWidget::addStringPropertyMenu(QMenu* menu, StringPropertyPtr property)
-{
-	QMenu* submenu = menu->addMenu(property->getDisplayName());
-	submenu->setToolTipsVisible(true);
-	submenu->setToolTip(property->getHelp());
-	QActionGroup* group = new QActionGroup(submenu);
-	QStringList range = property->getValueRange();
-	for (const QString& value : range)
-	{
-		QAction* action = submenu->addAction(property->convertInternal2Display(value));
-		action->setCheckable(true);
-		action->setChecked(property->getValue() == value);
-		group->addAction(action);
-		connect(action, &QAction::triggered, this, [=]() { property->setValue(value); });
-	}
-}
-
-void BrowserWidget::addStringListPropertyMenu(QMenu* menu, StringListPropertyPtr property)
-{
-	QMenu* submenu = menu->addMenu(property->getDisplayName());
-	QStringList range = property->getValueRange();
-	for (const QString& value : range)
-	{
-		QAction* action = submenu->addAction(property->convertInternal2Display(value));
-		action->setCheckable(true);
-		action->setChecked(property->getValue().contains(value));
-		connect(action, &QAction::triggered, this, [=](bool checked)
-		{
-			QStringList values = property->getValue();
-			values.removeAll(value);
-			if (checked)
-			{
-				values.push_back(value);
-			}
-			property->setValue(values);
-		});
-	}
-}
-
 void BrowserWidget::onNodeCollapsed(const QModelIndex & index)
 {
 	mExpanded.removeAll(mModel->getNodeFromIndex(index)->getUid());
@@ -282,11 +531,6 @@ void BrowserWidget::onNodeExpanded(const QModelIndex & index)
 		mExpanded.push_back(uid);
 }
 
-void BrowserWidget::onPopup()
-{
-	this->getShowToolbarOption().writeValue(QString::number(mPopupWidget->popupIsVisible()));
-}
-
 BrowserWidget::~BrowserWidget()
 {
 }
@@ -295,79 +539,8 @@ void BrowserWidget::prePaintEvent()
 {
 	if (!mModel)
 		this->createGUI();
-	mPopupWidget->refresh();
 	mModel->update();
 	this->resetView();
-}
-
-void BrowserWidget::updateNodeName()
-{
-	TreeNodePtr node =  mModel->getCurrentItem();
-
-	if (mName->actions().empty())
-		mName->addAction(node->getIcon(), QLineEdit::LeadingPosition);
-	else
-		mName->actions().front()->setIcon(node->getIcon());
-
-
-	mName->setText(node->getName());
-
-	int height = mName->height();
-
-	QFontMetrics fm(QFont("", 0));
-	mName->setFixedSize(fm.horizontalAdvance(mName->text())+height*2, height);
-
-}
-
-
-void BrowserWidget::createButtonWidget(QWidget* widget)
-{
-	QHBoxLayout* buttonLayout = new QHBoxLayout(widget);
-	buttonLayout->setMargin(0);
-	buttonLayout->setSpacing(0);
-
-	StringListSelectWidget* visibility = new StringListSelectWidget(this, mModel->repo()->getVisibilityProperty());
-	visibility->showLabel(false);
-	visibility->setIcon(QIcon(":/icons/open_icon_library/arrange_vertical.png"));
-	buttonLayout->addWidget(visibility);
-
-	LabeledComboBoxWidget* mode = new LabeledComboBoxWidget(this, mModel->repo()->getModeProperty());
-	mode->showLabel(false);
-	buttonLayout->addSpacing(8);
-	buttonLayout->addWidget(mode);
-	buttonLayout->setStretch(buttonLayout->count()-1, 0);
-
-	StringListSelectWidget* columns = new StringListSelectWidget(this, mModel->getShowColumnsProperty());
-	columns->showLabel(false);
-	columns->setIcon(QIcon(":/icons/open_icon_library/arrange_horizontal.png"));
-	buttonLayout->addWidget(columns);
-
-	buttonLayout->addSpacing(8);
-
-	// everything being added after this will be aligned to the right side
-	buttonLayout->addStretch(1);
-
-	mRemoveButton = new EraseDataToolButton(this);
-	connect(mRemoveButton, &EraseDataToolButton::eraseData, this, &BrowserWidget::eraseCurrentNode);
-	buttonLayout->addWidget(mRemoveButton);
-
-	mName = new QLineEdit;
-	mName->setReadOnly(true);
-	buttonLayout->addWidget(mName);
-
-	QToolButton* button;
-	button = new CXSmallToolButton();
-	button->setDefaultAction(mSplitter->getMoveLeftAction());
-	buttonLayout->addWidget(button);
-
-	button = new CXSmallToolButton();
-	button->setDefaultAction(mSplitter->getMoveRightAction());
-	buttonLayout->addWidget(button);
-}
-
-XmlOptionItem BrowserWidget::getShowToolbarOption()
-{
-	return XmlOptionItem("show_toolbar", mOptions.getElement());
 }
 
 void BrowserWidget::expandDefault(QModelIndex index)
@@ -445,6 +618,7 @@ void BrowserWidget::resetView()
 void BrowserWidget::onLoaded()
 {
 	mExpanded.clear();
+	mUndo.clear();
 	this->setModified();
 }
 
@@ -458,24 +632,12 @@ void BrowserWidget::onCurrentItemChanged()
 	if (node->getUid() == mModel->repo()->getTopNode()->getUid())
 		return;
 
-	mRemoveButton->setEnabled(node && node->isRemovable());
-	this->updateNodeName();
-
 	if (node)
 	{
 		mActiveNodeUid = node->getUid();
 		std::shared_ptr<QWidget> widget = node->createPropertiesWidget();
 		mPropertiesWidget->setWidget(widget);
 	}
-}
-
-void BrowserWidget::eraseCurrentNode()
-{
-	TreeNodePtr node = mModel->getCurrentItem();
-	if (!node)
-		return;
-
-	node->remove();
 }
 
 }//end namespace cx

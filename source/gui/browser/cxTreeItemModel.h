@@ -56,6 +56,7 @@ public:
 signals:
   void loaded();
   void currentItemChanged();
+  void viewGroupAboutToChange(int group);
 
 public slots:
   void update();
