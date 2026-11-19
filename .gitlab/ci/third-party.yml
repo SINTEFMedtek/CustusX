@@ -1,0 +1,20 @@
+# Keeps CustusX's copy of each pinned third-party file (install/cx/thirdparty/cxThirdPartyFiles.json)
+# in the package registry, so builds in CustusX and its sibling projects don't depend on the
+# file staying available upstream. Uploads only missing files, so it is quick when nothing
+# is missing. Doesn't block the pipeline, as the users fall back to the upstream download.
+# Only reviewed lists are uploaded: on develop/master, or started by hand. In the last stage
+# with no needs, so it starts at once without the builds waiting for it.
+
+mirror-third-party:
+  stage: deploy
+  needs: []
+  interruptible: false
+  allow_failure: true
+  resource_group: mirror-third-party
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "master"
+    - if: $CI_PIPELINE_SOURCE == "web"
+      when: manual
+    - when: never
+  script:
+    - python3 install/cx/thirdparty/cxMirrorThirdParty.py
