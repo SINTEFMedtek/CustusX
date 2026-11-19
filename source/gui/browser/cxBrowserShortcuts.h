@@ -18,6 +18,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <qnamespace.h>
 class QVariant;
 class QSize;
+class QColor;
 
 namespace cx
 {
@@ -36,6 +37,8 @@ public:
 	static Qt::Orientation splitterOrientationForSize(QSize size); ///< Properties below the tree when taller than wide
 	static int typeOrder(QString dataType); ///< Images first, then streams, meshes, metrics and the rest
 	static bool isSortedBefore(QString typeA, QString nameA, QString typeB, QString nameB);
+	static QColor toolStatusColor(bool initialized, bool visible, QString positionWarning); ///< Gray, red, orange or green
+	static QString toolStatusText(bool initialized, bool visible, QString positionWarning); ///< Explains the color
 	static bool isInSubtree(QString uid, QString root, const std::map<QString, QString>& parentOf); ///< True if uid is root or has root as an ancestor
 };
 

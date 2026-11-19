@@ -40,6 +40,8 @@ public:
 	virtual void setViewGroupVisibility(int index, bool value);
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const;
 	virtual QVariant getColor() const;
+	virtual bool isColorEditable() const;
+	virtual void setColor(QColor color);
 	virtual QVariant getFont() const;
 	virtual bool isDefaultExpanded() const;
 

@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXTREEREPOSITORY_H
 
 #include <vector>
+#include <functional>
 #include <map>
 #include <memory>
 #include <QString>
@@ -57,6 +58,18 @@ public:
 
 	void add(std::shared_ptr<QWidget> widget);
 
+	template<class WIDGET>
+	std::shared_ptr<QWidget> findOrCreate(std::function<WIDGET*()> create)
+	{
+		std::shared_ptr<WIDGET> retval = this->find<WIDGET>();
+		if (!retval)
+		{
+			retval.reset(create());
+			this->add(retval);
+		}
+		return retval;
+	}
+
 private:
 	typedef QPointer<QWidget> QWidgetPtr;
 	std::vector<std::shared_ptr<QWidget> > mWidgets;
@@ -79,8 +92,6 @@ public:
 
 	WidgetTypeRepositoryPtr getWidgetTypeRepository();
 
-	QString getMode() const;
-	StringPropertyPtr getModeProperty() { return mModeProperty; }
 	QStringList getVisibleNodeTypes() const;
 	StringListPropertyPtr getVisibilityProperty() { return mVisibilityProperty; }
 	QStringList getAllNodeTypes() const;
@@ -96,7 +107,6 @@ signals:
 
 private:
 	void createVisibilityProperty();
-	void createModeProperty();
 	void onChanged();
 
 	std::vector<TreeNodePtr> mNodes;
@@ -104,7 +114,6 @@ private:
 	bool mInvalid;
 	VisServicesPtr mServices;
 
-	StringPropertyPtr mModeProperty;
 	StringListPropertyPtr mVisibilityProperty;
 
 	XmlOptionFile mOptions;
@@ -117,6 +126,7 @@ private:
 	void insertSpaceNode(CoordinateSystem space);
 	void insertToolNode(ToolPtr tool);
 	void insertGroupNode(QString groupname);
+	void insertWidgetNodes();
 	std::vector<DataPtr> getSortedData(const std::map<QString, DataPtr>& source) const;
 	void appendNode(TreeNode* rawNode);
 	void startListen();

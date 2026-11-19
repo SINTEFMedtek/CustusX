@@ -29,8 +29,8 @@ class ViewServiceTreeNode : public GroupTreeNode
 public:
 	ViewServiceTreeNode(TreeRepositoryWeakPtr repo);
 	virtual ~ViewServiceTreeNode() {}
-
-private:
+	virtual QString getType() const;
+	virtual std::shared_ptr<QWidget> createPropertiesWidget() const;
 };
 
 } // namespace cx

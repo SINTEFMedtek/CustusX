@@ -50,8 +50,10 @@ public:
   TreeRepositoryPtr repo() { return mRepository; }
   StringListPropertyPtr getShowColumnsProperty() { return mShowColumnsProperty; }
   bool isViewGroupColumn(int col) const;
+  bool isColorColumn(int col) const;
   int getActiveViewGroup() const;
   bool hasViewGroupColumn(int group) const;
+  int getViewGroupForColumn(int column) const; ///< -1 if the column is not a view group column
 
 signals:
   void loaded();

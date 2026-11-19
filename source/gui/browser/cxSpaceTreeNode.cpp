@@ -35,7 +35,16 @@ QString SpaceTreeNode::getUid() const
 
 QString SpaceTreeNode::getName() const
 {
-	return mSpace.toString();
+	QString retval = QString("Missing parent: %1").arg(mSpace.mRefObject);
+	if (mSpace.mId == csREF)
+	{
+		retval = "Reference space";
+	}
+	else if (mSpace.mId == csPATIENTREF)
+	{
+		retval = "Patient reference";
+	}
+	return retval;
 }
 
 QString SpaceTreeNode::getType() const
@@ -56,9 +65,6 @@ bool SpaceTreeNode::isVisibleNode() const
 
 TreeNodePtr SpaceTreeNode::getParent() const
 {
-	if (this->repo()->getMode()=="flat")
-		return this->repo()->getNodeForGroup("space");
-
 	if (mSpace.mId == csREF)
 	{
 		return this->repo()->getTopNode();

@@ -25,12 +25,16 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxTrackingService.h"
 #include "cxActiveData.h"
 #include "cxVisServices.h"
-#include "cxShowDataTreeNode.h"
 #include "cxViewServiceTreeNode.h"
 #include "cxViewGroupTreeNode.h"
 #include "cxViewService.h"
+#include "cxViewGroupData.h"
 #include "cxStringListProperty.h"
 #include "cxStringProperty.h"
+#include "cxWidgetTreeNode.h"
+#include "cxManageClippersWidget.h"
+#include "cxMetricWidget.h"
+#include "cxConsoleWidget.h"
 
 namespace cx
 {
@@ -69,7 +73,6 @@ TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services) :
 	mOptions(options)
 {
 	this->createVisibilityProperty();
-	this->createModeProperty();
 
 	mWidgetTypeRepository.reset(new WidgetTypeRepository());
 
@@ -78,39 +81,28 @@ TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services) :
 
 void TreeRepository::createVisibilityProperty()
 {
-	QStringList allNodeTypes = QStringList() << "data" << "metric" << "image" << "model" << "tool" << "view";
-	mVisibilityProperty = StringListProperty::initialize("visible_node_types",
+	QStringList allNodeTypes = QStringList() << "image" << "model" << "metric" << "data" << "tool"
+											 << "view" << "clipper" << "metrictools" << "console";
+	QStringList defaultNodeTypes = allNodeTypes;
+	defaultNodeTypes.removeAll("clipper");
+	mVisibilityProperty = StringListProperty::initialize("visible_item_types",
 														"Item types",
 														"Select which types of items to list",
-														allNodeTypes,
+														defaultNodeTypes,
 														allNodeTypes,
 														 mOptions.getElement());
 	std::map<QString, QString> names;
-	names["data"] = "Data";
-	names["metric"] = "Metrics";
 	names["image"] = "Images";
 	names["model"] = "Models";
+	names["metric"] = "Metrics";
+	names["data"] = "Streams and other data";
 	names["tool"] = "Tools";
 	names["view"] = "View groups";
+	names["clipper"] = "Clippers";
+	names["metrictools"] = "Metric tools";
+	names["console"] = "Console";
 	mVisibilityProperty->setDisplayNames(names);
 	connect(mVisibilityProperty.get(), &StringListProperty::changed, this, &TreeRepository::invalidate);
-}
-
-void TreeRepository::createModeProperty()
-{
-	QStringList allModes = QStringList() << "flat" << "spaces";
-
-	mModeProperty = StringProperty::initialize("mode",
-											   "Group items",
-											   "Group the items by type, or by the coordinate space they belong to",
-											   allModes.front(),
-											   allModes,
-											   mOptions.getElement());
-	std::map<QString, QString> names;
-	names["flat"] = "By type";
-	names["spaces"] = "By coordinate space";
-	mModeProperty->setDisplayNames(names);
-	connect(mModeProperty.get(), &Property::changed, this, &TreeRepository::loaded);
 }
 
 TreeRepository::~TreeRepository()
@@ -137,6 +129,10 @@ void TreeRepository::startListen()
 	connect(this->getServices()->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &TreeRepository::invalidate);
 	connect(this->getServices()->tracking().get(), &TrackingService::stateChanged, this, &TreeRepository::loaded);
 	connect(this->getServices()->patient()->getActiveData().get(), &ActiveData::activeDataChanged, this, &TreeRepository::onChanged);
+	for (unsigned i=0; i<this->getServices()->view()->groupCount(); ++i)
+	{
+		connect(this->getServices()->view()->getGroup(i).get(), &ViewGroupData::dataViewPropertiesChanged, this, &TreeRepository::onChanged);
+	}
 }
 
 void TreeRepository::stopListen()
@@ -145,6 +141,10 @@ void TreeRepository::stopListen()
 	disconnect(this->getServices()->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &TreeRepository::invalidate);
 	disconnect(this->getServices()->tracking().get(), &TrackingService::stateChanged, this, &TreeRepository::loaded);
 	disconnect(this->getServices()->patient()->getActiveData().get(), &ActiveData::activeDataChanged, this, &TreeRepository::onChanged);
+	for (unsigned i=0; i<this->getServices()->view()->groupCount(); ++i)
+	{
+		disconnect(this->getServices()->view()->getGroup(i).get(), &ViewGroupData::dataViewPropertiesChanged, this, &TreeRepository::onChanged);
+	}
 }
 
 std::vector<TreeNodePtr> TreeRepository::getNodes()
@@ -182,11 +182,6 @@ WidgetTypeRepositoryPtr TreeRepository::getWidgetTypeRepository()
 	return mWidgetTypeRepository;
 }
 
-QString TreeRepository::getMode() const
-{
-	return mModeProperty->getValue();
-}
-
 QStringList TreeRepository::getVisibleNodeTypes() const
 {
 	return mVisibilityProperty->getValue();
@@ -209,11 +204,6 @@ void TreeRepository::rebuild()
 	mNodes.clear();
 
 	this->insertTopNode();
-
-	QStringList groups = QStringList() << "tool" << "data" << "space" << "view";
-	for (unsigned i=0; i<groups.size(); ++i)
-		this->insertGroupNode(groups[i]);
-
 	this->insertSpaceNode(CoordinateSystem(csREF));
 
 	std::map<QString, DataPtr> source = this->getServices()->patient()->getDatas();
@@ -239,10 +229,12 @@ void TreeRepository::rebuild()
 		this->insertToolNode(iter->second);
 	}
 
+	this->insertGroupNode("view");
 	for (unsigned i=0; i<this->getServices()->view()->groupCount(); ++i)
 	{
 		this->appendNode(new ViewGroupTreeNode(mSelf, i));
 	}
+	this->insertWidgetNodes();
 
 }
 
@@ -258,6 +250,24 @@ std::vector<DataPtr> TreeRepository::getSortedData(const std::map<QString, DataP
 		return BrowserShortcuts::isSortedBefore(a->getType(), a->getName(), b->getType(), b->getName());
 	});
 	return retval;
+}
+
+void TreeRepository::insertWidgetNodes()
+{
+	VisServicesPtr services = this->getServices();
+	WidgetTypeRepositoryPtr widgets = mWidgetTypeRepository;
+	this->appendNode(new WidgetTreeNode(mSelf, "clipper", "Clippers", QIcon(":/icons/cut.png"), [=]()
+	{
+		return widgets->findOrCreate<ClippingPropertiesWidget>([=]() { return new ClippingPropertiesWidget(services, NULL); });
+	}));
+	this->appendNode(new WidgetTreeNode(mSelf, "metrictools", "Metric tools", QIcon(":/icons/metric.png"), [=]()
+	{
+		return widgets->findOrCreate<MetricWidget>([=]() { return new MetricWidget(services, NULL); });
+	}));
+	this->appendNode(new WidgetTreeNode(mSelf, "console", "Console", QIcon(":/icons/message_levels/dialog-information-4.png"), [=]()
+	{
+		return widgets->findOrCreate<ConsoleWidget>([=]() { return new ConsoleWidget(NULL, "browser_console", "Console"); });
+	}));
 }
 
 void TreeRepository::insertGroupNode(QString groupname)
@@ -289,9 +299,6 @@ void TreeRepository::insertDataNode(DataPtr data)
 
 	this->appendNode(new DataTreeNode(mSelf, data));
 
-	this->appendNode(new ShowVolumeDataTreeNode(mSelf, data));
-	this->appendNode(new ShowSlice2DDataTreeNode(mSelf, data));
-	this->appendNode(new ShowSlice3DDataTreeNode(mSelf, data));
 }
 
 void TreeRepository::appendNode(TreeNode* rawNode)

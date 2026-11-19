@@ -188,6 +188,8 @@ QVariant TreeItemModel::data(const QModelIndex& index, int role) const
 		if (this->isViewGroupColumn(index.column()))
 			return QString("Show %1 in view group %2 (key %2)")
 					.arg(item->getName(), QString::number(this->viewGroupFromColumn(index.column())));
+		if (this->isColorColumn(index.column()) && item->isColorEditable())
+			return QString("Click to change the color of %1").arg(item->getName());
 	}
 	if (role==Qt::DecorationRole)
 	{
@@ -258,6 +260,11 @@ bool TreeItemModel::isViewGroupColumn(int col) const
 			((col-mViewGroupIndex) < mViewGroupCount)
 			);
 }
+bool TreeItemModel::isColorColumn(int col) const
+{
+	return (col >= 0) && (col == mColorIndex);
+}
+
 int TreeItemModel::viewGroupFromColumn(int col) const
 {
 	return (col-mViewGroupIndex);
@@ -275,6 +282,7 @@ QVariant TreeItemModel::headerData(int section, Qt::Orientation orientation, int
 		int group = this->viewGroupFromColumn(section);
 		QString active = (group == this->getActiveViewGroup()) ? " (active)" : "";
 		retval = QString("Visibility in view group %1%2.\n"
+						 "Click here to make it the active view group.\n"
 						 "Toggle the selected items with key %1, or with space/double-click for the active view group.")
 				.arg(group).arg(active);
 	}
@@ -304,6 +312,11 @@ QVariant TreeItemModel::getHeaderText(int section) const
 		retval = QString("V%1").arg(this->viewGroupFromColumn(section));
 	}
 	return retval;
+}
+
+int TreeItemModel::getViewGroupForColumn(int column) const
+{
+	return this->isViewGroupColumn(column) ? this->viewGroupFromColumn(column) : -1;
 }
 
 bool TreeItemModel::hasViewGroupColumn(int group) const

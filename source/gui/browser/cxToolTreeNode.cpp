@@ -19,6 +19,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QLabel>
 #include "cxToolPropertiesWidget.h"
 #include "cxStringPropertySelectTool.h"
+#include "cxBrowserShortcuts.h"
+#include <QVBoxLayout>
+#include <functional>
 
 namespace cx
 {
@@ -28,6 +31,7 @@ ToolTreeNode::ToolTreeNode(TreeRepositoryWeakPtr repo, ToolPtr tool) :
 	TreeNodeImpl(repo), mTool(tool)
 {
 	connect(mTool.get(), &Tool::toolVisible, this, &TreeNode::changed);
+	connect(mTool.get(), &Tool::toolPositionWarning, this, &TreeNode::changed);
 
 }
 
@@ -47,9 +51,6 @@ QString ToolTreeNode::getName() const
 
 TreeNodePtr ToolTreeNode::getParent() const
 {
-	if (this->repo()->getMode()=="flat")
-		return this->repo()->getNodeForGroup("tool");
-
 	if (mTool->getUid() == this->getServices()->tracking()->getManualTool()->getUid())
 		return this->repo()->getNode(CoordinateSystem(csPATIENTREF).toString());
 
@@ -88,12 +89,7 @@ QIcon ToolTreeNode::getIcon() const
 
 QVariant ToolTreeNode::getColor() const
 {
-	if (!mTool->isInitialized())
-		return QColor("darkgray");
-	if (mTool->getVisible())
-		return QColor("green");
-	else
-		return QColor("red");
+	return BrowserShortcuts::toolStatusColor(mTool->isInitialized(), mTool->getVisible(), mTool->getPositionWarning());
 }
 
 QVariant ToolTreeNode::getFont() const
@@ -111,11 +107,31 @@ std::shared_ptr<QWidget> ToolTreeNode::createPropertiesWidget() const
 {
 	StringPropertySelectToolPtr selector = StringPropertySelectTool::New(this->getServices()->tracking());
 	selector->setValue(mTool->getUid());
-	return std::shared_ptr<QWidget>(new ToolPropertiesWidget(selector,
-															   this->getServices()->tracking(),
-															   this->getServices()->spaceProvider(),
-															   NULL));
+	QWidget* widget = new QWidget;
+	QVBoxLayout* layout = new QVBoxLayout(widget);
+	layout->setMargin(0);
+	layout->addWidget(this->createStatusLabel(widget));
+	layout->addWidget(new ToolPropertiesWidget(selector, this->getServices()->tracking(), this->getServices()->spaceProvider(), widget), 1);
+	return std::shared_ptr<QWidget>(widget);
+}
 
+QLabel* ToolTreeNode::createStatusLabel(QWidget* parent) const
+{
+	QLabel* label = new QLabel(parent);
+	label->setWordWrap(true);
+	label->setTextFormat(Qt::RichText);
+	label->setMargin(4);
+	Tool* tool = mTool.get();
+	std::function<void()> update = [label, tool]()
+	{
+		QColor color = BrowserShortcuts::toolStatusColor(tool->isInitialized(), tool->getVisible(), tool->getPositionWarning());
+		QString text = BrowserShortcuts::toolStatusText(tool->isInitialized(), tool->getVisible(), tool->getPositionWarning());
+		label->setText(QString("<span style='color:%1'>&#9632;</span> %2").arg(color.name(), text.toHtmlEscaped()));
+	};
+	connect(tool, &Tool::toolVisible, label, update);
+	connect(tool, &Tool::toolPositionWarning, label, update);
+	update();
+	return label;
 }
 
 

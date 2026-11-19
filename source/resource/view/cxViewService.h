@@ -79,6 +79,7 @@ public:
 	virtual CameraControlPtr getCameraControl() = 0;
 	virtual QActionGroup* getInteractorStyleActionGroup() = 0;
 	virtual void centerToImageCenterInActiveViewGroup() = 0;
+	virtual void setActiveViewGroup(int groupIdx); ///< Makes the first view in the group the active view
 	virtual void setCameraStyle(CAMERA_STYLE_TYPE style, int groupIdx) = 0;
 	virtual void zoomCamera3D(int viewGroup3DNumber, int zoomFactor) = 0;
 	virtual void setCenterToTool2D(bool centerToTool2D) = 0;

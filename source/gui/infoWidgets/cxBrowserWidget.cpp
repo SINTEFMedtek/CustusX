@@ -30,11 +30,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxVisServices.h"
 #include "cxStringListProperty.h"
 #include <QKeyEvent>
+#include <QHeaderView>
+#include <QShortcut>
+#include <QDockWidget>
+#include <QTimer>
 #include <QToolButton>
 #include <QFrame>
-#include <QRadioButton>
 #include <QCheckBox>
-#include <QButtonGroup>
 #include <QGridLayout>
 #include "cxViewGroupData.h"
 #include <QMessageBox>
@@ -43,6 +45,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxRegistrationTransform.h"
 #include <algorithm>
 #include <QResizeEvent>
+#include <QColorDialog>
 
 namespace cx
 {
@@ -54,7 +57,32 @@ BrowserWidget::BrowserWidget(QWidget* parent, VisServicesPtr services) :
 	mSplitter(NULL)
 {
 	mOptions = profile()->getXmlSettings().descend(this->objectName());
+	mFocusShortcut = new QShortcut(QKeySequence("Ctrl+B"), parent ? parent : this);
+	mFocusShortcut->setContext(Qt::ApplicationShortcut);
+	connect(mFocusShortcut.data(), &QShortcut::activated, this, &BrowserWidget::focusBrowser);
 	this->setModified();
+}
+
+void BrowserWidget::focusBrowser()
+{
+	QDockWidget* dock = NULL;
+	for (QWidget* widget = this->parentWidget(); widget && !dock; widget = widget->parentWidget())
+	{
+		dock = qobject_cast<QDockWidget*>(widget);
+	}
+	if (dock)
+	{
+		dock->show();
+		dock->raise();
+	}
+	this->window()->activateWindow();
+	QTimer::singleShot(0, this, [=]()
+	{
+		if (mTreeView)
+		{
+			mTreeView->setFocus(Qt::ShortcutFocusReason);
+		}
+	});
 }
 
 void BrowserWidget::createGUI()
@@ -73,11 +101,22 @@ void BrowserWidget::createGUI()
 	mTreeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	mTreeView->setExpandsOnDoubleClick(false);
 	mTreeView->setContextMenuPolicy(Qt::CustomContextMenu);
+	mTreeView->setToolTip("Ctrl+B moves the keyboard focus here from anywhere in the application");
 	mTreeView->installEventFilter(this);
 	connect(mTreeView.data(), &QTreeView::collapsed, this, &BrowserWidget::onNodeCollapsed);
 	connect(mTreeView.data(), &QTreeView::expanded, this, &BrowserWidget::onNodeExpanded);
 	connect(mTreeView.data(), &QTreeView::doubleClicked, this, &BrowserWidget::onDoubleClicked);
+	connect(mTreeView.data(), &QTreeView::clicked, this, &BrowserWidget::onClicked);
 	connect(mTreeView.data(), &QTreeView::customContextMenuRequested, this, &BrowserWidget::onContextMenu);
+	mTreeView->header()->setSectionsClickable(true);
+	connect(mTreeView->header(), &QHeaderView::sectionClicked, this, [=](int section)
+	{
+		int group = mModel->getViewGroupForColumn(section);
+		if (group >= 0)
+		{
+			mServices->view()->setActiveViewGroup(group);
+		}
+	});
 	connect(mServices->view().get(), &ViewService::activeViewChanged, mModel, &TreeItemModel::onActiveViewGroupChanged);
 	connect(mModel, &TreeItemModel::viewGroupAboutToChange, this, [=](int group)
 	{
@@ -153,7 +192,7 @@ void BrowserWidget::onDoubleClicked(const QModelIndex& index)
 		nodes.push_back(node);
 	}
 	int group = mModel->getActiveViewGroup();
-	bool isCheckBoxColumn = mModel->isViewGroupColumn(index.column());
+	bool isCheckBoxColumn = mModel->isViewGroupColumn(index.column()) || this->isEditableColor(index);
 	bool hasVisibility = mModel->hasViewGroupColumn(group) && BrowserShortcuts::hasVisibility(this->getViewGroupStates(nodes, group));
 	if (!isCheckBoxColumn && hasVisibility)
 	{
@@ -163,6 +202,42 @@ void BrowserWidget::onDoubleClicked(const QModelIndex& index)
 	{
 		QModelIndex nameIndex = index.sibling(index.row(), 0);
 		mTreeView->setExpanded(nameIndex, !mTreeView->isExpanded(nameIndex));
+	}
+}
+
+void BrowserWidget::onClicked(const QModelIndex& index)
+{
+	if (this->isEditableColor(index))
+	{
+		this->editColor(mModel->getNodeFromIndex(index));
+	}
+}
+
+bool BrowserWidget::isEditableColor(const QModelIndex& index)
+{
+	TreeNodePtr node = mModel->getNodeFromIndex(index);
+	return node && mModel->isColorColumn(index.column()) && node->isColorEditable();
+}
+
+void BrowserWidget::editColor(TreeNodePtr node)
+{
+	QColor oldColor = node->getColor().value<QColor>();
+	QColor newColor = QColorDialog::getColor(oldColor, this, QString("Color of %1").arg(node->getName()),
+											 QColorDialog::ShowAlphaChannel | QColorDialog::DontUseNativeDialog);
+	if (newColor.isValid() && (newColor != oldColor))
+	{
+		QString uid = node->getUid();
+		node->setColor(newColor);
+		mUndo.push("color change", [=]()
+		{
+			TreeNodePtr current = mModel->repo()->getNode(uid);
+			if (current)
+			{
+				current->setColor(oldColor);
+			}
+			this->refreshTree();
+		});
+		this->refreshTree();
 	}
 }
 
@@ -432,7 +507,7 @@ QWidget* BrowserWidget::createSettingsRow()
 	QToolButton* button = new QToolButton(row);
 	button->setIcon(QIcon(":/icons/open_icon_library/system-run-5.png"));
 	button->setAutoRaise(true);
-	button->setToolTip("Browser settings: grouping, item types and columns");
+	button->setToolTip("Browser settings: item types and columns");
 	connect(button, &QToolButton::clicked, this, [=]() { this->showSettingsPopup(button); });
 	layout->addWidget(button);
 	return row;
@@ -444,35 +519,12 @@ void BrowserWidget::showSettingsPopup(QWidget* anchor)
 	popup->setAttribute(Qt::WA_DeleteOnClose);
 	popup->setFrameStyle(QFrame::StyledPanel);
 	QVBoxLayout* layout = new QVBoxLayout(popup);
-	this->addRadioButtons(layout, mModel->repo()->getModeProperty());
 	this->addCheckBoxes(layout, mModel->repo()->getVisibilityProperty());
 	this->addCheckBoxes(layout, mModel->getShowColumnsProperty());
 	popup->adjustSize();
 	QPoint position = anchor->mapToGlobal(QPoint(anchor->width() - popup->width(), anchor->height()));
 	popup->move(position);
 	popup->show();
-}
-
-void BrowserWidget::addRadioButtons(QVBoxLayout* layout, StringPropertyPtr property)
-{
-	QLabel* title = new QLabel(QString("<b>%1</b>").arg(property->getDisplayName()));
-	title->setToolTip(property->getHelp());
-	layout->addWidget(title);
-	QButtonGroup* group = new QButtonGroup(layout->parentWidget());
-	for (const QString& value : property->getValueRange())
-	{
-		QRadioButton* button = new QRadioButton(property->convertInternal2Display(value));
-		button->setChecked(property->getValue() == value);
-		group->addButton(button);
-		layout->addWidget(button);
-		connect(button, &QRadioButton::toggled, this, [=](bool checked)
-		{
-			if (checked)
-			{
-				property->setValue(value);
-			}
-		});
-	}
 }
 
 void BrowserWidget::addCheckBoxes(QVBoxLayout* layout, StringListPropertyPtr property)
@@ -533,6 +585,7 @@ void BrowserWidget::onNodeExpanded(const QModelIndex & index)
 
 BrowserWidget::~BrowserWidget()
 {
+	delete mFocusShortcut.data();
 }
 
 void BrowserWidget::prePaintEvent()
@@ -597,7 +650,6 @@ bool BrowserWidget::setCurrentNode(QString uid, QModelIndex index)
 
 void BrowserWidget::resetView()
 {
-	mTreeView->setRootIsDecorated(mModel->repo()->getMode()!="spaces");
 
 	if (mExpanded.empty())
 	{

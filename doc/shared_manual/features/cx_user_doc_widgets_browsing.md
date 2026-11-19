@@ -15,13 +15,31 @@ Lets you look at the frame dependencies between different data.
 Browser Widget {#browsing_widgets_browser}
 ===========================================================
 
-Lists the tools, data, coordinate spaces and view groups in one tree. The data are sorted by type
-(images, streams, meshes, metrics) and then by name. Select an item to show its properties next to the
-tree. When the widget is taller than it is wide, the properties are shown below the tree instead.
-Coordinate spaces and groups show a short description.
+Lists the patient's data, the tools, the view groups and a few tools for working with them in one tree:
+
+- **Reference space** holds the data, sorted by type (images, streams, meshes, metrics) and then by name.
+  Data with a parent frame are shown under their parent, so you see which data move together in
+  registrations. A live stream is shown under its probe. A parent frame that no longer exists is shown
+  as *Missing parent*. **Patient reference** holds the tracked tools.
+- **View groups** has camera controls, and each view group has its own properties.
+- **Metric tools** adds new metrics, and **Console** shows the log. **Clippers**, for managing the
+  clippers, is hidden by default and can be turned on in the Browser settings.
+
+Select an item to show its properties next to the tree. When the widget is taller than it is wide, the
+properties are shown below the tree instead. Images have an **Erase** tab under 3D.
 
 The columns V0, V1, ... show whether an item is visible in that view group. The active view group
-is shown in bold. Several items can be selected at once with Ctrl or Shift.
+is shown in bold, and clicking a column header makes that view group active. Clicking in a view also
+changes the active view group.
+
+Click the color square of a mesh or metric to change its color.
+
+The color square of a tool shows its tracking status: green when it is tracked, orange when the
+position may be inaccurate (for example outside the tracking volume), red when it is not visible and
+gray when it is not initialized. Select the tool to see the reason.
+
+The active data of each type, like the active image and the active mesh, are shown in bold. These are
+the data the image and mesh properties work on. Select an item in the tree to make it active. Several items can be selected at once with Ctrl or Shift.
 
 Shortcuts for showing and hiding the selected items:
 
@@ -31,9 +49,12 @@ Shortcuts for showing and hiding the selected items:
 
 If some of the selected items are hidden, the shortcut shows all of them. Otherwise it hides them.
 
+Press **Ctrl+B** anywhere in the application, for example after working in a view, to move the
+keyboard focus back to the Browser.
+
 Right-click for a menu with:
 
-- **Undo**: undo the last show/hide, Set parent or Delete. **Ctrl+Z** does the same while the tree has
+- **Undo**: undo the last show/hide, color change, Set parent or Delete. **Ctrl+Z** does the same while the tree has
   focus. Undo only works until the patient is closed.
 - **Show in view group N** for each view group.
 - **Set parent**: connect the selected data to another data, so they move together in registrations.
@@ -41,8 +62,8 @@ Right-click for a menu with:
   *missing* in the parent frame selector, and as its own coordinate space in the tree.
 - **Delete...**: remove the selected data from the patient, after a confirmation.
 
-The gear button above the tree opens the Browser settings: group the items by type or by coordinate
-space, choose which item types are listed, and which columns are shown.
+The gear button above the tree opens the Browser settings: choose which item types are listed, and
+which columns are shown.
 
 
 \addindex registration_history_widget

@@ -9,7 +9,10 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxDataTreeNode.h"
+#include "cxRegistrationTransform.h"
+#include <QRegularExpression>
 #include "cxTrackedStream.h"
+#include "cxTool.h"
 #include "cxStreamPropertiesWidget.h"
 #include "cxDataBasicInfoWidget.h"
 #include <memory>
@@ -42,6 +45,15 @@ DataTreeNode::DataTreeNode(TreeRepositoryWeakPtr repo, DataPtr data) :
 	TreeNodeImpl(repo), mData(data)
 {
 	// Not connected to Data::transformChanged: it fires on every position change for metrics.
+	connect(mData.get(), &Data::propertiesChanged, this, &TreeNode::changed);
+	connect(mData->get_rMd_History().get(), &RegistrationHistory::currentChanged, this, [=]()
+	{
+		TreeRepositoryPtr repository = this->repo();
+		if (repository)
+		{
+			repository->invalidate();
+		}
+	});
 }
 
 DataTreeNode::~DataTreeNode()
@@ -65,26 +77,29 @@ QString DataTreeNode::getType() const
 
 bool DataTreeNode::isVisibleNode() const
 {
-	QStringList visible = this->repo()->getVisibleNodeTypes();
-
-	bool hasData = visible.contains(this->getType());
-	if (!hasData)
-		return false;
-
-	if (std::dynamic_pointer_cast<Mesh>(mData) && !visible.contains("model"))
-		return false;
-	if (std::dynamic_pointer_cast<Image>(mData) && !visible.contains("image"))
-		return false;
-	if (std::dynamic_pointer_cast<DataMetric>(mData) && !visible.contains("metric"))
-		return false;
-
-	return true;
+	QString itemType = "data";
+	if (std::dynamic_pointer_cast<Mesh>(mData))
+	{
+		itemType = "model";
+	}
+	else if (std::dynamic_pointer_cast<Image>(mData))
+	{
+		itemType = "image";
+	}
+	else if (std::dynamic_pointer_cast<DataMetric>(mData))
+	{
+		itemType = "metric";
+	}
+	return this->repo()->getVisibleNodeTypes().contains(itemType);
 }
 
 TreeNodePtr DataTreeNode::getParent() const
 {
-	if (this->repo()->getMode()=="flat")
-		return this->repo()->getNodeForGroup("data");
+	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
+	ToolPtr probe = stream ? stream->getProbeTool() : ToolPtr();
+	TreeNodePtr probeNode = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
+	if (probeNode)
+		return probeNode;
 
 	if (mData->getParentSpace().isEmpty())
 		return this->repo()->getNode(CoordinateSystem(csREF).toString());
@@ -118,20 +133,46 @@ QVariant DataTreeNode::getColor() const
 	return QVariant();
 }
 
+bool DataTreeNode::isColorEditable() const
+{
+	return std::dynamic_pointer_cast<DataMetric>(mData) || std::dynamic_pointer_cast<Mesh>(mData);
+}
+
+void DataTreeNode::setColor(QColor color)
+{
+	DataMetricPtr metric = std::dynamic_pointer_cast<DataMetric>(mData);
+	MeshPtr mesh = std::dynamic_pointer_cast<Mesh>(mData);
+	if (metric)
+	{
+		metric->setColor(color);
+	}
+	else if (mesh)
+	{
+		mesh->setColor(color);
+	}
+}
+
 QVariant DataTreeNode::getFont() const
 {
-	if (this->getServices()->patient()->getActiveData()->getActive()==mData)
+	QVariant retval;
+	QString sameType = QString("^%1$").arg(QRegularExpression::escape(mData->getType()));
+	if (this->getServices()->patient()->getActiveData()->getActiveUsingRegexp(sameType) == mData)
 	{
 		QFont font;
 		font.setBold(true);
-		return font;
+		retval = font;
 	}
-	return QVariant();
+	return retval;
 }
 
 bool DataTreeNode::isDefaultExpanded() const
 {
-	return (this->repo()->getMode()!="flat");
+	bool hasChildData = false;
+	for (const TreeNodePtr& child : this->getChildren())
+	{
+		hasChildData = hasChildData || (child->getType() == "data");
+	}
+	return hasChildData;
 }
 
 void DataTreeNode::remove()

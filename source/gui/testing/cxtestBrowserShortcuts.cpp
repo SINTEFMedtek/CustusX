@@ -12,8 +12,12 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <QVariant>
 #include <QSize>
+#include <QColor>
 #include "cxBrowserShortcuts.h"
 #include "cxBrowserUndoStack.h"
+#include "cxTreeRepository.h"
+#include "cxTreeNode.h"
+#include "cxVisServices.h"
 #include "cxDataInterface.h"
 #include "cxImage.h"
 #include "cxtestUtilities.h"
@@ -90,6 +94,16 @@ TEST_CASE("BrowserShortcuts: a parent must not be in the subtree of its child", 
 	CHECK(cx::BrowserShortcuts::isInSubtree("loopA", "loopB", parentOf));
 }
 
+TEST_CASE("BrowserShortcuts: tool color and status text", "[unit][gui]")
+{
+	CHECK(cx::BrowserShortcuts::toolStatusColor(false, true, "") == QColor("darkgray"));
+	CHECK(cx::BrowserShortcuts::toolStatusColor(true, false, "out of volume") == QColor("red"));
+	CHECK(cx::BrowserShortcuts::toolStatusColor(true, true, "out of volume") == QColor("orange"));
+	CHECK(cx::BrowserShortcuts::toolStatusColor(true, true, "") == QColor("green"));
+	CHECK(cx::BrowserShortcuts::toolStatusText(true, true, "out of volume").contains("out of volume"));
+	CHECK(cx::BrowserShortcuts::toolStatusText(true, false, "").contains("Not visible"));
+}
+
 TEST_CASE("StringPropertyParentFrame: no parent and missing parents are named", "[unit][gui]")
 {
 	cx::ImagePtr parent = cxtest::Utilities::create3DImage();
@@ -130,6 +144,26 @@ TEST_CASE("BrowserUndoStack: only the newest changes are kept", "[unit][gui]")
 	stack.push("d", [&]() { ++calls; });
 	stack.clear();
 	CHECK_FALSE(stack.canUndo());
+}
+
+TEST_CASE("TreeRepository: one tree with the spaces, view groups and tool items", "[unit][gui]")
+{
+	cx::TreeRepositoryPtr repo = cx::TreeRepository::create(cx::XmlOptionFile(), cx::VisServices::getNullObjects());
+	repo->update();
+
+	QStringList topLevel;
+	for (const cx::TreeNodePtr& node : repo->getTopNode()->getVisibleChildren())
+	{
+		topLevel << node->getName();
+	}
+	CHECK(topLevel == QStringList() << "Reference space" << "View groups" << "Metric tools" << "Console");
+
+	QStringList inReference;
+	for (const cx::TreeNodePtr& node : repo->getNode(cx::CoordinateSystem(cx::csREF).toString())->getVisibleChildren())
+	{
+		inReference << node->getName();
+	}
+	CHECK(inReference.contains("Patient reference"));
 }
 
 } // namespace cxtest

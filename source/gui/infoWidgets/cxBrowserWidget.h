@@ -20,6 +20,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxReplacableContentWidget.h"
 #include "cxBrowserUndoStack.h"
 #include <map>
+#include <QPointer>
 
 class QTreeWidget;
 class QVBoxLayout;
@@ -28,6 +29,7 @@ class QTreeView;
 class QSplitter;
 class QVariant;
 class QMenu;
+class QShortcut;
 class QKeyEvent;
 class QResizeEvent;
 
@@ -82,6 +84,9 @@ private:
   bool setCurrentNode(QString uid, QModelIndex index);
   bool handleKeyPress(QKeyEvent* event);
   void onDoubleClicked(const QModelIndex& index);
+  void onClicked(const QModelIndex& index);
+  bool isEditableColor(const QModelIndex& index);
+  void editColor(TreeNodePtr node);
   void onContextMenu(const QPoint& pos);
   std::vector<TreeNodePtr> getSelectedNodes();
   std::vector<QVariant> getViewGroupStates(const std::vector<TreeNodePtr>& nodes, int group) const;
@@ -101,8 +106,8 @@ private:
   void refreshTree();
   QWidget* createSettingsRow();
   void showSettingsPopup(QWidget* anchor);
-  void addRadioButtons(QVBoxLayout* layout, StringPropertyPtr property);
   void addCheckBoxes(QVBoxLayout* layout, StringListPropertyPtr property);
+  void focusBrowser();
 
   VisServicesPtr mServices;
   ControllableSplitter* mSplitter;
@@ -113,6 +118,7 @@ private:
   QList<QString> mExpanded;
   QString mActiveNodeUid;
   BrowserUndoStack mUndo;
+  QPointer<QShortcut> mFocusShortcut;
 };
 }//end namespace cx
 

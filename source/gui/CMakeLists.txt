@@ -13,10 +13,10 @@ cx_add_class_qt_moc(cxGui_SRCS
 	browser/cxToolTreeNode
 	browser/cxTreeNodeImpl
 	browser/cxControllableSplitter
-	browser/cxShowDataTreeNode
 	browser/cxViewServiceTreeNode
 	browser/cxViewGroupTreeNode
 	browser/cxViewGroupPropertiesWidget
+	browser/cxWidgetTreeNode
 		filterWidgets/cxFilterSetupWidget
 		filterWidgets/cxFiltersWidget
 	#----------------------

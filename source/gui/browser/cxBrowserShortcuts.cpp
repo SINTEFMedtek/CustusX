@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxBrowserShortcuts.h"
 #include <QVariant>
 #include <QSize>
+#include <QColor>
 
 namespace cx
 {
@@ -96,6 +97,42 @@ bool BrowserShortcuts::isInSubtree(QString uid, QString root, const std::map<QSt
 		retval = (current == root);
 		std::map<QString, QString>::const_iterator iter = parentOf.find(current);
 		current = (iter != parentOf.end()) ? iter->second : QString();
+	}
+	return retval;
+}
+
+QColor BrowserShortcuts::toolStatusColor(bool initialized, bool visible, QString positionWarning)
+{
+	QColor retval("green");
+	if (!initialized)
+	{
+		retval = QColor("darkgray");
+	}
+	else if (!visible)
+	{
+		retval = QColor("red");
+	}
+	else if (!positionWarning.isEmpty())
+	{
+		retval = QColor("orange");
+	}
+	return retval;
+}
+
+QString BrowserShortcuts::toolStatusText(bool initialized, bool visible, QString positionWarning)
+{
+	QString retval = "Visible and tracked.";
+	if (!initialized)
+	{
+		retval = "Not initialized: tracking has not been started for this tool.";
+	}
+	else if (!visible)
+	{
+		retval = "Not visible: the tracking system does not see the tool.";
+	}
+	else if (!positionWarning.isEmpty())
+	{
+		retval = QString("Visible, but the position may be inaccurate: %1.").arg(positionWarning);
 	}
 	return retval;
 }

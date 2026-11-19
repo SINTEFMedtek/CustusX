@@ -37,6 +37,8 @@ public:
 	virtual QVariant getViewGroupVisibility(int index) const { return QVariant(); }
 	virtual void setViewGroupVisibility(int index, bool value) {}
 	virtual QVariant getColor() const { return QVariant(); }
+	virtual bool isColorEditable() const { return false; }
+	virtual void setColor(QColor) {}
 	virtual bool  useColoredName() const { return false; }
 	virtual QVariant getFont() const { return QVariant(); }
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const { return std::shared_ptr<QWidget>(); }

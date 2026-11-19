@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxForwardDeclarations.h"
 #include <QIcon>
 #include <QVariant>
+#include <QColor>
 
 namespace cx
 {
@@ -47,6 +48,8 @@ public:
 	virtual void setViewGroupVisibility(int index, bool value) = 0;
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const = 0;
 	virtual QVariant getColor() const = 0;
+	virtual bool isColorEditable() const = 0;
+	virtual void setColor(QColor color) = 0;
 	virtual bool  useColoredName() const = 0;
 	virtual QVariant getFont() const = 0;
 	virtual bool isDefaultExpanded() const = 0;
@@ -84,6 +87,8 @@ public:
 	virtual void setViewGroupVisibility(int index, bool value) { mBase->setViewGroupVisibility(index, value); }
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const { return mBase->createPropertiesWidget(); }
 	virtual QVariant getColor() const { return mBase->getColor(); }
+	virtual bool isColorEditable() const { return mBase->isColorEditable(); }
+	virtual void setColor(QColor color) { mBase->setColor(color); }
 	virtual bool  useColoredName() const { return mBase->useColoredName(); }
 	virtual QVariant getFont() const { return mBase->getFont(); }
 	virtual bool isDefaultExpanded() const { return mBase->isDefaultExpanded(); }
