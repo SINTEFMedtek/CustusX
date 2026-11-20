@@ -25,7 +25,7 @@ namespace cx
  */
 struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 {
-	double vesselStrength = 1.0; ///< 0 turns the vessels off, 1 is as measured from bronchoscopy video, up to 2 for stronger vessels
+	double vesselStrength = 0.6; ///< 0 turns the vessels off, 1 is as measured from bronchoscopy video, up to 2 for stronger vessels
 	double vesselSpacing = 3.0; ///< typical size of the loops of the larger vessels
 	double vesselWidth = 0.03; ///< half width of the larger vessels
 	double capillarySpacing = 1.2; ///< typical size of the loops of the fine vessels
@@ -39,10 +39,18 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 	int textureSize = 1024; ///< pixels along each side of the vessel texture
 	unsigned int seed = 55;
 
+	// Fine relief of the mucosa, which breaks up the highlights as on the walls in bronchoscopy video
+	double bumpStrength = 0.15; ///< 0 smooth, up to 3
+	double bumpSize = 0.4; ///< typical size of the relief
+	double bumpTileSize = 6.0; ///< the relief repeats after this distance
+	int bumpTextureSize = 512;
+	double cavityDarkening = 0.06; ///< the deeper parts of the relief are this much darker
+	double wetness = 1.0; ///< 0 the scope material, 1 wet: sharper and stronger highlights, up to 2
+
 	// PROTOTYPE: vessel texture made from bronchoscopy video, kept outside the repository.
 	// RGB = color factor relative to the mucosa divided by videoTextureScale. Empty: the generated vessels are used.
 	QString videoTexture;
-	double videoTextureTileSize = 8.0;
+	double videoTextureTileSize = 5.0;
 	double videoTextureScale = 1.25;
 	static AirwayMucosaShaderParameters withLocalVideoTexture();
 
@@ -50,13 +58,16 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 	static AirwayMucosaShaderParameters fromSettings();
 	static QString vesselStrengthSettingKey();
 	static QString vesselTileSizeSettingKey();
+	static QString bumpStrengthSettingKey();
+	static QString wetnessSettingKey();
 	static bool isSettingKey(QString key);
 };
 
 /**
  * Blood vessels on the airway walls in the virtual bronchoscopy. The vessel pattern is computed once into a repeating texture,
- * which the fragment shader projects onto the walls along the three axes, blended by the surface normal. The pattern follows the
+ * which the fragment shader projects onto the walls along 13 directions, blended by the surface normal. The pattern follows the
  * mesh coordinates, so it stays fixed to the wall, and mipmapping fades out the vessels that are thinner than a pixel.
+ * A second texture holds a fine relief, which tilts the normals used for the lighting, and the highlights are made sharper for a wet look.
  */
 class cxResourceVisualization_EXPORT AirwayMucosaShader
 {
@@ -65,11 +76,14 @@ public:
 	static void remove(vtkActorPtr actor);
 
 	static vtkImageDataPtr createVesselImage(const AirwayMucosaShaderParameters& parameters);
+	static vtkImageDataPtr createBumpImage(const AirwayMucosaShaderParameters& parameters);
 	static QString vertexDeclarations();
 	static QString vertexImplementation();
 	static QString fragmentDeclarations(const AirwayMucosaShaderParameters& parameters);
-	static QString fragmentImplementation();
+	static QString fragmentImplementation(const AirwayMucosaShaderParameters& parameters);
 	static const char* textureName();
+	static const char* bumpTextureName();
+	static QString normalImplementation();
 };
 
 } // namespace cx

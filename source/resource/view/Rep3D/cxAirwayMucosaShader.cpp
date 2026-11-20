@@ -224,15 +224,41 @@ vtkImageDataPtr cachedVesselImage(const AirwayMucosaShaderParameters& parameters
 	return cache[key];
 }
 
-vtkTexturePtr createVesselTexture(const AirwayMucosaShaderParameters& parameters)
+QString bumpImageKey(const AirwayMucosaShaderParameters& p)
+{
+	return QString("%1 %2 %3 %4").arg(p.bumpSize).arg(p.bumpTileSize).arg(p.bumpTextureSize).arg(p.seed);
+}
+
+vtkImageDataPtr cachedBumpImage(const AirwayMucosaShaderParameters& parameters)
+{
+	static std::map<QString, vtkImageDataPtr> cache;
+	QString key = bumpImageKey(parameters);
+	if(cache.find(key) == cache.end())
+	{
+		cache[key] = AirwayMucosaShader::createBumpImage(parameters);
+	}
+	return cache[key];
+}
+
+vtkTexturePtr createMipmappedTexture(vtkImageDataPtr image)
 {
 	vtkTexturePtr texture = vtkTexturePtr::New();
-	texture->SetInputData(cachedVesselImage(parameters));
+	texture->SetInputData(image);
 	texture->SetColorModeToDirectScalars();
 	texture->InterpolateOn();
 	texture->MipmapOn();
 	texture->RepeatOn();
 	return texture;
+}
+
+bool hasRelief(const AirwayMucosaShaderParameters& parameters)
+{
+	return parameters.bumpStrength > 0.0;
+}
+
+vtkTexturePtr createVesselTexture(const AirwayMucosaShaderParameters& parameters)
+{
+	return createMipmappedTexture(cachedVesselImage(parameters));
 }
 } // namespace
 
@@ -269,9 +295,19 @@ QString AirwayMucosaShaderParameters::vesselTileSizeSettingKey()
 	return "View3D/airwayVesselTileSize";
 }
 
+QString AirwayMucosaShaderParameters::bumpStrengthSettingKey()
+{
+	return "View3D/airwayMucosaBump";
+}
+
+QString AirwayMucosaShaderParameters::wetnessSettingKey()
+{
+	return "View3D/airwayMucosaWetness";
+}
+
 bool AirwayMucosaShaderParameters::isSettingKey(QString key)
 {
-	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey();
+	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey() || key == bumpStrengthSettingKey() || key == wetnessSettingKey();
 }
 
 AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
@@ -282,6 +318,8 @@ AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
 	double settingsTileSize = settings()->value(vesselTileSizeSettingKey(), tileSize).toDouble();
 	if(settingsTileSize > 0.1)
 		tileSize = settingsTileSize;
+	parameters.bumpStrength = std::min(std::max(settings()->value(bumpStrengthSettingKey(), parameters.bumpStrength).toDouble(), 0.0), 3.0);
+	parameters.wetness = std::min(std::max(settings()->value(wetnessSettingKey(), parameters.wetness).toDouble(), 0.0), 2.0);
 	return parameters;
 }
 
@@ -290,18 +328,28 @@ const char* AirwayMucosaShader::textureName()
 	return "mucosaVesselTexture";
 }
 
+const char* AirwayMucosaShader::bumpTextureName()
+{
+	return "mucosaBumpTexture";
+}
+
 void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParameters& parameters)
 {
 	if(actor)
 	{
 		setMeshCoordinatesInShader(actor, true);
 		actor->GetProperty()->SetTexture(textureName(), createVesselTexture(parameters));
+		if(hasRelief(parameters))
+			actor->GetProperty()->SetTexture(bumpTextureName(), createMipmappedTexture(cachedBumpImage(parameters)));
+		else
+			actor->GetProperty()->RemoveTexture(bumpTextureName());
 		vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
 		shaderProperty->ClearAllShaderReplacements();
 		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Dec", true, vertexDeclarations().toStdString(), false);
 		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Impl", true, vertexImplementation().toStdString(), false);
 		shaderProperty->AddFragmentShaderReplacement("//VTK::TMap::Dec", true, fragmentDeclarations(parameters).toStdString(), false);
-		shaderProperty->AddFragmentShaderReplacement("//VTK::Color::Impl", true, fragmentImplementation().toStdString(), false);
+		shaderProperty->AddFragmentShaderReplacement("//VTK::Color::Impl", true, fragmentImplementation(parameters).toStdString(), false);
+		shaderProperty->AddFragmentShaderReplacement("//VTK::Normal::Impl", true, normalImplementation().toStdString(), false);
 	}
 }
 
@@ -311,6 +359,7 @@ void AirwayMucosaShader::remove(vtkActorPtr actor)
 	{
 		setMeshCoordinatesInShader(actor, false);
 		actor->GetProperty()->RemoveTexture(textureName());
+		actor->GetProperty()->RemoveTexture(bumpTextureName());
 		actor->GetShaderProperty()->ClearAllShaderReplacements();
 	}
 }
@@ -341,6 +390,61 @@ vtkImageDataPtr AirwayMucosaShader::createVesselImage(const AirwayMucosaShaderPa
 	return image;
 }
 
+/** Red and green: the slope of the relief along the two texture axes, 0.5 is flat. Blue: the height. Repeats seamlessly.
+ *  The relief is smooth noise with details at the bump size and at half and a quarter of it. */
+vtkImageDataPtr AirwayMucosaShader::createBumpImage(const AirwayMucosaShaderParameters& parameters)
+{
+	int size = parameters.bumpTextureSize;
+	std::vector<double> height(size_t(size)*size, 0.0);
+	int cells = std::max(1, int(std::round(parameters.bumpTileSize/parameters.bumpSize)));
+	for(int j = 0; j < size; ++j)
+	{
+		for(int i = 0; i < size; ++i)
+		{
+			double u = (i + 0.5)/size;
+			double v = (j + 0.5)/size;
+			double h = 0.0;
+			double amplitude = 1.0;
+			for(int octave = 0; octave < 3; ++octave)
+			{
+				int n = cells << octave;
+				h += amplitude*periodicNoise(u*n, v*n, n, parameters.seed + 300 + octave);
+				amplitude *= 0.5;
+			}
+			height[size_t(j)*size + i] = h/1.75;
+		}
+	}
+	auto at = [&](int i, int j) { return height[size_t(wrap(j, size))*size + wrap(i, size)]; };
+	// Slopes from the height in texture units, scaled to a typical slope of 0.25, which the bump strength multiplies
+	std::vector<double> slopeU(height.size()), slopeV(height.size());
+	double sumSquares = 0.0;
+	for(int j = 0; j < size; ++j)
+	{
+		for(int i = 0; i < size; ++i)
+		{
+			size_t k = size_t(j)*size + i;
+			slopeU[k] = (at(i + 1, j) - at(i - 1, j))*0.5;
+			slopeV[k] = (at(i, j + 1) - at(i, j - 1))*0.5;
+			sumSquares += slopeU[k]*slopeU[k] + slopeV[k]*slopeV[k];
+		}
+	}
+	double scale = 0.25/std::max(std::sqrt(sumSquares/height.size()), 1e-9);
+	double minHeight = *std::min_element(height.begin(), height.end());
+	double maxHeight = *std::max_element(height.begin(), height.end());
+	vtkImageDataPtr image = vtkImageDataPtr::New();
+	image->SetDimensions(size, size, 1);
+	image->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	unsigned char* data = static_cast<unsigned char*>(image->GetScalarPointer());
+	auto toByte = [](double value) { return static_cast<unsigned char>(std::round(255.0*std::min(1.0, std::max(0.0, value)))); };
+	for(size_t k = 0; k < height.size(); ++k)
+	{
+		data[3*k + 0] = toByte(0.5 + 0.5*scale*slopeU[k]);
+		data[3*k + 1] = toByte(0.5 + 0.5*scale*slopeV[k]);
+		data[3*k + 2] = toByte((height[k] - minHeight)/std::max(maxHeight - minHeight, 1e-9));
+	}
+	return image;
+}
+
 QString AirwayMucosaShader::vertexDeclarations()
 {
 	return "//VTK::PositionVC::Dec\n"
@@ -366,13 +470,25 @@ in vec3 mucosaNormalMC;
 // are stretched up to 1.7 times on walls that are oblique to all of them, as in many of the small airways.
 const int MUCOSA_DIRECTIONS = 13;
 PROJECTION_CONSTANTS
-vec3 mucosaVesselColorFactor(vec3 p, vec3 n)
+vec3 mucosaVesselColorFactor(vec3 vessels)
+{
+VESSEL_FACTOR_CODE
+}
+
+// At the mesh position p with normal n: the vessel color factor, the normal tilted by the fine relief and the height of the relief [0-1]
+void mucosaDetail(vec3 p, vec3 n, out vec3 colorFactor, out vec3 bumpedNormal, out float height)
 {
   n = normalize(n);
   vec3 q = p/TILE_SIZE;
+  vec3 qb = p/BUMP_TILE_SIZE;
   // One mipmap level for all lookups, computed here because the derivatives are undefined inside the branches below
   float lod = log2(max(max(length(dFdx(q)), length(dFdy(q)))*TEXTURE_SIZE, 1e-6));
+  float bumpLod = log2(max(max(length(dFdx(qb)), length(dFdy(qb)))*BUMP_TEXTURE_SIZE, 1e-6));
   vec3 vessels = vec3(0.0);
+  vec3 gradient = vec3(0.0);
+  vec3 bump = vec3(0.5);
+  vec3 bumpSum = vec3(0.0);
+  float bumpWeightSum = 0.0;
   float weightSum = 0.0;
   for(int i = 0; i < MUCOSA_DIRECTIONS; ++i)
   {
@@ -382,11 +498,33 @@ vec3 mucosaVesselColorFactor(vec3 p, vec3 n)
       w *= w;
       vec2 uv = vec2(dot(q, mucosaU[i]), dot(q, mucosaV[i])) + mucosaOffset[i];
       vessels += w*textureLod(TEXTURE_NAME, uv, lod).rgb;
+#if MUCOSA_RELIEF
+      if(w > 0.0009) // the relief is fine noise and needs no smooth blend: skip the directions with a small weight
+      {
+        vec2 bumpUV = vec2(dot(qb, mucosaU[i]), dot(qb, mucosaV[i])) + mucosaOffset[i].yx;
+        vec3 b = textureLod(BUMP_TEXTURE_NAME, bumpUV, bumpLod).rgb;
+        vec2 slope = 2.0*b.rg - 1.0;
+        gradient += w*(slope.x*mucosaU[i] + slope.y*mucosaV[i]);
+        bumpSum += w*b;
+        bumpWeightSum += w;
+      }
+#endif
       weightSum += w;
     }
   }
-  vessels /= max(weightSum, 1e-6);
-VESSEL_FACTOR_CODE
+  weightSum = max(weightSum, 1e-6);
+  vessels /= weightSum;
+#if MUCOSA_RELIEF
+  if(bumpWeightSum > 0.0)
+  {
+    bump = bumpSum/bumpWeightSum;
+    gradient /= bumpWeightSum;
+  }
+#endif
+  gradient -= dot(gradient, n)*n; // along the wall
+  bumpedNormal = normalize(n - BUMP_STRENGTH*gradient);
+  height = bump.b;
+  colorFactor = mucosaVesselColorFactor(vessels);
 }
 )";
 	if(parameters.videoTexture.isEmpty())
@@ -395,8 +533,13 @@ VESSEL_FACTOR_CODE
 	else
 		code.replace("VESSEL_FACTOR_CODE", "  return max(mix(vec3(1.0), VIDEO_TEXTURE_SCALE*vessels, VESSEL_STRENGTH), 0.0);");
 	code.replace("PROJECTION_CONSTANTS", projectionConstants());
+	code.replace("BUMP_TEXTURE_SIZE", glslNumber(parameters.bumpTextureSize));
+	code.replace("BUMP_TILE_SIZE", glslNumber(parameters.bumpTileSize));
 	code.replace("TEXTURE_SIZE", glslNumber(cachedVesselImage(parameters)->GetDimensions()[0]));
 	code.replace("VIDEO_TEXTURE_SCALE", glslNumber(parameters.videoTextureScale));
+	code.replace("MUCOSA_RELIEF", hasRelief(parameters) ? "1" : "0");
+	code.replace("BUMP_TEXTURE_NAME", bumpTextureName());
+	code.replace("BUMP_STRENGTH", glslNumber(parameters.bumpStrength));
 	code.replace("TEXTURE_NAME", textureName());
 	code.replace("TILE_SIZE", glslNumber(parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize));
 	code.replace("CAPILLARY_STRENGTH", glslNumber(parameters.capillaryStrength));
@@ -405,13 +548,35 @@ VESSEL_FACTOR_CODE
 	return code;
 }
 
-QString AirwayMucosaShader::fragmentImplementation()
+/** Color, and the sharper highlights of the wet mucosa. The fine relief tilts the normal, which normalImplementation() hands on to the lighting. */
+QString AirwayMucosaShader::fragmentImplementation(const AirwayMucosaShaderParameters& parameters)
 {
-	return "//VTK::Color::Impl\n"
+	QString code = R"(//VTK::Color::Impl
+  vec3 mucosaBumpedNormalMC;
+  {
+    vec3 vesselFactor;
+    float mucosaHeight;
+    mucosaDetail(mucosaPositionMC, mucosaNormalMC, vesselFactor, mucosaBumpedNormalMC, mucosaHeight);
+    vesselFactor *= 1.0 + CAVITY_DARKENING*(2.0*mucosaHeight - 1.0);
+    ambientColor *= vesselFactor;
+    diffuseColor *= vesselFactor;
+    specularPower *= SPECULAR_POWER_FACTOR;
+    specularColor *= SPECULAR_FACTOR;
+  }
+)";
+	code.replace("CAVITY_DARKENING", glslNumber(parameters.cavityDarkening*std::min(parameters.bumpStrength, 1.0)));
+	code.replace("SPECULAR_POWER_FACTOR", glslNumber(1.0 + 2.0*parameters.wetness));
+	code.replace("SPECULAR_FACTOR", glslNumber(1.0 + 0.7*parameters.wetness));
+	return code;
+}
+
+/** After VTK's normal, which faces the camera */
+QString AirwayMucosaShader::normalImplementation()
+{
+	return "//VTK::Normal::Impl\n"
 		   "  {\n"
-		   "    vec3 vesselFactor = mucosaVesselColorFactor(mucosaPositionMC, mucosaNormalMC);\n"
-		   "    ambientColor *= vesselFactor;\n"
-		   "    diffuseColor *= vesselFactor;\n"
+		   "    vec3 bumpedNormalVC = normalize(normalMatrix*mucosaBumpedNormalMC);\n"
+		   "    normalVCVSOutput = dot(bumpedNormalVC, normalVCVSOutput) < 0.0 ? -bumpedNormalVC : bumpedNormalVC;\n"
 		   "  }\n";
 }
 
