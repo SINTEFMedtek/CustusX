@@ -63,8 +63,10 @@ public:
 	BranchListPtr removePositionsForLocalRegistration(Eigen::MatrixXd trackingPositions, double maxDistance);
 	vtkPolyDataPtr createVtkPolyDataFromBranches(bool fullyConnected = false, bool straightBranches = false) const;
 	void setRadius(ImagePtr segmentationVolume);
+	void setRadius(vtkImageDataPtr segmentationImage, Transform3D rMd); ///< without the Image, e.g. from a copy of its data in another thread
 	bool isRadiusAvailable();
 	double calculateRadius(Eigen::Vector3d position, Eigen::Vector3d orientation, ImagePtr segmentationVolume);
+	double calculateRadius(Eigen::Vector3d position, Eigen::Vector3d orientation, vtkImageDataPtr segmentationImage, Transform3D rMd);
 	void setBranchCode();
 	void findBranchCodeForChildren(BranchPtr branch);
 

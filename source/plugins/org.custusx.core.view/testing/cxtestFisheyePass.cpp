@@ -26,6 +26,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMaterialOverridePass.h"
 #include <vtkRenderState.h>
 #include <vtkProp.h>
+#include <vtkOpenGLRenderWindow.h>
+#include <vtk_glew.h>
 
 namespace cxtest
 {
@@ -80,6 +82,92 @@ int renderSphereAndCountLitPixels(bool useFisheye)
 	renderWindow->Finalize();
 	return lit;
 }
+
+struct TranslucentRenderResult
+{
+	int glErrors = 0;
+	double centerRed = 0;
+	double centerGreen = 0;
+};
+
+vtkSmartPointer<vtkActor> createSphereActor(double radius, double z, double r, double g, double b, double opacity)
+{
+	vtkSmartPointer<vtkSphereSource> sphere = vtkSmartPointer<vtkSphereSource>::New();
+	sphere->SetRadius(radius);
+	sphere->SetCenter(0, 0, z);
+	sphere->SetThetaResolution(32);
+	sphere->SetPhiResolution(32);
+	vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+	mapper->SetInputConnection(sphere->GetOutputPort());
+	vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
+	actor->SetMapper(mapper);
+	actor->GetProperty()->SetColor(r, g, b);
+	actor->GetProperty()->SetAmbient(1);
+	actor->GetProperty()->SetDiffuse(0);
+	actor->GetProperty()->SetOpacity(opacity);
+	return actor;
+}
+
+/** An opaque red sphere in front of a translucent green one, as translucent airway walls behind the tool in the fly-through view.
+ *  Counts the GL errors over a few frames, and returns the color in the center. */
+TranslucentRenderResult renderTranslucentBehindOpaque(bool useFisheye, bool useDepthPeeling)
+{
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	renderer->SetBackground(0, 0, 0);
+	renderer->AddActor(createSphereActor(2, 5, 1, 0, 0, 1.0));
+	renderer->AddActor(createSphereActor(6, -5, 0, 1, 0, 0.5));
+	renderer->GetActiveCamera()->SetPosition(0, 0, 20);
+	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+	renderer->GetActiveCamera()->SetViewAngle(60);
+	renderer->ResetCameraClippingRange();
+	renderer->SetUseDepthPeeling(useDepthPeeling);
+	if (useFisheye)
+		renderer->SetPass(vtkSmartPointer<cx::FisheyePass>::New());
+
+	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+	renderWindow->SetOffScreenRendering(true);
+	renderWindow->SetSize(320, 200);
+	renderWindow->AddRenderer(renderer);
+
+	TranslucentRenderResult retval;
+	renderWindow->Render(); // creates the context
+	renderWindow->MakeCurrent();
+	while (glGetError() != GL_NO_ERROR) {}
+	for (int frame = 0; frame < 3; ++frame)
+	{
+		renderWindow->Render();
+		renderWindow->MakeCurrent();
+		while (glGetError() != GL_NO_ERROR)
+			++retval.glErrors;
+	}
+
+	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
+	grabber->SetInput(renderWindow);
+	grabber->Update();
+	vtkImageData* image = grabber->GetOutput();
+	int dims[3];
+	image->GetDimensions(dims);
+	retval.centerRed = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
+	retval.centerGreen = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 1);
+
+	renderer->SetPass(nullptr);
+	renderWindow->Finalize();
+	return retval;
+}
+}
+
+TEST_CASE("FisheyePass: Translucent actors are hidden behind opaque ones, without extra GL errors", "[integration][org.custusx.core.view][visualization]")
+{
+	for (bool useDepthPeeling : {false, true})
+	{
+		CAPTURE(useDepthPeeling);
+		TranslucentRenderResult result = renderTranslucentBehindOpaque(true, useDepthPeeling);
+		// Some drivers give GL errors from VTK's own depth peeling, also without the FisheyePass: it must add none
+		TranslucentRenderResult withoutFisheye = renderTranslucentBehindOpaque(false, useDepthPeeling);
+		CHECK(result.glErrors <= withoutFisheye.glErrors);
+		CHECK(result.centerRed > 200);
+		CHECK(result.centerGreen < 50);
+	}
 }
 
 TEST_CASE("FisheyePass: Magnifies the center of the view", "[integration][org.custusx.core.view][visualization]")

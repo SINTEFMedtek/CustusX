@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "org_custusx_filter_airwaysfromcenterline_Export.h"
 #include <vector>
+#include <functional>
 #include <QColor>
 #include "cxForwardDeclarations.h"
 #include "cxTransform3D.h"
@@ -90,14 +91,18 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayRing
  * cartilage rings and the posterior membranous wall, as geometry and per-vertex color.
  *
  * Each vertex is parametrized from the closest centerline point. The arrays are kept on the mesh for later use:
- * branchId, generation (1 = trachea), s (arc length from branch start), theta (angle around the branch,
- * 0 = posterior, positive towards the patient's left in the trachea), rLocal (distance to the centerline)
- * and bifurcationWeight ([0-1], 0 at bifurcations).
+ * branchId, generation (1 = trachea), s (arc length from the start of the airway, which continues through joints
+ * that are not divisions), theta (angle around the branch, 0 = posterior, positive towards the patient's left in the trachea),
+ * rLocal (distance to the centerline) and bifurcationWeight ([0-1], 0 at bifurcations).
+ * The arrays describe the wall before smoothing and carina sharpening moved the points, which the rings and colors are also
+ * computed from. Near the reshaped carinas rLocal no longer matches the final geometry exactly, and the rings shift slightly there.
  */
 class org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetail
 {
 public:
-	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
+	/// Returns an empty mesh if isCancelled, checked between the steps, returns true
+	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters(),
+											 std::function<bool()> isCancelled = std::function<bool()>());
 	static void sharpenCarinas(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
 	static void addParametrization(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
 
