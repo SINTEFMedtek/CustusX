@@ -106,6 +106,7 @@ public:
 private slots:
 	void setModified();
 	void activeToolChangedSlot();
+	void settingChangedSlot(QString key);
 
 private:
 	ViewPtr getView() const;
@@ -145,6 +146,9 @@ private:
 	void disableScopeRendering(vtkRendererPtr renderer);
 	vtkSmartPointer<vtkLight> createScopeLight() const;
 	void updateScopeLightIntensity();
+	void updateScopeMaterial();
+	static double scopeLightFalloff();
+	static double scopeAmbient();
 	void createScopeRenderPasses();
 	CameraInfo viewEntireAutoZoomROI(CameraInfo info);
 	void updateCamera(CameraInfo info);

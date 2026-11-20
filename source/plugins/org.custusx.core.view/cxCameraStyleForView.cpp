@@ -37,6 +37,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDoubleRange.h"
 #include "cxFisheyePass.h"
 #include "cxMaterialOverridePass.h"
+#include "cxSettings.h"
 
 namespace cx
 {
@@ -64,6 +65,44 @@ CameraStyleForView::CameraStyleForView(CoreServicesPtr backend) :
 
 	connect(mBackend->tracking().get(), &TrackingService::activeToolChanged,
 			this, &CameraStyleForView::activeToolChangedSlot);
+	connect(settings(), &Settings::valueChangedFor, this, &CameraStyleForView::settingChangedSlot);
+}
+
+namespace
+{
+const QString scopeLightFalloffKey = "View3D/scopeLightFalloff"; // TEMPORARY setting for tuning
+const QString scopeAmbientKey = "View3D/scopeAmbient"; // TEMPORARY setting for tuning
+
+/** Brightness of the scope light at the distance d (mm), relative to the intensity */
+double scopeLightAttenuation(double d, double falloff)
+{
+	return 1.0/(1.0 + d/falloff + (d/falloff)*(d/falloff));
+}
+}
+
+/** The distance in mm where the scope light has fallen to a third. Shorter makes distant branches darker. */
+double CameraStyleForView::scopeLightFalloff()
+{
+	return std::min(std::max(settings()->value(scopeLightFalloffKey, 20.0).toDouble(), 3.0), 200.0);
+}
+
+/** Light that reaches all walls, also the distant ones */
+double CameraStyleForView::scopeAmbient()
+{
+	return std::min(std::max(settings()->value(scopeAmbientKey, 0.02).toDouble(), 0.0), 0.3);
+}
+
+void CameraStyleForView::settingChangedSlot(QString key)
+{
+	if ((key == scopeLightFalloffKey || key == scopeAmbientKey) && mScopeLight)
+	{
+		this->updateScopeLightIntensity();
+		this->updateScopeMaterial();
+		if (this->getView())
+		{
+			this->getView()->setModified();
+		}
+	}
 }
 
 /** Views are reused by other view groups: leave the view with the default rendering. */
@@ -396,8 +435,16 @@ void CameraStyleForView::createScopeRenderPasses()
 
 	// Wet mucosa: small, sharp specular highlights. Almost no ambient light inside the airways.
 	mScopeMaterialPass = vtkSmartPointer<MaterialOverridePass>::New();
-	mScopeMaterialPass->setMaterial(0.05, 0.85, 0.6, 60);
+	this->updateScopeMaterial();
 	mScopeMaterialPass->SetDelegatePass(mFisheyePass);
+}
+
+void CameraStyleForView::updateScopeMaterial()
+{
+	if (mScopeMaterialPass)
+	{
+		mScopeMaterialPass->setMaterial(scopeAmbient(), 0.85, 0.6, 60);
+	}
 }
 
 vtkSmartPointer<vtkLight> CameraStyleForView::createScopeLight() const
@@ -410,13 +457,11 @@ vtkSmartPointer<vtkLight> CameraStyleForView::createScopeLight() const
 	light->SetPositional(true); // required for cone angle and attenuation to have effect
 	light->SetConeAngle(80); // half angle, must be < 90 to give a spotlight. Wider than the view to avoid a hard edge
 	light->SetExponent(1); // falloff towards the cone edge
-	// Brightness is 1/(1+d/r0+(d/r1)^2), with d the distance in mm. The constant term
+	// Brightness is 1/(1+d/r+(d/r)^2), with d the distance in mm and r the falloff distance. The constant term
 	// caps the brightness near the walls. Near the camera the linear term dominates
 	// (a video camera's gamma makes the physical 1/d^2 falloff look roughly like 1/d),
 	// while the quadratic term darkens branch openings far ahead, as in real endoscopy.
-	double r0 = 30.0;
-	double r1 = 30.0;
-	light->SetAttenuationValues(1, 1.0/r0, 1.0/(r1*r1));
+	// The attenuation is set in updateScopeLightIntensity().
 	light->SetColor(1.0, 0.96, 0.92); // slightly warm
 	return light;
 }
@@ -437,10 +482,17 @@ void CameraStyleForView::setScopeExposure(double exposure)
 	}
 }
 
+/** The falloff changes the brightness of the distant walls: the intensity keeps the walls at the reference distance as bright as with the
+ *  falloff the light was first tuned with */
 void CameraStyleForView::updateScopeLightIntensity()
 {
 	const double baseIntensity = 1.5;
-	mScopeLight->SetIntensity(baseIntensity * mScopeExposure);
+	const double tunedFalloff = 30.0;
+	const double referenceDistance = 10.0;
+	double falloff = scopeLightFalloff();
+	mScopeLight->SetAttenuationValues(1, 1.0/falloff, 1.0/(falloff*falloff));
+	double compensation = scopeLightAttenuation(referenceDistance, tunedFalloff)/scopeLightAttenuation(referenceDistance, falloff);
+	mScopeLight->SetIntensity(baseIntensity * compensation * mScopeExposure);
 }
 
 /**
