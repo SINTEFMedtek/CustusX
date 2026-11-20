@@ -142,7 +142,8 @@ void GraphicalGeometric::meshChangedSlot()
 	if(mMesh->getUseColorFromPolydataScalars())
 	{
 		mGraphicalPolyDataPtr->setScalarVisibility(true);
-		if(hasPointColors(mMesh->getVtkPolyData())) // Point colors give smooth color transitions
+		// Point colors give smooth color transitions on the detailed airway walls. Only there, so other meshes look as before.
+		if(mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasPointColors(mMesh->getVtkPolyData()))
 		{
 			mGraphicalPolyDataPtr->setScalarModeToUsePointData();
 		}

@@ -108,6 +108,31 @@ double arrayValue(vtkPolyDataPtr polyData, const char* name, vtkIdType id)
 	return array->GetTuple1(id);
 }
 
+// The trachea split into two branches at z = 50, where the parent has only one child: a joint that is not a division
+cx::BranchListPtr createTracheaWithJoint_r()
+{
+	auto createBranch = [](double zStart, int points)
+	{
+		Eigen::MatrixXd positions(3, points);
+		for(int i = 0; i < points; ++i)
+		{
+			positions.col(i) = Eigen::Vector3d(0, 0, zStart - i);
+		}
+		cx::BranchPtr branch(new cx::Branch());
+		branch->setPositions(positions);
+		branch->setRadius(Eigen::VectorXd::Constant(points, tubeRadius));
+		return branch;
+	};
+	cx::BranchPtr upper = createBranch(tubeLength, 51); // z 100 to 50
+	cx::BranchPtr lower = createBranch(tubeLength - 50, 51); // z 50 to 0, starting where the upper ends
+	upper->addChildBranch(lower);
+	lower->setParentBranch(upper);
+	cx::BranchListPtr retval(new cx::BranchList());
+	retval->addBranch(upper);
+	retval->addBranch(lower);
+	return retval;
+}
+
 void checkTracheaParametrization(cx::Transform3D rMd)
 {
 	vtkPolyDataPtr tube_d = createTube_d(rMd);
@@ -560,6 +585,21 @@ TEST_CASE("AirwayWallDetail: carinas are sharpened where an airway divides into 
 	cx::Vector3D sharpenedFlank(polyData->GetPoint(flankId));
 	CHECK(cx::dot(sharpenedFlank, across) > 0);
 	CHECK(cx::dot(sharpenedFlank, across) < 0.7*cx::dot(flank, across)); // compressed towards the middle of the carina
+}
+
+TEST_CASE("AirwayWallDetail: a joint where the parent has only one child is not a bifurcation", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube_d = createTube_d(rMd);
+	cx::AirwayWallDetail::addParametrization(tube_d, rMd, createTracheaWithJoint_r());
+
+	vtkIdType atJoint = findClosestPoint(tube_d, cx::Vector3D(0, tubeRadius, 50));
+	vtkIdType belowJoint = findClosestPoint(tube_d, cx::Vector3D(0, tubeRadius, 30));
+	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::bifurcationWeightArrayName(), atJoint) == Approx(1));
+	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::bifurcationWeightArrayName(), belowJoint) == Approx(1));
+	// The arc length continues through the joint, so the rings run on across it
+	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::branchIdArrayName(), belowJoint) == 1);
+	CHECK(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::sArrayName(), belowJoint) - 70) < 1e-3);
 }
 
 } // namespace cxtest
