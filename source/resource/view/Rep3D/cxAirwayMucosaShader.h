@@ -49,7 +49,7 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 
 	// The carina ridges are paler and brighter in bronchoscopy, as the stretched mucosa over them shows fewer vessels.
 	// Where the mesh has the carinaHighlight array, made by AirwayWallDetail.
-	double carinaHighlight = 1.0; ///< 0 off, 1 paler and without vessels on the ridge, up to 2 for a wider and stronger effect
+	double carinaHighlight = 0.8; ///< 0 off, 1 paler and without vessels on the middle of the ridge, up to 2 for a wider and stronger effect
 	Vector3D carinaColorFactor = Vector3D(1.08, 1.4, 1.55); ///< color on the ridge relative to the mucosa: brighter and paler
 
 	// PROTOTYPE: vessel texture made from bronchoscopy video, kept outside the repository.

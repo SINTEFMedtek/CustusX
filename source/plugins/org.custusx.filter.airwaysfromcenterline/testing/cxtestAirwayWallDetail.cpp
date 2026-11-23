@@ -554,15 +554,16 @@ TEST_CASE("AirwayWallDetail: the carina ridge is highlighted out to the outer wa
 	cx::Vector3D across(1, 0, 0);
 	vtkPointsPtr points = vtkPointsPtr::New();
 	auto add = [&](cx::Vector3D p_r) { return points->InsertNextPoint(dMr.coord(p_r).data()); };
-	// The carina tip 12 mm distal to the bifurcation. Child radius 4: the highlight is 1 mm wide across and 4 mm long distally.
+	// The carina tip 12 mm distal to the bifurcation. Child radius 4: the highlight fades out within 2 mm across and 6 mm distally.
 	vtkIdType tip = add(12*distal);
 	vtkIdType nearTip = add(12.06*distal + 0.5*across);
-	vtkIdType flank = add(13*distal + 2*across);
+	vtkIdType halfway = add(12.25*distal + 1.0*across);
+	vtkIdType flank = add(13*distal + 2.5*across);
 	vtkIdType alongRidge = add(12*distal + 1.5*cx::Vector3D(0, 1, 0));
 	vtkIdType ridgeEnd = add(9*distal + 3.2*cx::Vector3D(0, 1, 0)); // the ridge curves proximally towards the outer wall
 	vtkIdType beyondRidgeEnd = add(9*distal + 4.5*cx::Vector3D(0, 1, 0));
 	vtkIdType distalOnRidge = add(15*distal);
-	vtkIdType farDistal = add(17*distal);
+	vtkIdType farDistal = add(19*distal);
 	vtkIdType parentWall = add(cx::Vector3D(0, 0, 20) + 6*across);
 	vtkPolyDataPtr polyData_d = vtkPolyDataPtr::New();
 	polyData_d->SetPoints(points);
@@ -573,13 +574,15 @@ TEST_CASE("AirwayWallDetail: the carina ridge is highlighted out to the outer wa
 	auto highlight = [&](vtkIdType i) { return arrayValue(polyData_d, cx::AirwayWallDetail::carinaHighlightArrayName(), i); };
 	CHECK(highlight(tip) == Approx(1.0));
 	CHECK(highlight(alongRidge) == Approx(1.0));
-	CHECK(highlight(nearTip) > 0.5);
-	CHECK(highlight(nearTip) < 0.95);
+	CHECK(highlight(nearTip) > 0.9);
+	CHECK(highlight(nearTip) < 1.0);
+	CHECK(highlight(halfway) > 0.4); // a gradual fade across the ridge
+	CHECK(highlight(halfway) < 0.8);
 	CHECK(highlight(flank) == 0);
 	CHECK(highlight(ridgeEnd) > 0.5);
 	CHECK(highlight(beyondRidgeEnd) == 0);
-	CHECK(highlight(distalOnRidge) > 0);
-	CHECK(highlight(distalOnRidge) < 0.5);
+	CHECK(highlight(distalOnRidge) > 0.4);
+	CHECK(highlight(distalOnRidge) < 0.9);
 	CHECK(highlight(farDistal) == 0);
 	CHECK(highlight(parentWall) == 0);
 }

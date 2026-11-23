@@ -60,8 +60,8 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double carinaExtension = 0.3; ///< the carina tip is extended proximally by up to this times the child airway radius
 	double carinaSharpeningDistance = 3.0; ///< the carina sharpening fades out within this distance distally from the tip, in units of child airway radius
 	// The carina ridge is paler in bronchoscopy: the mucosa is stretched over it and shows fewer vessels. Marked by the carinaHighlight array.
-	double carinaHighlightWidth = 0.25; ///< the highlight falls off across the ridge within this distance from its middle, in units of child airway radius
-	double carinaHighlightLength = 1.0; ///< and distally from the tip within this distance, in units of child airway radius
+	double carinaHighlightWidth = 0.5; ///< the highlight falls off gradually across the ridge, to zero at this distance from its middle, in units of child airway radius
+	double carinaHighlightLength = 1.5; ///< and distally from the tip within this distance, in units of child airway radius
 	double carinaHighlightRidgeLength = 1.0; ///< along the ridge it reaches this far from the middle on each side, in units of child airway radius
 	double carinaHighlightMinimumWidth = 0.4; ///< mm, so that the highlight covers some vertices on the carinas of small airways
 	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius

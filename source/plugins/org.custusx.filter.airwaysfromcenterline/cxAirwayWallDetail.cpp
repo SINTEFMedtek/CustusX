@@ -915,9 +915,10 @@ void highlightCarina(const Carina& carina, const CarinaPointSearch& search, cons
 			double h = dot(v, carina.bisector);
 			double w = dot(v, carina.across);
 			double z = dot(v, carina.ridge);
-			double across = 1.0 - smoothstep(0.3*width, width, std::abs(w));
-			double along = smoothstep(hMin, 2.0*hMin, h)*(1.0 - smoothstep(tip + 0.3*length, hMax, h));
-			double ends = 1.0 - smoothstep(0.75*ridgeHalfLength, ridgeHalfLength, std::abs(z)); // before the outer wall
+			// Gradual fades, so that the pale ridge blends into the redder wall
+			double across = 1.0 - smoothstep(0.15*width, width, std::abs(w));
+			double along = smoothstep(hMin, 2.0*hMin, h)*(1.0 - smoothstep(tip + 0.2*length, hMax, h));
+			double ends = 1.0 - smoothstep(0.65*ridgeHalfLength, ridgeHalfLength, std::abs(z)); // before the outer wall
 			highlight[i] = std::max(highlight[i], across*along*ends);
 		}
 	}
@@ -1140,7 +1141,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 19;
+	return 20;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown
