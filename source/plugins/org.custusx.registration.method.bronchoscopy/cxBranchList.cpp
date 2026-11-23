@@ -1001,7 +1001,9 @@ double BranchList::calculateRadius(Eigen::Vector3d position, Eigen::Vector3d ori
 {
 	double radius = 0;
 	if (!segmentationImage)
+	{
 		return radius;
+	}
 
 	int* dim = segmentationImage->GetDimensions();
 	double* spacing = segmentationImage->GetSpacing();
