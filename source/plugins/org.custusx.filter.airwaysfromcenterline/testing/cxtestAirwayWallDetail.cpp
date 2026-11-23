@@ -22,6 +22,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxAirwayWallDetail.h"
 #include "cxBranchList.h"
 #include "cxBranch.h"
+#include <functional>
 #include "cxVector3D.h"
 #include "cxTransform3D.h"
 
@@ -111,7 +112,7 @@ double arrayValue(vtkPolyDataPtr polyData, const char* name, vtkIdType id)
 // The trachea split into two branches at z = 50, where the parent has only one child: a joint that is not a division
 cx::BranchListPtr createTracheaWithJoint_r()
 {
-	auto createBranch = [](double zStart, int points)
+	std::function<cx::BranchPtr(double, int)> createBranch = [](double zStart, int points)
 	{
 		Eigen::MatrixXd positions(3, points);
 		for(int i = 0; i < points; ++i)
@@ -600,6 +601,40 @@ TEST_CASE("AirwayWallDetail: a joint where the parent has only one child is not 
 	// The arc length continues through the joint, so the rings run on across it
 	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::branchIdArrayName(), belowJoint) == 1);
 	CHECK(std::abs(arrayValue(tube_d, cx::AirwayWallDetail::sArrayName(), belowJoint) - 70) < 1e-3);
+}
+
+TEST_CASE("AirwayWallDetail: the radius filter sees the wall on both sides of a joint that is not a bifurcation", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	// A 1.5 mm long bulge in the wall just after the joint at z = 50, in the lower branch only. Seen from that branch alone,
+	// half of the neighbourhood is the bulge itself and it would be kept. The wall above the joint shows that it is a bulge.
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	const double bulgeRadius = tubeRadius + 1.5;
+	vtkPoints* points = tube->GetPoints();
+	for(vtkIdType i = 0; i < tube->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(points->GetPoint(i));
+		if(p[2] > 48.3 && p[2] < 49.9)
+		{
+			double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
+			points->SetPoint(i, cx::Vector3D(p[0]*bulgeRadius/radius, p[1]*bulgeRadius/radius, p[2]).data());
+		}
+	}
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+	parameters.surfaceSmoothing = 0;
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTracheaWithJoint_r(), parameters);
+
+	double maxRadius = 0;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		maxRadius = std::max(maxRadius, std::sqrt(p[0]*p[0] + p[1]*p[1]));
+	}
+	double tolerance = std::max(parameters.radiusFilterTolerance, parameters.radiusFilterRelativeTolerance*tubeRadius);
+	CHECK(maxRadius <= tubeRadius + tolerance + 1e-4);
 }
 
 } // namespace cxtest
