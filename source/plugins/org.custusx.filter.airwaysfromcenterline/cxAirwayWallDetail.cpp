@@ -42,6 +42,7 @@ namespace
 struct CenterlineSample
 {
 	int branchId = -1;
+	int segmentId = -1; ///< the first branch of the airway segment, which continues through joints that are not divisions
 	int generation = 0;
 	double s = 0;
 	double branchLength = 0;
@@ -56,6 +57,7 @@ struct CenterlineSample
 struct VertexParameters
 {
 	int branchId = -1;
+	int segmentId = -1;
 	int generation = 0;
 	double s = 0;
 	double theta = 0;
@@ -113,7 +115,7 @@ struct AirwaySegment
 std::vector<AirwaySegment> findAirwaySegments(const std::vector<BranchPtr>& branches)
 {
 	std::vector<AirwaySegment> retval(branches.size());
-	auto idOf = [&](BranchPtr branch) { return int(std::find(branches.begin(), branches.end(), branch) - branches.begin()); };
+	std::function<int(BranchPtr)> idOf = [&](BranchPtr branch) { return int(std::find(branches.begin(), branches.end(), branch) - branches.begin()); };
 	for(size_t i = 0; i < branches.size(); ++i)
 	{
 		// Up to the first branch of the segment
@@ -155,6 +157,7 @@ void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segme
 	{
 		CenterlineSample sample;
 		sample.branchId = branchId;
+		sample.segmentId = segment.firstBranchId;
 		sample.generation = branch->findGenerationNumber();
 		sample.position = dMr.coord(Vector3D(positions.col(j)));
 		s += (j > 0) ? (sample.position - samples.back().position).length() : 0.0;
@@ -205,6 +208,7 @@ VertexParameters parametrizeVertex(Vector3D position, const CenterlineSample& sa
 	Vector3D perpendicular = v - along*sample.tangent;
 	Vector3D e1 = cross(sample.tangent, sample.posteriorAxis);
 	retval.branchId = sample.branchId;
+	retval.segmentId = sample.segmentId;
 	retval.generation = sample.generation;
 	retval.s = sample.s + along;
 	retval.rLocal = perpendicular.length();
@@ -398,7 +402,7 @@ vtkPolyDataPtr smoothSurface(vtkPolyDataPtr polyData)
 }
 
 /** Smooth away the corrugations of the segmented airway wall, blended with the original surface by surfaceSmoothing */
-typedef std::tuple<int, int, int> RadiusBinKey; ///< branch, s bin, theta bin
+typedef std::tuple<int, int, int> RadiusBinKey; ///< segment, s bin, theta bin. By segment, so that the neighbourhood continues through joints
 typedef std::map<RadiusBinKey, std::vector<double> > RadiusBins;
 const double radiusBinLength = 1.0; //mm
 const int numberOfThetaBins = 36;
@@ -406,7 +410,7 @@ const int numberOfThetaBins = 36;
 RadiusBinKey radiusBin(const VertexParameters& vertex)
 {
 	int thetaBin = int(std::floor((vertex.theta + M_PI)/(2.0*M_PI)*numberOfThetaBins));
-	return RadiusBinKey(vertex.branchId, int(std::floor(vertex.s/radiusBinLength)), (thetaBin + numberOfThetaBins)%numberOfThetaBins);
+	return RadiusBinKey(vertex.segmentId, int(std::floor(vertex.s/radiusBinLength)), (thetaBin + numberOfThetaBins)%numberOfThetaBins);
 }
 
 RadiusBins collectRadii(const std::vector<VertexParameters>& vertices)
@@ -471,7 +475,7 @@ void filterRadius(vtkPolyDataPtr polyData, const std::vector<VertexParameters>& 
 	points->Modified();
 }
 
-typedef std::map<std::pair<int, int>, std::pair<double, int> > ShiftBins; ///< (branch, s bin) -> (sum of inward shifts, count)
+typedef std::map<std::pair<int, int>, std::pair<double, int> > ShiftBins; ///< (segment, s bin) -> (sum of inward shifts, count)
 const double shiftBinSize = 1.0; //mm
 
 int shiftBin(double s)
@@ -486,7 +490,7 @@ ShiftBins collectInwardShifts(const std::vector<Vector3D>& shifts, const std::ve
 	{
 		if(vertices[i].branchId >= 0)
 		{
-			std::pair<double, int>& bin = retval[std::make_pair(vertices[i].branchId, shiftBin(vertices[i].s))];
+			std::pair<double, int>& bin = retval[std::make_pair(vertices[i].segmentId, shiftBin(vertices[i].s))];
 			bin.first += dot(shifts[i], vertices[i].inward);
 			bin.second += 1;
 		}
@@ -494,15 +498,15 @@ ShiftBins collectInwardShifts(const std::vector<Vector3D>& shifts, const std::ve
 	return retval;
 }
 
-/** Inward shift averaged around the branch and, with a Gaussian, along it. Corrugations average out, shrinkage does not. */
-double averageInwardShift(const ShiftBins& bins, int branchId, double s, double sigma)
+/** Inward shift averaged around the airway segment and, with a Gaussian, along it. Corrugations average out, shrinkage does not. */
+double averageInwardShift(const ShiftBins& bins, int segmentId, double s, double sigma)
 {
 	double sum = 0;
 	double weights = 0;
 	int range = int(std::ceil(3.0*sigma/shiftBinSize));
 	for(int k = shiftBin(s) - range; k <= shiftBin(s) + range; ++k)
 	{
-		ShiftBins::const_iterator bin = bins.find(std::make_pair(branchId, k));
+		ShiftBins::const_iterator bin = bins.find(std::make_pair(segmentId, k));
 		if(bin != bins.end())
 		{
 			double distance = (k + 0.5)*shiftBinSize - s;
@@ -530,7 +534,7 @@ void smoothAirwayWall(vtkPolyDataPtr polyData, const std::vector<VertexParameter
 		ShiftBins bins = collectInwardShifts(shifts, vertices);
 		for(size_t i = 0; i < vertices.size(); ++i)
 		{
-			double shrinkage = averageInwardShift(bins, vertices[i].branchId, vertices[i].s, parameters.shrinkageCompensationDistance);
+			double shrinkage = averageInwardShift(bins, vertices[i].segmentId, vertices[i].s, parameters.shrinkageCompensationDistance);
 			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] - shrinkage*vertices[i].inward;
 			points->SetPoint(i, position.data());
 		}
@@ -768,7 +772,7 @@ public:
 		{
 			for(int id : carina.branchIds)
 			{
-				auto found = mPointsOfBranch.find(id);
+				std::map<int, std::vector<vtkIdType> >::const_iterator found = mPointsOfBranch.find(id);
 				if(found != mPointsOfBranch.end())
 				{
 					retval.insert(retval.end(), found->second.begin(), found->second.end());
@@ -1072,7 +1076,7 @@ vtkPolyDataPtr computeNormals(vtkPolyDataPtr polyData)
 vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters,
 												  std::function<bool()> isCancelled)
 {
-	auto cancelled = [&]() { return isCancelled && isCancelled(); };
+	std::function<bool()> cancelled = [&]() { return isCancelled && isCancelled(); };
 	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
 	if(airwayWalls_d)
 	{
@@ -1109,7 +1113,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 16;
+	return 17;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown
