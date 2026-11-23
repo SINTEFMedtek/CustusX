@@ -59,6 +59,11 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double carinaSharpening = 0.5; ///< [0-1) the wall between two child airways is compressed towards its middle by this fraction at the carina tip. CT blurs the thin carina into a broad hump
 	double carinaExtension = 0.3; ///< the carina tip is extended proximally by up to this times the child airway radius
 	double carinaSharpeningDistance = 3.0; ///< the carina sharpening fades out within this distance distally from the tip, in units of child airway radius
+	// The carina ridge is paler in bronchoscopy: the mucosa is stretched over it and shows fewer vessels. Marked by the carinaHighlight array.
+	double carinaHighlightWidth = 0.25; ///< the highlight falls off across the ridge within this distance from its middle, in units of child airway radius
+	double carinaHighlightLength = 1.0; ///< and distally from the tip within this distance, in units of child airway radius
+	double carinaHighlightRidgeLength = 1.0; ///< along the ridge it reaches this far from the middle on each side, in units of child airway radius
+	double carinaHighlightMinimumWidth = 0.4; ///< mm, so that the highlight covers some vertices on the carinas of small airways
 	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius
 	double maxDistanceFactor = 2.5; ///< no detail on vertices further from the centerline than this times the airway radius
 	// Colors sampled from bronchoscopy video of 24 patients (chroma at equal brightness). Ring brightness carries
@@ -94,6 +99,7 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayRing
  * branchId, generation (1 = trachea), s (arc length from the start of the airway, which continues through joints
  * that are not divisions), theta (angle around the branch, 0 = posterior, positive towards the patient's left in the trachea),
  * rLocal (distance to the centerline) and bifurcationWeight ([0-1], 0 at bifurcations).
+ * carinaHighlight ([0-1], 1 on the carina ridges, falling off fast) is computed on the final, sharpened wall.
  * The arrays describe the wall before smoothing and carina sharpening moved the points, which the rings and colors are also
  * computed from. Near the reshaped carinas rLocal no longer matches the final geometry exactly, and the rings shift slightly there.
  */
@@ -104,6 +110,7 @@ public:
 	static vtkPolyDataPtr createDetailedMesh(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters(),
 											 std::function<bool()> isCancelled = std::function<bool()>());
 	static void sharpenCarinas(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
+	static void addCarinaHighlight(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
 	static void addParametrization(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters = AirwayWallDetailParameters());
 
 	static double generationWeight(int generation);
@@ -124,6 +131,7 @@ public:
 	static const char* thetaArrayName();
 	static const char* rLocalArrayName();
 	static const char* bifurcationWeightArrayName();
+	static const char* carinaHighlightArrayName();
 	static const char* colorArrayName();
 	static const char* versionArrayName();
 };

@@ -47,6 +47,11 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 	double cavityDarkening = 0.06; ///< the deeper parts of the relief are this much darker
 	double wetness = 1.0; ///< 0 the scope material, 1 wet: sharper and stronger highlights, up to 2
 
+	// The carina ridges are paler and brighter in bronchoscopy, as the stretched mucosa over them shows fewer vessels.
+	// Where the mesh has the carinaHighlight array, made by AirwayWallDetail.
+	double carinaHighlight = 1.0; ///< 0 off, 1 paler and without vessels on the ridge, up to 2 for a wider and stronger effect
+	Vector3D carinaColorFactor = Vector3D(1.08, 1.4, 1.55); ///< color on the ridge relative to the mucosa: brighter and paler
+
 	// PROTOTYPE: vessel texture made from bronchoscopy video, kept outside the repository.
 	// RGB = color factor relative to the mucosa divided by videoTextureScale. Empty: the generated vessels are used.
 	QString videoTexture;
@@ -60,6 +65,7 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 	static QString vesselTileSizeSettingKey();
 	static QString bumpStrengthSettingKey();
 	static QString wetnessSettingKey();
+	static QString carinaHighlightSettingKey();
 	static bool isSettingKey(QString key);
 };
 
@@ -68,6 +74,7 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
  * which the fragment shader projects onto the walls along 13 directions, blended by the surface normal. The pattern follows the
  * mesh coordinates, so it stays fixed to the wall, and mipmapping fades out the vessels that are thinner than a pixel.
  * A second texture holds a fine relief, which tilts the normals used for the lighting, and the highlights are made sharper for a wet look.
+ * The carina ridges, marked by a per-point array of the mesh, are made paler and the vessels fade out there.
  */
 class cxResourceVisualization_EXPORT AirwayMucosaShader
 {
@@ -77,12 +84,13 @@ public:
 
 	static vtkImageDataPtr createVesselImage(const AirwayMucosaShaderParameters& parameters);
 	static vtkImageDataPtr createBumpImage(const AirwayMucosaShaderParameters& parameters);
-	static QString vertexDeclarations();
-	static QString vertexImplementation();
+	static QString vertexDeclarations(bool carinaHighlight);
+	static QString vertexImplementation(bool carinaHighlight);
 	static QString fragmentDeclarations(const AirwayMucosaShaderParameters& parameters);
 	static QString fragmentImplementation(const AirwayMucosaShaderParameters& parameters);
 	static const char* textureName();
 	static const char* bumpTextureName();
+	static const char* carinaHighlightArrayName();
 	static QString normalImplementation();
 };
 

@@ -22,6 +22,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkImageData.h>
 #include <vtkUnsignedCharArray.h>
 #include <vtkPointData.h>
+#include <vtkPolyData.h>
 #include <vtkShaderProperty.h>
 #include <vtkOpenGLPolyDataMapper.h>
 #include <vtkOpenGLVertexBufferObject.h>
@@ -85,6 +86,22 @@ void setMeshCoordinatesInShader(vtkActorPtr actor, bool keepCoordinates)
 	{
 		mapper->SetVBOShiftScaleMethod(keepCoordinates ? vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE : vtkOpenGLVertexBufferObject::AUTO_SHIFT_SCALE);
 	}
+}
+
+/** Hands the carinaHighlight array of the mesh to the vertex shader. Returns false if off or the mesh has no such array. */
+bool setCarinaHighlightInShader(vtkActorPtr actor, bool on)
+{
+	const char* attribute = "carinaHighlightMC";
+	vtkOpenGLPolyDataMapper* mapper = vtkOpenGLPolyDataMapper::SafeDownCast(actor->GetMapper());
+	vtkPolyData* polyData = mapper ? mapper->GetInput() : nullptr;
+	bool retval = on && polyData && polyData->GetPointData()->GetArray(AirwayMucosaShader::carinaHighlightArrayName());
+	if(mapper)
+	{
+		mapper->RemoveVertexAttributeMapping(attribute);
+		if(retval)
+			mapper->MapDataArrayToVertexAttribute(attribute, AirwayMucosaShader::carinaHighlightArrayName(), vtkDataObject::FIELD_ASSOCIATION_POINTS, -1);
+	}
+	return retval;
 }
 
 double smoothstep(double edge0, double edge1, double x)
@@ -305,9 +322,14 @@ QString AirwayMucosaShaderParameters::wetnessSettingKey()
 	return "View3D/airwayMucosaWetness";
 }
 
+QString AirwayMucosaShaderParameters::carinaHighlightSettingKey()
+{
+	return "View3D/airwayCarinaHighlight";
+}
+
 bool AirwayMucosaShaderParameters::isSettingKey(QString key)
 {
-	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey() || key == bumpStrengthSettingKey() || key == wetnessSettingKey();
+	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey() || key == bumpStrengthSettingKey() || key == wetnessSettingKey() || key == carinaHighlightSettingKey();
 }
 
 AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
@@ -320,6 +342,7 @@ AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
 		tileSize = settingsTileSize;
 	parameters.bumpStrength = std::min(std::max(settings()->value(bumpStrengthSettingKey(), parameters.bumpStrength).toDouble(), 0.0), 3.0);
 	parameters.wetness = std::min(std::max(settings()->value(wetnessSettingKey(), parameters.wetness).toDouble(), 0.0), 2.0);
+	parameters.carinaHighlight = std::min(std::max(settings()->value(carinaHighlightSettingKey(), parameters.carinaHighlight).toDouble(), 0.0), 2.0);
 	return parameters;
 }
 
@@ -333,11 +356,18 @@ const char* AirwayMucosaShader::bumpTextureName()
 	return "mucosaBumpTexture";
 }
 
+/// The array of AirwayWallDetail, which marks the carina ridges [0-1]
+const char* AirwayMucosaShader::carinaHighlightArrayName()
+{
+	return "carinaHighlight";
+}
+
 void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParameters& parameters)
 {
 	if(actor)
 	{
 		setMeshCoordinatesInShader(actor, true);
+		bool carinaHighlight = setCarinaHighlightInShader(actor, parameters.carinaHighlight > 0.0);
 		actor->GetProperty()->SetTexture(textureName(), createVesselTexture(parameters));
 		if(hasRelief(parameters))
 			actor->GetProperty()->SetTexture(bumpTextureName(), createMipmappedTexture(cachedBumpImage(parameters)));
@@ -345,10 +375,13 @@ void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParame
 			actor->GetProperty()->RemoveTexture(bumpTextureName());
 		vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
 		shaderProperty->ClearAllShaderReplacements();
-		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Dec", true, vertexDeclarations().toStdString(), false);
-		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Impl", true, vertexImplementation().toStdString(), false);
-		shaderProperty->AddFragmentShaderReplacement("//VTK::TMap::Dec", true, fragmentDeclarations(parameters).toStdString(), false);
-		shaderProperty->AddFragmentShaderReplacement("//VTK::Color::Impl", true, fragmentImplementation(parameters).toStdString(), false);
+		AirwayMucosaShaderParameters shaderParameters = parameters;
+		if(!carinaHighlight)
+			shaderParameters.carinaHighlight = 0.0;
+		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Dec", true, vertexDeclarations(carinaHighlight).toStdString(), false);
+		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Impl", true, vertexImplementation(carinaHighlight).toStdString(), false);
+		shaderProperty->AddFragmentShaderReplacement("//VTK::TMap::Dec", true, fragmentDeclarations(shaderParameters).toStdString(), false);
+		shaderProperty->AddFragmentShaderReplacement("//VTK::Color::Impl", true, fragmentImplementation(shaderParameters).toStdString(), false);
 		shaderProperty->AddFragmentShaderReplacement("//VTK::Normal::Impl", true, normalImplementation().toStdString(), false);
 	}
 }
@@ -358,6 +391,7 @@ void AirwayMucosaShader::remove(vtkActorPtr actor)
 	if(actor)
 	{
 		setMeshCoordinatesInShader(actor, false);
+		setCarinaHighlightInShader(actor, false);
 		actor->GetProperty()->RemoveTexture(textureName());
 		actor->GetProperty()->RemoveTexture(bumpTextureName());
 		actor->GetShaderProperty()->ClearAllShaderReplacements();
@@ -445,18 +479,25 @@ vtkImageDataPtr AirwayMucosaShader::createBumpImage(const AirwayMucosaShaderPara
 	return image;
 }
 
-QString AirwayMucosaShader::vertexDeclarations()
+QString AirwayMucosaShader::vertexDeclarations(bool carinaHighlight)
 {
-	return "//VTK::PositionVC::Dec\n"
-		   "out vec3 mucosaPositionMC;\n"
-		   "out vec3 mucosaNormalMC;\n";
+	QString retval = "//VTK::PositionVC::Dec\n"
+					 "out vec3 mucosaPositionMC;\n"
+					 "out vec3 mucosaNormalMC;\n";
+	if(carinaHighlight)
+		retval += "in float carinaHighlightMC;\n"
+				  "out float mucosaCarina;\n";
+	return retval;
 }
 
-QString AirwayMucosaShader::vertexImplementation()
+QString AirwayMucosaShader::vertexImplementation(bool carinaHighlight)
 {
-	return "//VTK::PositionVC::Impl\n"
-		   "  mucosaPositionMC = vertexMC.xyz;\n"
-		   "  mucosaNormalMC = normalMC;\n";
+	QString retval = "//VTK::PositionVC::Impl\n"
+					 "  mucosaPositionMC = vertexMC.xyz;\n"
+					 "  mucosaNormalMC = normalMC;\n";
+	if(carinaHighlight)
+		retval += "  mucosaCarina = carinaHighlightMC;\n";
+	return retval;
 }
 
 /** After the texture declarations, which the vessel texture is among */
@@ -532,6 +573,8 @@ void mucosaDetail(vec3 p, vec3 n, out vec3 colorFactor, out vec3 bumpedNormal, o
 										   "  return max(mix(vec3(1.0), VESSEL_COLOR_FACTOR, coverage), 0.0);");
 	else
 		code.replace("VESSEL_FACTOR_CODE", "  return max(mix(vec3(1.0), VIDEO_TEXTURE_SCALE*vessels, VESSEL_STRENGTH), 0.0);");
+	if(parameters.carinaHighlight > 0.0)
+		code.replace("in vec3 mucosaNormalMC;\n", "in vec3 mucosaNormalMC;\nin float mucosaCarina; // [0-1] on the carina ridges\n");
 	code.replace("PROJECTION_CONSTANTS", projectionConstants());
 	code.replace("BUMP_TEXTURE_SIZE", glslNumber(parameters.bumpTextureSize));
 	code.replace("BUMP_TILE_SIZE", glslNumber(parameters.bumpTileSize));
@@ -548,7 +591,7 @@ void mucosaDetail(vec3 p, vec3 n, out vec3 colorFactor, out vec3 bumpedNormal, o
 	return code;
 }
 
-/** Color, and the sharper highlights of the wet mucosa. The fine relief tilts the normal, which normalImplementation() hands on to the lighting. */
+/** Color, paler on the carina ridges, and the sharper highlights of the wet mucosa. The fine relief tilts the normal, which normalImplementation() hands on to the lighting. */
 QString AirwayMucosaShader::fragmentImplementation(const AirwayMucosaShaderParameters& parameters)
 {
 	QString code = R"(//VTK::Color::Impl
@@ -557,6 +600,11 @@ QString AirwayMucosaShader::fragmentImplementation(const AirwayMucosaShaderParam
     vec3 vesselFactor;
     float mucosaHeight;
     mucosaDetail(mucosaPositionMC, mucosaNormalMC, vesselFactor, mucosaBumpedNormalMC, mucosaHeight);
+#if MUCOSA_CARINA
+    // The stretched mucosa over the carina ridge: fewer vessels, paler and brighter
+    float carina = clamp(CARINA_STRENGTH*mucosaCarina, 0.0, 1.0);
+    vesselFactor = mix(vesselFactor, vec3(1.0), carina)*mix(vec3(1.0), CARINA_COLOR_FACTOR, carina);
+#endif
     vesselFactor *= 1.0 + CAVITY_DARKENING*(2.0*mucosaHeight - 1.0);
     ambientColor *= vesselFactor;
     diffuseColor *= vesselFactor;
@@ -564,6 +612,9 @@ QString AirwayMucosaShader::fragmentImplementation(const AirwayMucosaShaderParam
     specularColor *= SPECULAR_FACTOR;
   }
 )";
+	code.replace("MUCOSA_CARINA", parameters.carinaHighlight > 0.0 ? "1" : "0");
+	code.replace("CARINA_STRENGTH", glslNumber(parameters.carinaHighlight));
+	code.replace("CARINA_COLOR_FACTOR", glslVector(parameters.carinaColorFactor));
 	code.replace("CAVITY_DARKENING", glslNumber(parameters.cavityDarkening*std::min(parameters.bumpStrength, 1.0)));
 	code.replace("SPECULAR_POWER_FACTOR", glslNumber(1.0 + 2.0*parameters.wetness));
 	code.replace("SPECULAR_FACTOR", glslNumber(1.0 + 0.7*parameters.wetness));

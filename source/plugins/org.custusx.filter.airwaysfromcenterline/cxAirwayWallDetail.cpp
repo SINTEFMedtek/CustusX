@@ -23,6 +23,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkPoints.h>
 #include <vtkIntArray.h>
 #include <vtkDoubleArray.h>
+#include <vtkFloatArray.h>
 #include <vtkUnsignedCharArray.h>
 #include <vtkStaticPointLocator.h>
 #include <vtkPolyDataNormals.h>
@@ -893,6 +894,35 @@ void sharpenCarina(const Carina& carina, const CarinaPointSearch& search, const 
 	}
 }
 
+/** [0-1] on the carina ridge, falling off fast across it and distally from the tip. The highest value of all carinas is kept. */
+void highlightCarina(const Carina& carina, const CarinaPointSearch& search, const AirwayWallDetailParameters& parameters, std::vector<double>& highlight)
+{
+	double tip = 0;
+	if(findCarinaTip(carina, search, tip))
+	{
+		double width = std::max(parameters.carinaHighlightWidth*carina.radius, parameters.carinaHighlightMinimumWidth);
+		double length = std::max(parameters.carinaHighlightLength*carina.radius, 2.0*width);
+		// The ridge runs across the parent airway between the two child airways, and curves proximally from the tip towards
+		// the outer wall, which it meets about one child radius from the middle.
+		double ridgeHalfLength = parameters.carinaHighlightRidgeLength*carina.radius;
+		double hMin = 0.25*tip;
+		double hMax = tip + length;
+		Vector3D center = carina.junction + 0.5*(hMin + hMax)*carina.bisector;
+		double searchRadius = std::sqrt(std::pow(0.5*(hMax - hMin), 2) + width*width + ridgeHalfLength*ridgeHalfLength);
+		for(vtkIdType i : search.pointsWithin(center, searchRadius))
+		{
+			Vector3D v = Vector3D(search.points()->GetPoint(i)) - carina.junction;
+			double h = dot(v, carina.bisector);
+			double w = dot(v, carina.across);
+			double z = dot(v, carina.ridge);
+			double across = 1.0 - smoothstep(0.3*width, width, std::abs(w));
+			double along = smoothstep(hMin, 2.0*hMin, h)*(1.0 - smoothstep(tip + 0.3*length, hMax, h));
+			double ends = 1.0 - smoothstep(0.75*ridgeHalfLength, ridgeHalfLength, std::abs(z)); // before the outer wall
+			highlight[i] = std::max(highlight[i], across*along*ends);
+		}
+	}
+}
+
 CarinaDisplacements findCarinaDisplacements(const std::vector<Carina>& carinas, vtkPoints* points, vtkDataArray* branchIds, const AirwayWallDetailParameters& parameters)
 {
 	CarinaDisplacements retval(points->GetNumberOfPoints());
@@ -1085,6 +1115,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 			[&]() { filterRadius(retval, vertices, parameters); },
 			[&]() { smoothAirwayWall(retval, vertices, parameters); },
 			[&]() { sharpenCarinas(retval, rMd, branches_r, parameters); },
+			[&]() { addCarinaHighlight(retval, rMd, branches_r, parameters); },
 			[&]() { applyDetail(retval, vertices, branches_r, parameters); },
 			[&]() { retval = computeNormals(retval); }
 		};
@@ -1109,7 +1140,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 16;
+	return 18;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown
@@ -1129,6 +1160,31 @@ void AirwayWallDetail::sharpenCarinas(vtkPolyDataPtr airwayWalls_d, Transform3D 
 		// Twice: the displacements show where to smooth, and are found again on the smoothed wall, whose carina tips have moved
 		smoothAroundCarinas(airwayWalls_d, findCarinaDisplacements(carinas, airwayWalls_d->GetPoints(), branchIds, parameters));
 		findCarinaDisplacements(carinas, airwayWalls_d->GetPoints(), branchIds, parameters).apply(airwayWalls_d->GetPoints());
+	}
+}
+
+/** The carinaHighlight array, on the final wall, after the carinas are sharpened */
+void AirwayWallDetail::addCarinaHighlight(vtkPolyDataPtr airwayWalls_d, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters)
+{
+	if(airwayWalls_d && airwayWalls_d->GetPoints())
+	{
+		vtkIdType size = airwayWalls_d->GetNumberOfPoints();
+		std::vector<double> highlight(size, 0.0);
+		std::vector<Carina> carinas = findCarinas(branches_r, rMd.inverse(), meshRadii(airwayWalls_d));
+		if(!carinas.empty())
+		{
+			CarinaPointSearch search(airwayWalls_d->GetPoints(), airwayWalls_d->GetPointData()->GetArray(branchIdArrayName()));
+			for(const Carina& carina : carinas)
+			{
+				highlightCarina(carina, search, parameters, highlight);
+			}
+		}
+		vtkSmartPointer<vtkFloatArray> array = createArray<vtkFloatArray>(carinaHighlightArrayName(), size);
+		for(vtkIdType i = 0; i < size; ++i)
+		{
+			array->SetValue(i, float(highlight[i]));
+		}
+		airwayWalls_d->GetPointData()->AddArray(array);
 	}
 }
 
@@ -1242,6 +1298,7 @@ const char* AirwayWallDetail::sArrayName() { return "s"; }
 const char* AirwayWallDetail::thetaArrayName() { return "theta"; }
 const char* AirwayWallDetail::rLocalArrayName() { return "rLocal"; }
 const char* AirwayWallDetail::bifurcationWeightArrayName() { return "bifurcationWeight"; }
+const char* AirwayWallDetail::carinaHighlightArrayName() { return "carinaHighlight"; } // also used by AirwayMucosaShader
 const char* AirwayWallDetail::colorArrayName() { return "Colors"; }
 const char* AirwayWallDetail::versionArrayName() { return "AirwayWallDetailVersion"; }
 

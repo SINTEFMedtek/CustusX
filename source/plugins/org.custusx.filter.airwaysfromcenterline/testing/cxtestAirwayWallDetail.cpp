@@ -133,6 +133,40 @@ cx::BranchListPtr createTracheaWithJoint_r()
 	return retval;
 }
 
+const double bifurcationAngle = 35.0*M_PI/180.0;
+
+/** Parent (radius 6) along -z to a bifurcation at the origin, children (radius 4) bifurcationAngle to each side in the xz plane, in r-space */
+cx::BranchListPtr createBifurcation_r()
+{
+	cx::Vector3D directionA(std::sin(bifurcationAngle), 0, -std::cos(bifurcationAngle));
+	cx::Vector3D directionB(-std::sin(bifurcationAngle), 0, -std::cos(bifurcationAngle));
+	Eigen::MatrixXd parentPositions(3, 61);
+	for(int i = 0; i < parentPositions.cols(); ++i)
+	{
+		parentPositions.col(i) = Eigen::Vector3d(0, 0, 60 - i);
+	}
+	cx::BranchPtr parent(new cx::Branch());
+	parent->setPositions(parentPositions);
+	parent->setRadius(Eigen::VectorXd::Constant(parentPositions.cols(), 6.0));
+	cx::BranchListPtr branches(new cx::BranchList());
+	branches->addBranch(parent);
+	for(cx::Vector3D direction : {directionA, directionB})
+	{
+		Eigen::MatrixXd positions(3, 41);
+		for(int i = 0; i < positions.cols(); ++i)
+		{
+			positions.col(i) = Eigen::Vector3d(direction*(i + 1));
+		}
+		cx::BranchPtr child(new cx::Branch());
+		child->setPositions(positions);
+		child->setRadius(Eigen::VectorXd::Constant(positions.cols(), 4.0));
+		child->setParentBranch(parent);
+		parent->addChildBranch(child);
+		branches->addBranch(child);
+	}
+	return branches;
+}
+
 void checkTracheaParametrization(cx::Transform3D rMd)
 {
 	vtkPolyDataPtr tube_d = createTube_d(rMd);
@@ -277,6 +311,9 @@ TEST_CASE("AirwayWallDetail: detailed mesh has rings anteriorly, a smooth membra
 	REQUIRE(detailed->GetPointData()->GetScalars());
 	CHECK(detailed->GetPointData()->GetScalars()->GetNumberOfComponents() == 3);
 	CHECK(detailed->GetPointData()->GetNormals());
+	vtkDataArray* carinaHighlight = detailed->GetPointData()->GetArray(cx::AirwayWallDetail::carinaHighlightArrayName());
+	REQUIRE(carinaHighlight);
+	CHECK(carinaHighlight->GetRange()[1] == 0); // a trachea without bifurcations has no carina
 
 	double maxAnteriorDepth = 0;
 	double maxPosteriorDepth = 0;
@@ -463,34 +500,8 @@ TEST_CASE("AirwayWallDetail: points split at sharp edges are merged, so the deta
 
 TEST_CASE("AirwayWallDetail: the blunt carina between two child airways is made sharp, the rest of the wall is kept", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
-	// Parent along -z to a bifurcation at the origin, children 35 degrees to each side in the xz plane, in r-space
-	const double angle = 35.0*M_PI/180.0;
-	cx::Vector3D directionA(std::sin(angle), 0, -std::cos(angle));
-	cx::Vector3D directionB(-std::sin(angle), 0, -std::cos(angle));
-	Eigen::MatrixXd parentPositions(3, 61);
-	for(int i = 0; i < parentPositions.cols(); ++i)
-	{
-		parentPositions.col(i) = Eigen::Vector3d(0, 0, 60 - i);
-	}
-	cx::BranchPtr parent(new cx::Branch());
-	parent->setPositions(parentPositions);
-	parent->setRadius(Eigen::VectorXd::Constant(parentPositions.cols(), 6.0));
-	cx::BranchListPtr branches(new cx::BranchList());
-	branches->addBranch(parent);
-	for(cx::Vector3D direction : {directionA, directionB})
-	{
-		Eigen::MatrixXd positions(3, 41);
-		for(int i = 0; i < positions.cols(); ++i)
-		{
-			positions.col(i) = Eigen::Vector3d(direction*(i + 1));
-		}
-		cx::BranchPtr child(new cx::Branch());
-		child->setPositions(positions);
-		child->setRadius(Eigen::VectorXd::Constant(positions.cols(), 4.0));
-		child->setParentBranch(parent);
-		parent->addChildBranch(child);
-		branches->addBranch(child);
-	}
+	const double angle = bifurcationAngle;
+	cx::BranchListPtr branches = createBifurcation_r();
 
 	// Points on a blunt carina hump below the bifurcation (h distally, w towards child A), and on other walls
 	cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
@@ -531,6 +542,45 @@ TEST_CASE("AirwayWallDetail: the blunt carina between two child airways is made 
 	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(outerWall))) - outerWall_r).length() < 1e-4);
 	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(farDistal))) - farDistal_r).length() < 1e-4);
 	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(parentWall))) - parentWall_r).length() < 1e-4);
+}
+
+TEST_CASE("AirwayWallDetail: the carina ridge is highlighted out to the outer wall, falling off fast across it and distally", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::BranchListPtr branches = createBifurcation_r();
+	cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
+	cx::Transform3D dMr = rMd.inverse();
+	cx::Vector3D distal(0, 0, -1);
+	cx::Vector3D across(1, 0, 0);
+	vtkPointsPtr points = vtkPointsPtr::New();
+	auto add = [&](cx::Vector3D p_r) { return points->InsertNextPoint(dMr.coord(p_r).data()); };
+	// The carina tip 12 mm distal to the bifurcation. Child radius 4: the highlight is 1 mm wide across and 4 mm long distally.
+	vtkIdType tip = add(12*distal);
+	vtkIdType nearTip = add(12.06*distal + 0.5*across);
+	vtkIdType flank = add(13*distal + 2*across);
+	vtkIdType alongRidge = add(12*distal + 1.5*cx::Vector3D(0, 1, 0));
+	vtkIdType ridgeEnd = add(9*distal + 3.2*cx::Vector3D(0, 1, 0)); // the ridge curves proximally towards the outer wall
+	vtkIdType beyondRidgeEnd = add(9*distal + 4.5*cx::Vector3D(0, 1, 0));
+	vtkIdType distalOnRidge = add(15*distal);
+	vtkIdType farDistal = add(17*distal);
+	vtkIdType parentWall = add(cx::Vector3D(0, 0, 20) + 6*across);
+	vtkPolyDataPtr polyData_d = vtkPolyDataPtr::New();
+	polyData_d->SetPoints(points);
+
+	cx::AirwayWallDetail::addCarinaHighlight(polyData_d, rMd, branches);
+
+	REQUIRE(polyData_d->GetPointData()->GetArray(cx::AirwayWallDetail::carinaHighlightArrayName()));
+	auto highlight = [&](vtkIdType i) { return arrayValue(polyData_d, cx::AirwayWallDetail::carinaHighlightArrayName(), i); };
+	CHECK(highlight(tip) == Approx(1.0));
+	CHECK(highlight(alongRidge) == Approx(1.0));
+	CHECK(highlight(nearTip) > 0.5);
+	CHECK(highlight(nearTip) < 0.95);
+	CHECK(highlight(flank) == 0);
+	CHECK(highlight(ridgeEnd) > 0.5);
+	CHECK(highlight(beyondRidgeEnd) == 0);
+	CHECK(highlight(distalOnRidge) > 0);
+	CHECK(highlight(distalOnRidge) < 0.5);
+	CHECK(highlight(farDistal) == 0);
+	CHECK(highlight(parentWall) == 0);
 }
 
 TEST_CASE("AirwayWallDetail: carinas are sharpened where an airway divides into three", "[unit][org.custusx.filter.airwaysfromcenterline]")
