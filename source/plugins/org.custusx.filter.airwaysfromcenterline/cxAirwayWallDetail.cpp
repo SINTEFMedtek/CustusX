@@ -1140,7 +1140,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 18;
+	return 19;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown
@@ -1193,11 +1193,11 @@ void AirwayWallDetail::addParametrization(vtkPolyDataPtr airwayWalls_d, Transfor
 	addParameterArrays(airwayWalls_d, parametrize(airwayWalls_d, rMd, branches_r, parameters));
 }
 
-/** Cartilage detail fades with generation: full in trachea and main bronchi, none from generation 5 */
+/** Cartilage detail fades with generation: full in trachea and main bronchi, none from generation 6 */
 double AirwayWallDetail::generationWeight(int generation)
 {
-	const double weights[] = {0.0, 1.0, 1.0, 0.5, 0.25};
-	return (generation >= 1 && generation <= 4) ? weights[generation] : 0.0;
+	const double weights[] = {0.0, 1.0, 1.0, 0.75, 0.5, 0.25};
+	return (generation >= 1 && generation <= 5) ? weights[generation] : 0.0;
 }
 
 /** The posterior membranous wall, with its color and longitudinal folds, is in the trachea and main bronchi only */

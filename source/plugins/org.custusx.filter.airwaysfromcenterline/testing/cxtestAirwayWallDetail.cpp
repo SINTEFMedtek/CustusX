@@ -188,13 +188,14 @@ void checkTracheaParametrization(cx::Transform3D rMd)
 }
 } // namespace
 
-TEST_CASE("AirwayWallDetail: generation weight is full in trachea and main bronchi and none from generation 5", "[unit][org.custusx.filter.airwaysfromcenterline]")
+TEST_CASE("AirwayWallDetail: generation weight is full in trachea and main bronchi and none from generation 6", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	CHECK(cx::AirwayWallDetail::generationWeight(1) == Approx(1));
 	CHECK(cx::AirwayWallDetail::generationWeight(2) == Approx(1));
-	CHECK(cx::AirwayWallDetail::generationWeight(3) == Approx(0.5));
-	CHECK(cx::AirwayWallDetail::generationWeight(4) == Approx(0.25));
-	CHECK(cx::AirwayWallDetail::generationWeight(5) == Approx(0));
+	CHECK(cx::AirwayWallDetail::generationWeight(3) == Approx(0.75));
+	CHECK(cx::AirwayWallDetail::generationWeight(4) == Approx(0.5));
+	CHECK(cx::AirwayWallDetail::generationWeight(5) == Approx(0.25));
+	CHECK(cx::AirwayWallDetail::generationWeight(6) == Approx(0));
 	CHECK(cx::AirwayWallDetail::generationWeight(0) == Approx(0));
 }
 
