@@ -42,18 +42,21 @@ namespace cx
 
 
 DataTreeNode::DataTreeNode(TreeRepositoryWeakPtr repo, DataPtr data) :
-	TreeNodeImpl(repo), mData(data)
+	TreeNodeImpl(repo), mData(data), mParentSpace(data->getParentSpace())
 {
 	// Not connected to Data::transformChanged: it fires on every position change for metrics.
 	connect(mData.get(), &Data::propertiesChanged, this, &TreeNode::changed);
-	connect(mData->get_rMd_History().get(), &RegistrationHistory::currentChanged, this, [=]()
+	connect(mData->get_rMd_History().get(), &RegistrationHistory::currentChanged, this, &DataTreeNode::onRegistrationChanged);
+}
+
+void DataTreeNode::onRegistrationChanged()
+{
+	TreeRepositoryPtr repository = this->repo();
+	if (repository && (mData->getParentSpace() != mParentSpace))
 	{
-		TreeRepositoryPtr repository = this->repo();
-		if (repository)
-		{
-			repository->invalidate();
-		}
-	});
+		mParentSpace = mData->getParentSpace();
+		repository->invalidate();
+	}
 }
 
 DataTreeNode::~DataTreeNode()
@@ -97,16 +100,20 @@ TreeNodePtr DataTreeNode::getParent() const
 {
 	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
 	ToolPtr probe = stream ? stream->getProbeTool() : ToolPtr();
-	TreeNodePtr probeNode = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
-	if (probeNode)
-		return probeNode;
-
-	if (mData->getParentSpace().isEmpty())
-		return this->repo()->getNode(CoordinateSystem(csREF).toString());
-	TreeNodePtr parent = this->repo()->getNode(mData->getParentSpace());
-	if (!parent)
-		parent = this->repo()->getNode(CoordinateSystem(csDATA, mData->getParentSpace()).toString());
-	return parent;
+	TreeNodePtr retval = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
+	if (!retval && mData->getParentSpace().isEmpty())
+	{
+		retval = this->repo()->getNode(CoordinateSystem(csREF).toString());
+	}
+	else if (!retval)
+	{
+		retval = this->repo()->getNode(mData->getParentSpace());
+		if (!retval)
+		{
+			retval = this->repo()->getNode(CoordinateSystem(csDATA, mData->getParentSpace()).toString());
+		}
+	}
+	return retval;
 }
 
 void DataTreeNode::activate()

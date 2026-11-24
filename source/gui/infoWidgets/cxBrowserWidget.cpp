@@ -59,8 +59,19 @@ BrowserWidget::BrowserWidget(QWidget* parent, VisServicesPtr services) :
 	mOptions = profile()->getXmlSettings().descend(this->objectName());
 	mFocusShortcut = new QShortcut(QKeySequence("Ctrl+B"), parent ? parent : this);
 	mFocusShortcut->setContext(Qt::ApplicationShortcut);
+	connect(mServices->patient().get(), &PatientModelService::patientChanged, this, [=]() { mUndo.clear(); });
 	connect(mFocusShortcut.data(), &QShortcut::activated, this, &BrowserWidget::focusBrowser);
 	this->setModified();
+}
+
+void BrowserWidget::showPlaceholder()
+{
+	QLabel* placeholder = new QLabel("Select an item to see its properties.");
+	placeholder->setWordWrap(true);
+	placeholder->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+	placeholder->setMargin(4);
+	mActiveNodeUid = "";
+	mPropertiesWidget->setWidget(std::shared_ptr<QWidget>(placeholder));
 }
 
 void BrowserWidget::focusBrowser()
@@ -76,12 +87,13 @@ void BrowserWidget::focusBrowser()
 		dock->raise();
 	}
 	this->window()->activateWindow();
+	if (!mModel)
+	{
+		this->createGUI();
+	}
 	QTimer::singleShot(0, this, [=]()
 	{
-		if (mTreeView)
-		{
-			mTreeView->setFocus(Qt::ShortcutFocusReason);
-		}
+		mTreeView->setFocus(Qt::ShortcutFocusReason);
 	});
 }
 
@@ -118,19 +130,15 @@ void BrowserWidget::createGUI()
 		}
 	});
 	connect(mServices->view().get(), &ViewService::activeViewChanged, mModel, &TreeItemModel::onActiveViewGroupChanged);
-	connect(mModel, &TreeItemModel::viewGroupAboutToChange, this, [=](int group)
+	connect(mModel, &TreeItemModel::viewGroupAboutToChange, this, [=](int group, QString uid)
 	{
-		this->pushViewGroupUndo(group, QString("show/hide in view group %1").arg(group));
+		this->pushViewGroupUndo(group, QString("show/hide in view group %1").arg(group), QStringList(uid));
 	});
 	mModel->setSelectionModel(mTreeView->selectionModel());
 
 
 	mPropertiesWidget = new ReplacableContentWidget(this);
-	QLabel* placeholder = new QLabel("Select an item to see its properties.");
-	placeholder->setWordWrap(true);
-	placeholder->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-	placeholder->setMargin(4);
-	mPropertiesWidget->setWidgetDeleteOld(placeholder);
+	this->showPlaceholder();
 
 	layout->addWidget(this->createSettingsRow());
 
@@ -294,7 +302,12 @@ void BrowserWidget::setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bo
 	}
 	if (!changed.empty())
 	{
-		this->pushViewGroupUndo(group, QString("%1 in view group %2").arg(visible ? "show" : "hide").arg(group));
+		QStringList uids;
+		for (const TreeNodePtr& node : changed)
+		{
+			uids << node->getUid();
+		}
+		this->pushViewGroupUndo(group, QString("%1 in view group %2").arg(visible ? "show" : "hide").arg(group), uids);
 	}
 	for (const TreeNodePtr& node : changed)
 	{
@@ -434,15 +447,21 @@ void BrowserWidget::deleteNodes(std::vector<TreeNodePtr> nodes)
 		{
 			node->remove();
 		}
+		this->showPlaceholder();
 	}
 }
 
 void BrowserWidget::pushDeleteUndo(std::vector<DataPtr> datas)
 {
+	QStringList uids;
+	for (const DataPtr& data : datas)
+	{
+		uids << data->getUid();
+	}
 	std::vector<std::map<QString, DataViewProperties> > views;
 	for (unsigned group = 0; group < mServices->view()->groupCount(); ++group)
 	{
-		views.push_back(this->getViewGroupProperties(group));
+		views.push_back(this->getViewGroupProperties(group, uids));
 	}
 	mUndo.push("delete", [=]()
 	{
@@ -458,9 +477,9 @@ void BrowserWidget::pushDeleteUndo(std::vector<DataPtr> datas)
 	});
 }
 
-void BrowserWidget::pushViewGroupUndo(int group, QString description)
+void BrowserWidget::pushViewGroupUndo(int group, QString description, QStringList uids)
 {
-	std::map<QString, DataViewProperties> before = this->getViewGroupProperties(group);
+	std::map<QString, DataViewProperties> before = this->getViewGroupProperties(group, uids);
 	mUndo.push(description, [=]()
 	{
 		this->restoreViewGroupProperties(group, before);
@@ -468,14 +487,13 @@ void BrowserWidget::pushViewGroupUndo(int group, QString description)
 	});
 }
 
-std::map<QString, DataViewProperties> BrowserWidget::getViewGroupProperties(int group) const
+std::map<QString, DataViewProperties> BrowserWidget::getViewGroupProperties(int group, QStringList uids) const
 {
 	std::map<QString, DataViewProperties> retval;
 	ViewGroupDataPtr groupData = mServices->view()->getGroup(group);
-	std::map<QString, DataPtr> datas = mServices->patient()->getDatas();
-	for (std::map<QString, DataPtr>::iterator iter = datas.begin(); (iter != datas.end()) && groupData; ++iter)
+	for (int i = 0; (i < uids.size()) && groupData; ++i)
 	{
-		retval[iter->first] = groupData->getProperties(iter->first);
+		retval[uids[i]] = groupData->getProperties(uids[i]);
 	}
 	return retval;
 }
@@ -589,7 +607,10 @@ void BrowserWidget::onNodeExpanded(const QModelIndex & index)
 
 BrowserWidget::~BrowserWidget()
 {
-	delete mFocusShortcut.data();
+	if (mFocusShortcut)
+	{
+		mFocusShortcut->deleteLater();
+	}
 }
 
 void BrowserWidget::prePaintEvent()
@@ -674,7 +695,6 @@ void BrowserWidget::resetView()
 void BrowserWidget::onLoaded()
 {
 	mExpanded.clear();
-	mUndo.clear();
 	this->setModified();
 }
 

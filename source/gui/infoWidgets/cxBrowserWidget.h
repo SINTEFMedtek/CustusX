@@ -100,14 +100,15 @@ private:
   void addDeleteAction(QMenu* menu, std::vector<TreeNodePtr> nodes);
   void deleteNodes(std::vector<TreeNodePtr> nodes);
   void pushDeleteUndo(std::vector<DataPtr> datas);
-  void pushViewGroupUndo(int group, QString description);
-  std::map<QString, DataViewProperties> getViewGroupProperties(int group) const;
+  void pushViewGroupUndo(int group, QString description, QStringList uids);
+  std::map<QString, DataViewProperties> getViewGroupProperties(int group, QStringList uids) const;
   void restoreViewGroupProperties(int group, const std::map<QString, DataViewProperties>& properties);
   void refreshTree();
   QWidget* createSettingsRow();
   void showSettingsPopup(QWidget* anchor);
   void addCheckBoxes(QVBoxLayout* layout, StringListPropertyPtr property);
   void focusBrowser();
+  void showPlaceholder();
 
   VisServicesPtr mServices;
   ControllableSplitter* mSplitter;

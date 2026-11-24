@@ -49,7 +49,9 @@ public:
 	virtual void remove();
 
 private:
+	void onRegistrationChanged();
 	DataPtr mData;
+	QString mParentSpace;
 };
 
 } // namespace cx

@@ -182,14 +182,7 @@ QVariant TreeItemModel::data(const QModelIndex& index, int role) const
 	}
 	if (role==Qt::ToolTipRole || role==Qt::StatusTipRole)
 	{
-		TreeNode *item = this->itemFromIndex(index);
-		if (index.column()==mNameIndex)
-			return QString("%1 of type %2").arg(item->getName()).arg(item->getType());
-		if (this->isViewGroupColumn(index.column()))
-			return QString("Show %1 in view group %2 (key %2)")
-					.arg(item->getName(), QString::number(this->viewGroupFromColumn(index.column())));
-		if (this->isColorColumn(index.column()) && item->isColorEditable())
-			return QString("Click to change the color of %1").arg(item->getName());
+		return this->getToolTip(this->itemFromIndex(index), index.column());
 	}
 	if (role==Qt::DecorationRole)
 	{
@@ -237,7 +230,7 @@ bool TreeItemModel::setData(const QModelIndex& index, const QVariant& value, int
 		if (this->isViewGroupColumn(index.column()))
 		{
 			TreeNode *item = this->itemFromIndex(index);
-			emit viewGroupAboutToChange(this->viewGroupFromColumn(index.column()));
+			emit viewGroupAboutToChange(this->viewGroupFromColumn(index.column()), item->getUid());
 			item->setViewGroupVisibility(this->viewGroupFromColumn(index.column()), value.value<int>());
 		}
 		return true;
@@ -260,6 +253,24 @@ bool TreeItemModel::isViewGroupColumn(int col) const
 			((col-mViewGroupIndex) < mViewGroupCount)
 			);
 }
+QVariant TreeItemModel::getToolTip(TreeNode* item, int column) const
+{
+	QVariant retval;
+	if (column == mNameIndex)
+	{
+		retval = QString("%1 of type %2").arg(item->getName(), item->getType());
+	}
+	else if (this->isViewGroupColumn(column))
+	{
+		retval = QString("Show %1 in view group %2 (key %2)").arg(item->getName(), QString::number(this->viewGroupFromColumn(column)));
+	}
+	else if (this->isColorColumn(column) && item->isColorEditable())
+	{
+		retval = QString("Click to change the color of %1").arg(item->getName());
+	}
+	return retval;
+}
+
 bool TreeItemModel::isColorColumn(int col) const
 {
 	return (col >= 0) && (col == mColorIndex);

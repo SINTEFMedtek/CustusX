@@ -58,7 +58,7 @@ public:
 signals:
   void loaded();
   void currentItemChanged();
-  void viewGroupAboutToChange(int group);
+  void viewGroupAboutToChange(int group, QString uid);
 
 public slots:
   void update();
@@ -82,6 +82,7 @@ private:
   TreeNode* itemFromIndex(const QModelIndex& index) const;
   void fillModelTreeFromViewManager(TreeNodePtr root);
   QIcon getColorIcon(QColor color) const;
+  QVariant getToolTip(TreeNode* item, int column) const;
   QColor adjustColorToContrastWithWhite(QColor color) const;
   QVariant getHeaderText(int section) const;
   void createShowColumnsProperty();
