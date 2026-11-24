@@ -71,6 +71,7 @@ protected:
 protected:
 	virtual void prePaintEvent();
 	virtual void resizeEvent(QResizeEvent* event);
+	virtual QSize sizeHint() const;
 	virtual bool eventFilter(QObject* watched, QEvent* event);
   
 private:

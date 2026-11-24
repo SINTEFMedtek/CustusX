@@ -149,6 +149,16 @@ void BrowserWidget::createGUI()
 	mSplitter->setOrientation(BrowserShortcuts::splitterOrientationForSize(this->size()));
 }
 
+QSize BrowserWidget::sizeHint() const
+{
+	QSize retval = BaseWidget::sizeHint();
+	if (!mModel)
+	{
+		retval = QSize(350, 500);
+	}
+	return retval;
+}
+
 void BrowserWidget::resizeEvent(QResizeEvent* event)
 {
 	BaseWidget::resizeEvent(event);
