@@ -28,6 +28,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QProgressDialog>
 #include <QTextStream>
 #include <QMessageBox>
+#include <QUrl>
 #include "cxForwardDeclarations.h"
 #include "cxFileReaderWriterService.h"
 #include "cxVisServices.h"
@@ -434,6 +435,19 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 	return widget;
 }
 
+QList<QUrl> ImportWidget::addSidebarPaths(QList<QUrl> urls, QStringList paths)
+{
+	for (const QString& path : paths)
+	{
+		QUrl url = QUrl::fromLocalFile(path);
+		if (!urls.contains(url))
+		{
+			urls.append(url);
+		}
+	}
+	return urls;
+}
+
 QStringList ImportWidget::getUSBPaths()
 {
 	QStringList usbPaths;
@@ -628,6 +642,7 @@ QStringList ImportWidget::openFileBrowserForSelectingFiles()
 	// Select multiple files and directories at the same time in QFileDialog
 	//https://www.qtcentre.org/threads/43841-QFileDialog-to-select-files-AND-folders
 	dialog.setOption(QFileDialog::DontUseNativeDialog, true);
+	dialog.setSidebarUrls(addSidebarPaths(dialog.sidebarUrls(), this->getUSBPaths()));
 	QListView *l = dialog.findChild<QListView*>("listView");
 	if (l)
 		l->setSelectionMode(QAbstractItemView::MultiSelection);

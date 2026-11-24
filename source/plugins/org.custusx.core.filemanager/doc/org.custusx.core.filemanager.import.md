@@ -9,6 +9,9 @@ Import is performed in 3 steps:
 2. Enter correct parameters for all files.
 3. Press import button.
 
+USB sticks and other removable drives that are mounted are listed on the left side of the file
+dialog.
+
 Selecting DICOM series
 ===========================================================
 A DICOM folder often contains many series. All series are listed, and the **Import** check box

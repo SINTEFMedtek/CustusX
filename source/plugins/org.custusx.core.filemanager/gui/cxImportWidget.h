@@ -21,6 +21,7 @@ class QTableWidget;
 class QStackedWidget;
 class QPushButton;
 class QProgressDialog;
+class QUrl;
 
 namespace cx
 {
@@ -53,6 +54,7 @@ public:
 
 	// Pure/stateless - public so it can be unit tested directly.
 	static bool shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM);
+	static QList<QUrl> addSidebarPaths(QList<QUrl> urls, QStringList paths); ///< Appends the paths not already in urls
 
 signals:
 	void readyToImport();

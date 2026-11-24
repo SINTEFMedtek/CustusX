@@ -16,6 +16,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QScrollBar>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <QUrl>
 #include "cxImportWidget.h"
 #include "cxImportDataTypeWidget.h"
 #include "cxVisServices.h"
@@ -72,6 +73,18 @@ TEST_CASE("ImportWidget::shouldWarnNoDICOMFound() only warns for the USB import 
 	CHECK_FALSE(cx::ImportWidget::shouldWarnNoDICOMFound(false, true));
 	CHECK(cx::ImportWidget::shouldWarnNoDICOMFound(true, false));
 	CHECK_FALSE(cx::ImportWidget::shouldWarnNoDICOMFound(true, true));
+}
+
+TEST_CASE("ImportWidget::addSidebarPaths() adds each path once", "[unit]")
+{
+	QList<QUrl> urls;
+	urls << QUrl::fromLocalFile("/home/user");
+	QStringList paths;
+	paths << "/media/user/USB STICK" << "/home/user";
+	QList<QUrl> result = cx::ImportWidget::addSidebarPaths(urls, paths);
+	REQUIRE(result.size() == 2);
+	CHECK(result[0] == QUrl::fromLocalFile("/home/user"));
+	CHECK(result[1].toLocalFile() == "/media/user/USB STICK");
 }
 
 TEST_CASE("ImportDataTypeWidget::setModality", "[unit]")
