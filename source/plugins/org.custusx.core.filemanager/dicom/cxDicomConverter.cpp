@@ -34,8 +34,18 @@ typedef vtkSmartPointer<vtkImageAppend> vtkImageAppendPtr;
 namespace cx
 {
 
+namespace
+{
+QString noImagesReason()
+{
+	return "no readable images";
+}
+}
+
+
 DicomConverter::DicomConverter() :
 	mDatabase(NULL),
+	mSkippedSeriesCount(0),
 	mLocalizerCount(0)
 {
 }
@@ -47,6 +57,30 @@ DicomConverter::~DicomConverter()
 void DicomConverter::setDicomDatabase(ctkDICOMDatabase* database)
 {
 	mDatabase = database;
+}
+
+void DicomConverter::setFileCallback(std::function<void()> callback)
+{
+	mFileCallback = callback;
+}
+
+int DicomConverter::getSkippedSeriesCount() const
+{
+	return mSkippedSeriesCount;
+}
+
+DicomConverter::SummaryLevel DicomConverter::getSummaryLevel(bool imported, QString failureReason, bool hasWarnings)
+{
+	SummaryLevel retval = slWARNING;
+	if (imported && !hasWarnings)
+	{
+		retval = slNONE;
+	}
+	else if (!imported && !hasWarnings && (failureReason == noImagesReason()))
+	{
+		retval = slSKIPPED;
+	}
+	return retval;
 }
 
 QString DicomConverter::generateUid(DicomImageReaderPtr reader)
@@ -115,7 +149,7 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 
 	if (reader->getNumberOfFrames()==0)
 	{
-		this->countIssue(mWarningCounts, "no image frames, file skipped");
+		this->countIssue(mNoteCounts, "no image frames, file skipped");
 		return ImagePtr();
 	}
 
@@ -129,6 +163,7 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	if (!imageData)
 	{
 		this->countIssues(mWarningCounts, reader->getWarnings());
+		this->countIssues(mNoteCounts, reader->getNotes());
 		return ImagePtr();
 	}
 	image->setVtkImageData(imageData);
@@ -203,14 +238,14 @@ QString DicomConverter::formatSeriesSummary(QString label, bool imported, QStrin
 void DicomConverter::reportSeriesSummary(bool imported)
 {
 	QString label = mSeriesLabel.isEmpty() ? QString("DICOM series") : mSeriesLabel;
-	QString summary = formatSeriesSummary(label, imported, mFailureReason, mLocalizerCount, mWarningCounts, mNoteCounts);
-	if (!imported || !mWarningCounts.empty())
+	SummaryLevel level = getSummaryLevel(imported, mFailureReason, !mWarningCounts.empty());
+	if (level == slWARNING)
 	{
-		reportWarning(summary);
+		reportWarning(formatSeriesSummary(label, imported, mFailureReason, mLocalizerCount, mWarningCounts, mNoteCounts));
 	}
-	else
+	else if (level == slSKIPPED)
 	{
-		reportDebug(summary);
+		++mSkippedSeriesCount;
 	}
 }
 
@@ -232,6 +267,10 @@ std::vector<ImagePtr> DicomConverter::createImages(QStringList files)
 		ImagePtr image = this->createCxImageFromDicomFile(files[i], ignoreSpesialImages);
 		if (image)
 			retval.push_back(image);
+		if (mFileCallback)
+		{
+			mFileCallback();
+		}
 	}
 	return retval;
 }
@@ -359,7 +398,7 @@ ImagePtr DicomConverter::convertToImage(QString series)
 	ImagePtr retval;
 	if (images.empty())
 	{
-		mFailureReason = "no readable images";
+		mFailureReason = noImagesReason();
 	}
 	else if (images.size()==1)
 	{

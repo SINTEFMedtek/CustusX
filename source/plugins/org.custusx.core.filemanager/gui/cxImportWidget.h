@@ -22,10 +22,13 @@ class QStackedWidget;
 class QPushButton;
 class QProgressDialog;
 class QUrl;
+#include <QPointer>
+#include <memory>
 
 namespace cx
 {
 class ImportDataTypeWidget;
+class DICOMReader;
 
 class org_custusx_core_filemanager_EXPORT SimpleImportDataDialog : public QDialog
 {
@@ -65,7 +68,8 @@ private slots:
 	void addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false);
 	void importButtonClicked();
 	void cancelButtonClicked();
-	ImportDataTypeWidget *addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false);
+	ImportDataTypeWidget *addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false);
+	void readNextSeries();
 	void removeWidget(QWidget *widget);
 	void removeRowFromTableAndRemoveFilenameFromImportList();
 
@@ -84,6 +88,10 @@ private:
 	QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
 	void showProgressDialog(QProgressDialog &progress);
 	QStringList getUSBPaths();
+	void startNextDicomFolder();
+	void finishDicomFolder();
+	void setLoading(bool loading);
+	void setStatus(QWidget* widget, QString status);
 
 	QTableWidget* mTableWidget;
 	QStringList mTableHeader;
@@ -99,6 +107,15 @@ private:
 	VisServicesPtr mVisServices;
 
 	QVBoxLayout * mTopLayout;
+	QPushButton* mImportButton;
+	QPushButton* mAddMoreFilesButton;
+
+	std::shared_ptr<DICOMReader> mDicomLoader;
+	QStringList mPendingDicomFolders;
+	QStringList mPendingSeries;
+	QPointer<ImportDataTypeWidget> mLoadingWidget;
+	int mSeriesTotal = 0;
+	bool mCancelLoading = false;
 };
 
 }

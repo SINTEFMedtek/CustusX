@@ -36,6 +36,21 @@ DICOMReader::DICOMReader(PatientModelServicePtr patientModelService) :
 	FileReaderWriterImplService("DICOMReader" ,Image::getTypeName(), "", "dcm *", patientModelService)
 {
 	this->stopDCMTKMessages();
+	this->deleteDatabaseFolder();
+}
+
+DICOMReader::~DICOMReader()
+{
+	this->finishReadingSeries();
+}
+
+void DICOMReader::deleteDatabaseFolder()
+{
+	QDir dir(this->getDICOMDatabaseDirectory());
+	if (dir.exists() && !dir.removeRecursively())
+	{
+		CX_LOG_WARNING() << "DICOMReader: Could not delete the temporary DICOM database folder: " << dir.absolutePath();
+	}
 }
 
 // This function is used for checking all readers if they can read a file,
@@ -226,18 +241,34 @@ void DICOMReader::stopQtMessages(bool stopMessages)
 //Also copied DicomConverter and DicomImageReader files from the dicom plugin
 std::vector<ImagePtr> DICOMReader::importSeries(QString fileName, bool readBestSeries)
 {
-	this->stopQtMessages(true);
+	QStringList seriesUids = this->startReadingSeries(fileName);
+	std::vector<ImagePtr> retval;
+	if(readBestSeries)
+	{
+		retval = importBestSeries(mSeriesDatabase);
+	}
+	else
+	{
+		retval = importAllSeries(seriesUids);
+	}
+	this->finishReadingSeries();
+	return retval;
+}
 
-	ctkDICOMDatabasePtr database = ctkDICOMDatabasePtr(new ctkDICOMDatabase);
+QStringList DICOMReader::startReadingSeries(QString fileName)
+{
+	this->finishReadingSeries();
+	this->deleteDatabaseFolder();
+	this->stopQtMessages(true);
+	mSeriesDatabase = ctkDICOMDatabasePtr(new ctkDICOMDatabase);
 	//It looks like keeping the database only in memory no longer works.
-	//ctkDICOMIndexerPrivateWorker::start() uses the database file directly, not the database object. TODO: Create CTK issue report?
-//	database->openDatabase(":memory:");
-	database->openDatabase(this->setupDatabaseFiles());
+	//ctkDICOMIndexerPrivateWorker::start() uses the database file directly, not the database object.
+	mSeriesDatabase->openDatabase(this->setupDatabaseFiles());
+	mConverter.reset(new DicomConverter);
+	mConverter->setDicomDatabase(mSeriesDatabase.data());
 
 	QFileInfo dir = QFileInfo(fileName);
-	QString folder = dir.absolutePath();
-	if(dir.isDir())
-		folder = fileName;
+	QString folder = dir.isDir() ? fileName : dir.absolutePath();
 
 	QProgressDialog progress("Reading DICOM series...", "Cancel", 0, 0);
 	progress.setWindowModality(Qt::WindowModal);
@@ -246,29 +277,58 @@ std::vector<ImagePtr> DICOMReader::importSeries(QString fileName, bool readBestS
 
 	QStringList dicomFolders = this->findAllSubfoldersWithDicomFiles(folder, progress);
 
-	progress.setLabelText("Reading DICOM series...");
+	progress.setLabelText("Finding DICOM series...");
 	progress.setMaximum(dicomFolders.size());
-
-	for(int i = 0; i < dicomFolders.size(); ++i)
+	for(int i = 0; (i < dicomFolders.size()) && !progress.wasCanceled(); ++i)
 	{
 		progress.setValue(i);
-		if (progress.wasCanceled())
-			break;
-		addFolderToDicomDatabase(database,dicomFolders[i],progress);
+		addFolderToDicomDatabase(mSeriesDatabase, dicomFolders[i], progress);
 	}
 
-	std::vector<ImagePtr> retval;
-	if(readBestSeries)
-		retval = importBestSeries(database);
-	else
-		retval = importAllSeries(database, progress);
-
-	database->closeDatabase();
-	//Delete database files as the CTK functionality with having the database only in memory no longer works
-	this->deleteDatabase(database);
-
-	this->stopQtMessages(false);
+	QStringList retval = this->getAllDICOMSeries(mSeriesDatabase);
+	mSeriesCount = retval.size();
+	mReadSeriesCount = 0;
 	return retval;
+}
+
+ImagePtr DICOMReader::readSeries(QString seriesUid, std::function<void()> fileCallback)
+{
+	ImagePtr retval;
+	if (mConverter)
+	{
+		mConverter->setFileCallback(fileCallback);
+		retval = mConverter->convertToImage(seriesUid);
+	}
+	if (retval)
+	{
+		++mReadSeriesCount;
+	}
+	return retval;
+}
+
+void DICOMReader::finishReadingSeries()
+{
+	if (mSeriesDatabase)
+	{
+		int skipped = mConverter ? mConverter->getSkippedSeriesCount() : 0;
+		QString summary = QString("Read %1 of %2 DICOM series").arg(mReadSeriesCount).arg(mSeriesCount);
+		if (skipped > 0)
+		{
+			summary += QString(", %1 series without images (like reports) were skipped").arg(skipped);
+		}
+		report(summary);
+		QStringList patients = mSeriesDatabase->patients();
+		for (const QString& patient : patients)
+		{
+			mSeriesDatabase->removePatient(patient);
+		}
+		mSeriesDatabase->closeDatabase();
+		mSeriesDatabase.clear();
+		//Delete database files as the CTK functionality with having the database only in memory no longer works
+		this->deleteDatabaseFolder();
+		mConverter.reset();
+		this->stopQtMessages(false);
+	}
 }
 
 QStringList DICOMReader::findAllSubfoldersWithDicomFiles(QString folder, QProgressDialog &progress)
@@ -377,39 +437,29 @@ std::vector<ImagePtr> DICOMReader::importBestSeries(ctkDICOMDatabasePtr database
 	std::vector<ImagePtr> retval;
 	QString seriesUid = this->getBestDICOMSeries(database);
 
-	cx::DicomConverter converter;
-	converter.setDicomDatabase(database.data());
-	cx::ImagePtr convertedImage = converter.convertToImage(seriesUid);
+	cx::ImagePtr convertedImage = this->readSeries(seriesUid);
 
 	if (convertedImage)
 		retval.push_back(convertedImage);
 	return retval;
 }
 
-std::vector<ImagePtr> DICOMReader::importAllSeries(ctkDICOMDatabasePtr database, QProgressDialog &progress)
+std::vector<ImagePtr> DICOMReader::importAllSeries(QStringList seriesUids)
 {
-	QStringList allSeriesUid = this->getAllDICOMSeries(database);
-//	CX_LOG_DEBUG() << "DICOMReader::importAllSeries: " << allSeriesUid.join(", ");
-
-	progress.setLabelText("Converting DICOM series...");
-	progress.setMaximum(allSeriesUid.size());
-
-	cx::DicomConverter converter;
-	converter.setDicomDatabase(database.data());
+	QProgressDialog progress("Converting DICOM series...", "Cancel", 0, seriesUids.size());
+	progress.setWindowModality(Qt::WindowModal);
+	progress.setMinimumDuration(0);
 
 	std::vector<ImagePtr> retval;
-	for(int i = 0; i < allSeriesUid.size(); ++i)
+	for(int i = 0; (i < seriesUids.size()) && !progress.wasCanceled(); ++i)
 	{
 		progress.setValue(i);
-		if (progress.wasCanceled())
-			break;
-		cx::ImagePtr convertedImage = converter.convertToImage(allSeriesUid[i]);
-
+		ImagePtr convertedImage = this->readSeries(seriesUids[i]);
 		if (convertedImage)
+		{
 			retval.push_back(convertedImage);
+		}
 	}
-
-	report(QString("Read %1 of %2 DICOM series").arg(retval.size()).arg(allSeriesUid.size()));
 	return retval;
 }
 

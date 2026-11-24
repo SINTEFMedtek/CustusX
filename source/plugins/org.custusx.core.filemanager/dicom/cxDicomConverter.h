@@ -15,6 +15,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImage.h"
 #include <memory>
 #include <map>
+#include <functional>
 #include <QStringList>
 #include "org_custusx_core_filemanager_Export.h"
 class ctkDICOMDatabase;
@@ -37,8 +38,19 @@ public:
 	DicomConverter();
 	virtual ~DicomConverter();
 
+	enum SummaryLevel
+	{
+		slNONE, ///< Imported without problems: nothing is logged
+		slSKIPPED, ///< A series without images, like a report: counted, not logged
+		slWARNING
+	};
+
 	void setDicomDatabase(ctkDICOMDatabase* database);
-	ImagePtr convertToImage(QString seriesUid); ///< Logs one summary line for the series
+	void setFileCallback(std::function<void()> callback); ///< Called after each file, for example to keep the GUI responsive
+	ImagePtr convertToImage(QString seriesUid); ///< Logs a warning for a series with problems
+	int getSkippedSeriesCount() const;
+
+	static SummaryLevel getSummaryLevel(bool imported, QString failureReason, bool hasWarnings);
 
 	static QString formatSeriesSummary(QString label, bool imported, QString failureReason, int localizerCount,
 									   std::map<QString, int> warningCounts, std::map<QString, int> noteCounts);
@@ -63,6 +75,8 @@ private:
 	void resetSeriesSummary();
 
 	ctkDICOMDatabase* mDatabase;
+	std::function<void()> mFileCallback;
+	int mSkippedSeriesCount;
 	QString mSeriesLabel;
 	QString mFailureReason;
 	int mLocalizerCount;

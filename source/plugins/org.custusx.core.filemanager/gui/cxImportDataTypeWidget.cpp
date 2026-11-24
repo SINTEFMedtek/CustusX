@@ -44,23 +44,62 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
+namespace
+{
+const int sortRole = Qt::UserRole + 1;
+const int rowDataRole = Qt::UserRole + 2;
+
+/** Sorts numbers as numbers and check boxes by their state. */
+class SortableItem : public QTableWidgetItem
+{
+public:
+	explicit SortableItem(QString text = QString()) : QTableWidgetItem(text) {}
+	virtual bool operator<(const QTableWidgetItem& other) const
+	{
+		QVariant key = this->getSortKey();
+		QVariant otherKey = other.data(sortRole).isValid() ? other.data(sortRole) : QVariant(other.text());
+		if (this->data(Qt::CheckStateRole).isValid() && other.data(Qt::CheckStateRole).isValid())
+		{
+			key = int(this->checkState());
+			otherKey = int(other.checkState());
+		}
+		bool numeric = (key.type() != QVariant::String) && (otherKey.type() != QVariant::String);
+		return numeric ? (key.toDouble() < otherKey.toDouble()) : (QString::localeAwareCompare(key.toString(), otherKey.toString()) < 0);
+	}
+private:
+	QVariant getSortKey() const
+	{
+		return this->data(sortRole).isValid() ? this->data(sortRole) : QVariant(this->text());
+	}
+};
+
+QTableWidgetItem* createNumberItem(QString text, QVariant sortKey)
+{
+	QTableWidgetItem* retval = new SortableItem(text);
+	retval->setData(sortRole, sortKey);
+	return retval;
+}
+}
+
+
 //From https://stackoverflow.com/questions/8766633/how-to-determine-the-correct-size-of-a-qtablewidget
-QSize ImportDataTypeWidget::getQTableWidgetSize(QTableWidget *t)
+QSize ImportDataTypeWidget::getQTableWidgetSize(QTableWidget *t, int maxRows)
 {
 	int w = t->verticalHeader()->width() + 4;
 	for (int i = 0; i < t->columnCount(); i++)
 		w += t->columnWidth(i);
 	int h = t->horizontalHeader()->height() + 4;
-	for (int i = 0; i < t->rowCount(); i++)
+	int rows = (maxRows < 0) ? t->rowCount() : std::min(t->rowCount(), maxRows);
+	for (int i = 0; i < rows; i++)
 		h += t->rowHeight(i);
 	return QSize(w, h);
 }
 
-void ImportDataTypeWidget::fitQTableWidgetHeightToRows(QTableWidget *t)
+void ImportDataTypeWidget::fitQTableWidgetHeightToRows(QTableWidget *t, int maxVisibleRows)
 {
-	QSize size = getQTableWidgetSize(t);
+	QSize size = getQTableWidgetSize(t, maxVisibleRows);
 	size.rheight() += t->horizontalScrollBar()->sizeHint().height();
-	t->setMaximumSize(size);
+	t->setMaximumHeight(size.height());
 	t->setMinimumHeight(size.height());
 }
 
@@ -76,6 +115,9 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mParentCandidates(parentCandidates),
 	mSelectedIndexInTable(0),
 	mPreview(NULL),
+	mSelectionButtons(NULL),
+	mModalitySuggestion(modalitySuggestion),
+	mSubtype(subtype),
 	mImageTypeCombo(NULL),
 	mModalityCombo(NULL)
 {
@@ -111,55 +153,26 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	if (QScreen* primaryScreen = QGuiApplication::primaryScreen())
 		mTableWidget->setGeometry(primaryScreen->geometry());
 	connect(mTableWidget, &QTableWidget::currentCellChanged, this, &ImportDataTypeWidget::tableItemSelected);
+	connect(mTableWidget, &QTableWidget::itemChanged, this, &ImportDataTypeWidget::onItemChanged);
+	mTableWidget->horizontalHeader()->setSectionsClickable(true);
+	mTableWidget->horizontalHeader()->setToolTip("Click a heading to sort the rows");
+	connect(mTableWidget->horizontalHeader(), &QHeaderView::sectionClicked, this, &ImportDataTypeWidget::sortByColumn);
 
 	mCheckBoxWidgetCT = this->createCheckbox("CT");
 	mCheckBoxWidgetPET = this->createCheckbox("PET");
 	mCheckBoxWidgetPETCT = this->createCheckbox("PET CT");
 
-	QString type, name;
 	for(unsigned i=0; i<mData.size(); ++i)
 	{
-		if(!mData[i])
-		{
-			CX_LOG_WARNING() << "ImportDataTypeWidget::ImportDataTypeWidget: No data";
-			continue;
-		}
-		type = mData[i]->getType();
-		name = mData[i]->getName();
-		QString space = mData[i]->getSpace();
-		//create point metric groups
-		if(type == PointMetric::getTypeName())
-		{
-			space = std::dynamic_pointer_cast<PointMetric>(mData[i])->getSpace().toString();
-			(mPointMetricGroups[space]).push_back(mData[i]);
-		}
-		//add image or mesh directly to the table
-		else
-		{
-
-			int newRowIndex = mTableWidget->rowCount();
-			mTableWidget->setRowCount(newRowIndex+1);
-			mTableWidget->setItem(newRowIndex, mImportColumn, this->createImportCheckbox());
-			mRowData.push_back(mData[i]);
-			mTableWidget->setItem(newRowIndex, mNumSlicesColumn, new QTableWidgetItem("1"));
-			mTableWidget->setItem(newRowIndex, mFilenameColumn, new QTableWidgetItem(name));
-			mTableWidget->setItem(newRowIndex, mTypeColumn, new QTableWidgetItem(type));
-		}
-		this->createDataSpecificGui(i, modalitySuggestion, subtype);
+		this->addDataRow(i);
 	}
 	this->addPointMetricGroupsToTable();
-	fitQTableWidgetHeightToRows(mTableWidget);
-
-	for (const DataPtr& data : mRowData)
-	{
-		mRowInfos.push_back(ImportSeriesSelection::createInfo(data));
-	}
-	mRecommended = ImportSeriesSelection::recommend(mRowInfos);
-	this->selectRecommended();
 
 	mPreview = new QLabel();
-	mPreview->setAlignment(Qt::AlignCenter);
+	mPreview->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
 	mPreview->setToolTip("Middle slice of the selected series");
+	mSelectionButtons = this->createSelectionButtons();
+	this->updateRecommendations();
 
 	//gui
 	QVBoxLayout *topLayout = new QVBoxLayout(this);
@@ -180,10 +193,9 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	gridLayout->addWidget(mParentCandidatesCB, 3, 1);
 	gridLayout->addWidget(new QLabel("Convert data to unsigned?"), 4, 0);
 	gridLayout->addWidget(mShouldConvertDataToUnsigned, 4,1);
-	gridLayout->addWidget(this->createSelectionButtons(), 5, 0, 1, 2);
-	gridLayout->addWidget(mTableWidget, 6, 0, 1, 2);
-	gridLayout->addWidget(mStackedWidgetImageParameters);
-	gridLayout->addWidget(mPreview, 8, 0, 1, 2);
+	gridLayout->addWidget(mSelectionButtons, 5, 0, 1, 2);
+	gridLayout->addWidget(this->createTableAndPreview(), 6, 0, 1, 2);
+	gridLayout->addWidget(mStackedWidgetImageParameters, 7, 0, 1, 2);
 	gridLayout->setSpacing(1);//Make Widget more compact
 
 	groupBox->setLayout(gridLayout);
@@ -199,6 +211,124 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	}
 }
 
+QWidget* ImportDataTypeWidget::createTableAndPreview()
+{
+	QWidget* retval = new QWidget(this);
+	QHBoxLayout* layout = new QHBoxLayout(retval);
+	layout->setMargin(0);
+	layout->addWidget(mTableWidget, 1);
+	layout->addWidget(mPreview, 0, Qt::AlignTop);
+	return retval;
+}
+
+void ImportDataTypeWidget::addDataRow(unsigned index)
+{
+	DataPtr data = mData[index];
+	if(!data)
+	{
+		CX_LOG_WARNING() << "ImportDataTypeWidget: No data";
+	}
+	else if(data->getType() == PointMetric::getTypeName())
+	{
+		QString space = std::dynamic_pointer_cast<PointMetric>(data)->getSpace().toString();
+		(mPointMetricGroups[space]).push_back(data);
+	}
+	else
+	{
+		mSettingSelection = true;
+		int newRowIndex = mTableWidget->rowCount();
+		mTableWidget->setRowCount(newRowIndex+1);
+		QTableWidgetItem* importItem = this->createImportCheckbox();
+		importItem->setData(rowDataRole, int(mRowData.size()));
+		mTableWidget->setItem(newRowIndex, mImportColumn, importItem);
+		mRowData.push_back(data);
+		mTableWidget->setItem(newRowIndex, mNumSlicesColumn, createNumberItem("1", 1));
+		mTableWidget->setItem(newRowIndex, mFilenameColumn, new SortableItem(data->getName()));
+		mTableWidget->setItem(newRowIndex, mTypeColumn, new SortableItem(data->getType()));
+	}
+	if (data)
+	{
+		this->createDataSpecificGui(index, mModalitySuggestion, mSubtype);
+	}
+	mSettingSelection = false;
+}
+
+void ImportDataTypeWidget::addData(DataPtr data)
+{
+	mData.push_back(data);
+	this->addDataRow(mData.size()-1);
+	this->updateRecommendations();
+	mSelectionButtons->setVisible(mRowData.size() > 1);
+	if (mSortColumn >= 0)
+	{
+		mTableWidget->sortItems(mSortColumn, mSortOrder);
+	}
+	if (mRowData.size() == 1)
+	{
+		mTableWidget->setCurrentCell(this->getTableRow(0), mFilenameColumn);
+	}
+	this->update();
+}
+
+void ImportDataTypeWidget::updateRecommendations()
+{
+	mRowInfos.clear();
+	for (const DataPtr& data : mRowData)
+	{
+		mRowInfos.push_back(ImportSeriesSelection::createInfo(data));
+	}
+	mRecommended = ImportSeriesSelection::recommend(mRowInfos);
+	if (mUserChangedSelection && !mRowData.empty())
+	{
+		std::vector<bool> selected = this->getRowSelection();
+		selected.back() = mRecommended.back().selected;
+		this->setRowsSelected(selected);
+		this->setRecommendationToolTips();
+	}
+	else
+	{
+		this->selectRecommended();
+	}
+	fitQTableWidgetHeightToRows(mTableWidget, 12);
+}
+
+void ImportDataTypeWidget::sortByColumn(int column)
+{
+	mSortOrder = ((column == mSortColumn) && (mSortOrder == Qt::AscendingOrder)) ? Qt::DescendingOrder : Qt::AscendingOrder;
+	mSortColumn = column;
+	mTableWidget->sortItems(mSortColumn, mSortOrder);
+	mTableWidget->horizontalHeader()->setSortIndicatorShown(true);
+	mTableWidget->horizontalHeader()->setSortIndicator(mSortColumn, mSortOrder);
+}
+
+void ImportDataTypeWidget::onItemChanged(QTableWidgetItem* item)
+{
+	if (!mSettingSelection && (item->column() == mImportColumn))
+	{
+		mUserChangedSelection = true;
+	}
+}
+
+int ImportDataTypeWidget::getRowDataIndex(int tableRow) const
+{
+	QTableWidgetItem* item = mTableWidget->item(tableRow, mImportColumn);
+	QVariant index = item ? item->data(rowDataRole) : QVariant();
+	return index.isValid() ? index.toInt() : -1;
+}
+
+int ImportDataTypeWidget::getTableRow(int rowDataIndex) const
+{
+	int retval = -1;
+	for (int row = 0; (row < mTableWidget->rowCount()) && (retval < 0); ++row)
+	{
+		if (this->getRowDataIndex(row) == rowDataIndex)
+		{
+			retval = row;
+		}
+	}
+	return retval;
+}
+
 QWidget* ImportDataTypeWidget::createSelectionButtons()
 {
 	QWidget* retval = new QWidget(this);
@@ -209,7 +339,11 @@ QWidget* ImportDataTypeWidget::createSelectionButtons()
 	QPushButton* recommended = new QPushButton("Recommended");
 	recommended->setToolTip("Select the largest series for each modality and frame of reference, "
 							"and skip series with very few slices");
-	connect(recommended, &QPushButton::clicked, this, &ImportDataTypeWidget::selectRecommended);
+	connect(recommended, &QPushButton::clicked, this, [=]()
+	{
+		mUserChangedSelection = false;
+		this->selectRecommended();
+	});
 	layout->addWidget(recommended);
 
 	QPushButton* all = new QPushButton("All");
@@ -227,7 +361,7 @@ QWidget* ImportDataTypeWidget::createSelectionButtons()
 
 QTableWidgetItem* ImportDataTypeWidget::createImportCheckbox()
 {
-	QTableWidgetItem* item = new QTableWidgetItem();
+	QTableWidgetItem* item = new SortableItem();
 	item->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
 	item->setCheckState(Qt::Checked);
 	return item;
@@ -236,41 +370,55 @@ QTableWidgetItem* ImportDataTypeWidget::createImportCheckbox()
 void ImportDataTypeWidget::selectRecommended()
 {
 	std::vector<bool> selected;
-	for (unsigned row = 0; row < mRowData.size(); ++row)
+	for (unsigned index = 0; index < mRowData.size(); ++index)
 	{
-		bool recommended = (row >= mRecommended.size()) || mRecommended[row].selected;
-		selected.push_back(recommended);
-		QString reason = (row < mRecommended.size()) ? mRecommended[row].reason : QString();
+		selected.push_back((index >= mRecommended.size()) || mRecommended[index].selected);
+	}
+	this->setRowsSelected(selected);
+	this->setRecommendationToolTips();
+}
+
+void ImportDataTypeWidget::setRecommendationToolTips()
+{
+	mSettingSelection = true;
+	for (unsigned index = 0; index < mRowData.size(); ++index)
+	{
+		int row = this->getTableRow(index);
+		QString reason = (index < mRecommended.size()) ? mRecommended[index].reason : QString();
 		mTableWidget->item(row, mImportColumn)->setToolTip(reason);
 		mTableWidget->item(row, mFilenameColumn)->setToolTip(reason);
 	}
-	this->setRowsSelected(selected);
+	mSettingSelection = false;
 }
 
 void ImportDataTypeWidget::selectAll()
 {
+	mUserChangedSelection = true;
 	this->setRowsSelected(std::vector<bool>(mRowData.size(), true));
 }
 
 void ImportDataTypeWidget::selectNone()
 {
+	mUserChangedSelection = true;
 	this->setRowsSelected(std::vector<bool>(mRowData.size(), false));
 }
 
 void ImportDataTypeWidget::setRowsSelected(const std::vector<bool>& selected)
 {
-	for (unsigned row = 0; (row < mRowData.size()) && (row < selected.size()); ++row)
+	mSettingSelection = true;
+	for (unsigned index = 0; (index < mRowData.size()) && (index < selected.size()); ++index)
 	{
-		mTableWidget->item(row, mImportColumn)->setCheckState(selected[row] ? Qt::Checked : Qt::Unchecked);
+		mTableWidget->item(this->getTableRow(index), mImportColumn)->setCheckState(selected[index] ? Qt::Checked : Qt::Unchecked);
 	}
+	mSettingSelection = false;
 }
 
 std::vector<bool> ImportDataTypeWidget::getRowSelection() const
 {
 	std::vector<bool> retval;
-	for (unsigned row = 0; row < mRowData.size(); ++row)
+	for (unsigned index = 0; index < mRowData.size(); ++index)
 	{
-		retval.push_back(mTableWidget->item(row, mImportColumn)->checkState() == Qt::Checked);
+		retval.push_back(mTableWidget->item(this->getTableRow(index), mImportColumn)->checkState() == Qt::Checked);
 	}
 	return retval;
 }
@@ -297,6 +445,7 @@ int ImportDataTypeWidget::findRow(DataPtr data) const
 void ImportDataTypeWidget::setData(std::vector<DataPtr> datas)
 {
 	mData = datas;
+	mUserChangedSelection = true;
 	std::vector<bool> selected;
 	for (const DataPtr& data : mRowData)
 	{
@@ -385,7 +534,10 @@ void ImportDataTypeWidget::createDataSpecificGui(int index, IMAGE_MODALITY modal
 	ImagePtr image = std::dynamic_pointer_cast<Image>(mData[index]);
 	if(image)
 	{
-		mTableWidget->setItem(mTableWidget->rowCount()-1, mSeriesNumColumn, new QTableWidgetItem(image->getDicomSeriesNumber()));
+		bool isNumber = false;
+		int seriesNumber = image->getDicomSeriesNumber().toInt(&isNumber);
+		QVariant sortKey = isNumber ? QVariant(seriesNumber) : QVariant(image->getDicomSeriesNumber());
+		mTableWidget->setItem(mTableWidget->rowCount()-1, mSeriesNumColumn, createNumberItem(image->getDicomSeriesNumber(), sortKey));
 		this->updateTableWithNumberOfSlices(image);
 		this->updateTableWithSliceSpacing(image);
 
@@ -433,6 +585,7 @@ void ImportDataTypeWidget::updateTableWithNumberOfSlices(ImagePtr image)
 	QString numSlices = QString::number(dims[2]);
 	QTableWidgetItem *tableItem = mTableWidget->item(mTableWidget->rowCount()-1, mNumSlicesColumn);
 	tableItem->setText(numSlices);
+	tableItem->setData(sortRole, dims[2]);
 }
 
 void ImportDataTypeWidget::updateTableWithSliceSpacing(ImagePtr image)
@@ -440,15 +593,20 @@ void ImportDataTypeWidget::updateTableWithSliceSpacing(ImagePtr image)
 	double spacing = image->getSpacing()[2];
 	QString spacingText;
 	spacingText.setNum(spacing, 'g', 2);
-	mTableWidget->setItem(mTableWidget->rowCount()-1, mSliceSpacingColumn, new QTableWidgetItem(spacingText+" mm"));
+	mTableWidget->setItem(mTableWidget->rowCount()-1, mSliceSpacingColumn, createNumberItem(spacingText+" mm", spacing));
 }
 
 void ImportDataTypeWidget::tableItemSelected(int currentRow, int currentColumn, int previousRow, int previousColumn)
 {
-	mStackedWidgetImageParameters->setCurrentIndex(currentRow);
+	int index = this->getRowDataIndex(currentRow);
+	if (index >= 0)
+	{
+		std::vector<DataPtr>::iterator iter = std::find(mData.begin(), mData.end(), mRowData[index]);
+		mStackedWidgetImageParameters->setCurrentIndex(int(iter - mData.begin()));
+	}
 	if (currentRow != previousRow)
 	{
-		this->updatePreview(currentRow);
+		this->updatePreview(index);
 	}
 }
 
@@ -526,8 +684,15 @@ void ImportDataTypeWidget::updateParentCandidatesComboBox()
 void ImportDataTypeWidget::importAllData()
 {
 	QString chosenParent = mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString();
-	std::vector<int> parents = ImportSeriesSelection::findParents(mRowInfos, this->getRowSelection());
+	std::vector<bool> selection = this->getRowSelection();
+	std::vector<int> parents = ImportSeriesSelection::findParents(mRowInfos, selection);
 	std::vector<QString> uids = this->getRowUids();
+	std::vector<QString>::iterator chosen = std::find(uids.begin(), uids.end(), chosenParent);
+	if ((chosen != uids.end()) && !selection[chosen - uids.begin()])
+	{
+		reportWarning(QString("The chosen parent %1 is not imported, so it is not used as parent").arg(chosenParent));
+		chosenParent = "";
+	}
 	for(unsigned i=0; i<mData.size(); ++i)
 	{
 		if(mData[i])
@@ -710,6 +875,7 @@ QString ImportDataTypeWidget::getInitialGuessForParentFrame()
 {
 	int candidateScore = 0;
 	QString bestCandidate;
+	std::vector<QString> ownUids = this->getRowUids();
 
 	for(unsigned i=0; i < mData.size(); ++i)
 	{
@@ -720,7 +886,8 @@ QString ImportDataTypeWidget::getInitialGuessForParentFrame()
 		for(iter= parentCandidates.begin(); iter != parentCandidates.end(); ++iter)
 		{
 			int similarity = similatiryMeasure(data->getUid(), iter->second);
-			if(similarity > candidateScore && !isSegmentation(iter->second))
+			bool isOwnData = std::find(ownUids.begin(), ownUids.end(), iter->second) != ownUids.end();
+			if(similarity > candidateScore && !isSegmentation(iter->second) && !isOwnData)
 			{
 				candidateScore = similarity;
 				bestCandidate = iter->first;
@@ -863,7 +1030,8 @@ QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 	simpleTableWidget->setRowCount(mTableWidget->rowCount());
 	for(int i = 0; i < mTableWidget->rowCount(); ++i)
 	{
-		ImagePtr image = std::dynamic_pointer_cast<Image>(mData[i]);
+		int index = this->getRowDataIndex(i);
+		ImagePtr image = (index >= 0) ? std::dynamic_pointer_cast<Image>(mRowData[index]) : ImagePtr();
 		QString modality;
 		if(image)
 			modality = enum2string(image->getModality());

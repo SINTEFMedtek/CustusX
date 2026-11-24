@@ -228,6 +228,15 @@ TEST_CASE("DicomConverter: one summary line per series", "[unit][org.custusx.cor
 					"missing image orientation, identity orientation used (12 files); missing Window Center (12 files)");
 }
 
+TEST_CASE("DicomConverter: only series with problems are logged", "[unit][org.custusx.core.filemanager]")
+{
+	CHECK(cx::DicomConverter::getSummaryLevel(true, "", false) == cx::DicomConverter::slNONE);
+	CHECK(cx::DicomConverter::getSummaryLevel(true, "", true) == cx::DicomConverter::slWARNING);
+	CHECK(cx::DicomConverter::getSummaryLevel(false, "no readable images", false) == cx::DicomConverter::slSKIPPED);
+	CHECK(cx::DicomConverter::getSummaryLevel(false, "no readable images", true) == cx::DicomConverter::slWARNING);
+	CHECK(cx::DicomConverter::getSummaryLevel(false, "gantry tilt 0.1", false) == cx::DicomConverter::slWARNING);
+}
+
 TEST_CASE("DicomImageReader: distance between frames", "[unit][org.custusx.core.filemanager]")
 {
 	QVector<double> x;

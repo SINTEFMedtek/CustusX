@@ -182,7 +182,7 @@ vtkImageDataPtr DicomImageReader::createVtkImageData()
 	const DiPixel *pixels = dicomImage.getInterData();
 	if (!pixels)
 	{
-		this->addWarning("no pixel data");
+		this->addNote("no pixel data");
 		return vtkImageDataPtr();
 	}
 

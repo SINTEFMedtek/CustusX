@@ -29,6 +29,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QTextStream>
 #include <QMessageBox>
 #include <QUrl>
+#include <QTimer>
+#include <QSplitter>
+#include "cxDICOMReader.h"
 #include "cxForwardDeclarations.h"
 #include "cxFileReaderWriterService.h"
 #include "cxVisServices.h"
@@ -214,6 +217,8 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	QPushButton *addMoreFilesButton = new QPushButton("Add more files...");
 	QHBoxLayout *buttonLayout = new QHBoxLayout();
 	QPushButton *importButton = new QPushButton("Import");
+	mImportButton = importButton;
+	mAddMoreFilesButton = addMoreFilesButton;
 	QPushButton *cancelButton = new QPushButton("Cancel");
 	buttonLayout->addWidget(importButton);
 	buttonLayout->addWidget(cancelButton);
@@ -225,7 +230,7 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	mTopLayout->addWidget(mStackedWidget);
 	mTopLayout->addStretch();
 
-	connect(addMoreFilesButton, &QPushButton::clicked, this, [=](){this->addMoreFilesButtonClicked();});
+	connect(addMoreFilesButton, &QPushButton::clicked, this, [=](){this->addMoreFilesButtonClicked(imUNKNOWN, istUNKNOWN, false, true);});
 	connect(importButton, &QPushButton::clicked, this, &ImportWidget::importButtonClicked);
 	connect(cancelButton, &QPushButton::clicked, this, &ImportWidget::cancelButtonClicked);
 	connect(this, &ImportWidget::finishedImporting, this, &ImportWidget::cleanUpAfterImport);
@@ -388,7 +393,7 @@ bool ImportWidget::shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM)
 	return fromUSB && !addedDICOM;
 }
 
-ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB)
+ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground)
 {
 	ImportDataTypeWidget *widget = NULL;
 	QStringList filenames;
@@ -406,6 +411,12 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 	{
 		QString filename = filenames[i];
 		QString fileType = mFileManager->getFileReaderName(filename);
+		if((fileType == "DICOMReader") && dicomInBackground)
+		{
+			mPendingDicomFolders << filename;
+			addedDICOM = true;
+			continue;
+		}
 		if(fileType == "DICOMReader")
 		{
 			if(addedDICOM)
@@ -432,7 +443,90 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 		QMessageBox::information(this, "DICOM not found", "No DICOM data was found");
 
 	this->generateParentCandidates();
+	if (!mPendingDicomFolders.empty() && !mDicomLoader)
+	{
+		this->startNextDicomFolder();
+	}
 	return widget;
+}
+
+void ImportWidget::startNextDicomFolder()
+{
+	QString folder = mPendingDicomFolders.takeFirst();
+	this->setLoading(true);
+	mCancelLoading = false;
+	mDicomLoader.reset(new DICOMReader(mVisServices->patient()));
+	mPendingSeries = mDicomLoader->startReadingSeries(folder);
+	mSeriesTotal = mPendingSeries.size();
+
+	mFileNames.push_back(folder);
+	std::vector<DataPtr> noData;
+	mLoadingWidget = new ImportDataTypeWidget(this, mVisServices, noData, mParentCandidates, folder);
+	int index = this->insertDataIntoTable(folder, noData);
+	mStackedWidget->insertWidget(index, mLoadingWidget);
+	mStackedWidget->setCurrentWidget(mLoadingWidget);
+	this->setStatus(mLoadingWidget, QString("reading 0/%1").arg(mSeriesTotal));
+	QTimer::singleShot(0, this, &ImportWidget::readNextSeries);
+}
+
+void ImportWidget::readNextSeries()
+{
+	if (mDicomLoader && mLoadingWidget && !mPendingSeries.empty() && !mCancelLoading)
+	{
+		ImagePtr image = mDicomLoader->readSeries(mPendingSeries.takeFirst(), []() { qApp->processEvents(); });
+		if (image && mLoadingWidget)
+		{
+			mLoadingWidget->addData(image);
+			mNotImportedData.push_back(image);
+		}
+		this->setStatus(mLoadingWidget, QString("reading %1/%2").arg(mSeriesTotal - mPendingSeries.size()).arg(mSeriesTotal));
+		QTimer::singleShot(0, this, &ImportWidget::readNextSeries);
+	}
+	else
+	{
+		this->finishDicomFolder();
+	}
+}
+
+void ImportWidget::finishDicomFolder()
+{
+	if (mDicomLoader)
+	{
+		mDicomLoader->finishReadingSeries();
+		mDicomLoader.reset();
+	}
+	this->setStatus(mLoadingWidget, "ok");
+	mLoadingWidget = NULL;
+	if (mCancelLoading)
+	{
+		mPendingDicomFolders.clear();
+	}
+	if (mPendingDicomFolders.empty())
+	{
+		this->setLoading(false);
+		this->generateParentCandidates();
+	}
+	else
+	{
+		this->startNextDicomFolder();
+	}
+}
+
+void ImportWidget::setLoading(bool loading)
+{
+	mImportButton->setEnabled(!loading);
+	mAddMoreFilesButton->setEnabled(!loading);
+	mImportButton->setToolTip(loading ? "Wait until all DICOM series are read" : "");
+}
+
+void ImportWidget::setStatus(QWidget* widget, QString status)
+{
+	int row = widget ? mStackedWidget->indexOf(widget) : -1;
+	QTableWidgetItem* item = (row >= 0) ? mTableWidget->item(row, 1) : NULL;
+	if (item)
+	{
+		item->setText(status);
+	}
 }
 
 QList<QUrl> ImportWidget::addSidebarPaths(QList<QUrl> urls, QStringList paths)
@@ -574,6 +668,8 @@ void ImportWidget::importButtonClicked()
 
 void ImportWidget::cancelButtonClicked()
 {
+	mCancelLoading = true;
+	mPendingDicomFolders.clear();
 	this->clearData();
 	emit finishedImporting();
 }
@@ -643,6 +739,11 @@ QStringList ImportWidget::openFileBrowserForSelectingFiles()
 	//https://www.qtcentre.org/threads/43841-QFileDialog-to-select-files-AND-folders
 	dialog.setOption(QFileDialog::DontUseNativeDialog, true);
 	dialog.setSidebarUrls(addSidebarPaths(dialog.sidebarUrls(), this->getUSBPaths()));
+	QListView* sidebar = dialog.findChild<QListView*>("sidebar");
+	if (sidebar)
+	{
+		sidebar->setMinimumWidth(std::max(150, sidebar->sizeHintForColumn(0) + 2*sidebar->frameWidth() + 10));
+	}
 	QListView *l = dialog.findChild<QListView*>("listView");
 	if (l)
 		l->setSelectionMode(QAbstractItemView::MultiSelection);

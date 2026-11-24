@@ -21,16 +21,23 @@ in each row decides which of them are imported.
   Series with fewer than 10 slices, like localizer or overview images, are not selected.
   Hold the mouse over a row to see why it was selected or not.
 * Use the **Recommended**, **All** and **None** buttons to change the selection quickly.
-* Click a row to see a preview of the middle slice of that series.
+* Click a row to see a preview of the middle slice of that series, next to the list.
+* Click a column heading to sort the series, and click it again to reverse the order.
+
+The series of a DICOM folder are added to the list while they are read, so you can look at them
+before all are read. The Status column shows how many have been read, and **Import** and
+**Add more files...** are available again when all series are read. **Cancel** stops the reading.
 
 Series that share a DICOM frame of reference, usually the CT series from one exam, are connected
 on import: the largest of them becomes the parent of the others, so they move together in
 registrations. The largest series gets the parent chosen in **Set parent**.
 
 No patient information is imported. The image name comes from the series description. The
-temporary DICOM database used while reading the files is deleted after the import. The DICOM
-import logs one line for each series that had problems, with the series number and description
-but without file paths.
+temporary DICOM database used while reading the files is deleted when the reading is finished or
+canceled, and a database left behind after a crash is deleted when the application starts. The
+DICOM import logs one warning for each series that had problems, with the series number and
+description but without file paths, and one summary line. Series without images, like reports, are
+only counted in the summary.
 
 File Parameters
 ===========================================================

@@ -40,14 +40,15 @@ public:
 	ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr services, std::vector<DataPtr> data, std::vector<DataPtr> &parentCandidates, QString filename, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN);
 	~ImportDataTypeWidget();
 
-	static QSize getQTableWidgetSize(QTableWidget *t);
-	static void fitQTableWidgetHeightToRows(QTableWidget *t);
+	static QSize getQTableWidgetSize(QTableWidget *t, int maxRows = -1);
+	static void fitQTableWidgetHeightToRows(QTableWidget *t, int maxVisibleRows = -1); ///< -1: room for all rows
 	static int findRowIndexContainingButton(QPushButton *button, QTableWidget *tableWidget);
 
 	//Functions used by SimpleImportDataDialog
 	QTableWidget* getSimpleTableWidget();
 	std::vector<DataPtr> getDatas() {return mData;};
 	void setData(std::vector<DataPtr> datas); ///< Also marks exactly these data for import
+	void addData(DataPtr data); ///< Adds a row, for series that are read after the widget is shown
 	bool isSelectedForImport(DataPtr data) const;
 
 	const int mCheckBoxCTColumn;
@@ -66,12 +67,20 @@ private slots:
 	void selectRecommended();
 	void selectAll();
 	void selectNone();
+	void sortByColumn(int column);
+	void onItemChanged(QTableWidgetItem* item);
 
 protected:
 	void setModality(ImagePtr image, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype = istUNKNOWN);
 	QTableWidgetItem *createCheckbox(QString text);
 
 private:
+	void addDataRow(unsigned index);
+	void updateRecommendations();
+	void setRecommendationToolTips();
+	int getRowDataIndex(int tableRow) const; ///< Index into mRowData, or -1 for rows without data
+	int getTableRow(int rowDataIndex) const;
+	QWidget* createTableAndPreview();
 	void createDataSpecificGui(int index, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype);
 	void updateTableWithNumberOfSlices(ImagePtr image);
 	void updateTableWithSliceSpacing(ImagePtr image);
@@ -114,6 +123,13 @@ private:
 	std::vector<ImportSeriesInfo> mRowInfos;
 	std::vector<ImportSeriesChoice> mRecommended;
 	QLabel* mPreview;
+	QWidget* mSelectionButtons;
+	IMAGE_MODALITY mModalitySuggestion;
+	IMAGE_SUBTYPE mSubtype;
+	bool mUserChangedSelection = false;
+	bool mSettingSelection = false;
+	int mSortColumn = -1;
+	Qt::SortOrder mSortOrder = Qt::AscendingOrder;
 	QString mFilename;
 	std::vector<DataPtr> &mParentCandidates;
 

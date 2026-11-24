@@ -196,6 +196,47 @@ TEST_CASE("DICOMReader: Imported series keep the DICOM frame of reference", "[in
 	CHECK_FALSE(image->getDicomFrameOfReferenceUid().isEmpty());
 }
 
+TEST_CASE("DICOMReader: Series read one at a time, and the temporary database is deleted", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	QString databaseDir;
+	{
+		DICOMReaderTest reader;
+		databaseDir = reader.getDICOMDatabaseDirectory();
+		QStringList series = reader.startReadingSeries(inputDicomDataDirectory);
+		REQUIRE(series.size() == 1);
+		CHECK(QDir(databaseDir).exists());
+
+		int files = 0;
+		cx::ImagePtr image = reader.readSeries(series[0], [&files]() { ++files; });
+		REQUIRE(image);
+		CHECK(files == 20);
+
+		reader.finishReadingSeries();
+		CHECK_FALSE(QDir(databaseDir).exists());
+
+		reader.startReadingSeries(inputDicomDataDirectory);
+		CHECK(QDir(databaseDir).exists());
+	}
+	CHECK_FALSE(QDir(databaseDir).exists());
+}
+
+TEST_CASE("DICOMReader: A database left behind by a crash is deleted", "[unit]")
+{
+	QString databaseDir;
+	{
+		DICOMReaderTest reader;
+		databaseDir = reader.getDICOMDatabaseDirectory();
+	}
+	QDir().mkpath(databaseDir);
+	QFile leftOver(databaseDir + "/ctkDICOM.sql");
+	REQUIRE(leftOver.open(QIODevice::WriteOnly));
+	leftOver.close();
+
+	DICOMReaderTest reader;
+	CHECK_FALSE(QDir(databaseDir).exists());
+}
+
 TEST_CASE("DICOMReader: Create and delete database files", "[unit]")
 {
 	DICOMReaderTest reader;

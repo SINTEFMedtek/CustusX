@@ -15,17 +15,21 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxFileReaderWriterService.h"
 #include "org_custusx_core_filemanager_Export.h"
 class QProgressDialog;
+#include <functional>
+#include <memory>
 
 typedef QSharedPointer<class ctkDICOMDatabase> ctkDICOMDatabasePtr;
 
 namespace cx {
+
+class DicomConverter;
 
 class org_custusx_core_filemanager_EXPORT DICOMReader : public FileReaderWriterImplService
 {
 public:
 	Q_INTERFACES(cx::FileReaderWriterService)
 	DICOMReader(PatientModelServicePtr patientModelService);
-	virtual ~DICOMReader() {}
+	virtual ~DICOMReader();
 
 	bool isNull(){return false;}
 
@@ -52,12 +56,16 @@ public:
 
 	virtual vtkImageDataPtr loadVtkImageData(QString filename);
 
+	QStringList startReadingSeries(QString fileName); ///< Finds the DICOM files and returns the uids of their series
+	ImagePtr readSeries(QString seriesUid, std::function<void()> fileCallback = std::function<void()>());
+	void finishReadingSeries(); ///< Logs a summary and deletes the temporary DICOM database
+
 protected:
 	std::vector<ImagePtr> importSeries(QString fileName, bool readBestSeries);
 	QString getBestDICOMSeries(ctkDICOMDatabasePtr database);
 	QStringList getAllDICOMSeries(ctkDICOMDatabasePtr database);
 	std::vector<ImagePtr> importBestSeries(ctkDICOMDatabasePtr database);
-	std::vector<ImagePtr> importAllSeries(ctkDICOMDatabasePtr database, QProgressDialog &progress);
+	std::vector<ImagePtr> importAllSeries(QStringList seriesUids);
 	void stopDCMTKMessages();
 	bool canReadDir(QString dirname, bool checkSubDirs);
 	bool canReadFile(QString filename);
@@ -70,6 +78,12 @@ protected:
 	void deleteDatabase(ctkDICOMDatabasePtr database);
 	QString setupDatabaseFiles();
 	void stopQtMessages(bool stopMessages);
+	void deleteDatabaseFolder(); ///< Also removes a database left behind by a crash
+
+	ctkDICOMDatabasePtr mSeriesDatabase;
+	std::shared_ptr<DicomConverter> mConverter;
+	int mSeriesCount = 0;
+	int mReadSeriesCount = 0;
 };
 
 } //cx

@@ -184,3 +184,61 @@ TEST_CASE("ImportDataTypeWidget: setData selects exactly the given data for impo
 	CHECK_FALSE(widget->isSelectedForImport(largest));
 
 }
+
+TEST_CASE("ImportDataTypeWidget: series added while reading are selected as recommended", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr smaller = createCTSeries(12);
+	cx::ImagePtr largest = createCTSeries(20);
+	ImportDataTypeWidgetVariables variables((std::vector<cx::DataPtr>()));
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	widget->addData(smaller);
+	CHECK(widget->isSelectedForImport(smaller));
+	widget->addData(largest);
+	CHECK_FALSE(widget->isSelectedForImport(smaller));
+	CHECK(widget->isSelectedForImport(largest));
+	CHECK(widget->getDatas().size() == 2);
+}
+
+TEST_CASE("ImportDataTypeWidget: a selection made by the user is kept when more series are read", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr smaller = createCTSeries(12);
+	cx::ImagePtr largest = createCTSeries(20);
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(smaller);
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+
+	widget->setData(std::vector<cx::DataPtr>());
+	widget->addData(largest);
+	CHECK_FALSE(widget->isSelectedForImport(smaller));
+	CHECK(widget->isSelectedForImport(largest));
+}
+
+TEST_CASE("ImportDataTypeWidget: sorting the rows keeps the selection of each series", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr largest = createCTSeries(20);
+	cx::ImagePtr overview = createCTSeries(2);
+	cx::ImagePtr smaller = createCTSeries(12);
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(largest);
+	datas.push_back(overview);
+	datas.push_back(smaller);
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+	QTableWidget* table = widget->findChild<QTableWidget*>();
+	REQUIRE(table);
+
+	int slicesColumn = 2;
+	emit table->horizontalHeader()->sectionClicked(slicesColumn);
+	CHECK(table->item(0, slicesColumn)->text() == "2");
+	CHECK(table->item(1, slicesColumn)->text() == "12");
+	CHECK(table->item(2, slicesColumn)->text() == "20");
+	emit table->horizontalHeader()->sectionClicked(slicesColumn);
+	CHECK(table->item(0, slicesColumn)->text() == "20");
+
+	CHECK(widget->isSelectedForImport(largest));
+	CHECK_FALSE(widget->isSelectedForImport(overview));
+	CHECK_FALSE(widget->isSelectedForImport(smaller));
+}
+
