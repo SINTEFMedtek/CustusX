@@ -45,13 +45,10 @@ ApplicationsParser::ApplicationsParser()
 	QStringList toolbars;
 	toolbars << standardToolbars << "Data" << "Help";
 	this->addToolbarsToDesktop(desktop, toolbars);
-	desktop.addPreset("active_mesh_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("volume_properties_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("slice_properties_widget", Qt::LeftDockWidgetArea, true);
+	desktop.addPreset("BrowserWidget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("dicom_widget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("export_data_widget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("import_widget", Qt::LeftDockWidgetArea, true);//The last one added becomes the active widget
-	desktop.addPreset("console_widget", Qt::LeftDockWidgetArea, false);
 	desktop.addPreset("help_widget", Qt::RightDockWidgetArea, false);
 	mWorkflowDefaultDesktops["PatientDataUid"] = desktop;
 	//-----------------------------------------------------
@@ -61,7 +58,7 @@ ApplicationsParser::ApplicationsParser()
 	toolbars.clear();
 	toolbars << standardToolbars << "RegistrationHistory" << "Help";
 	this->addToolbarsToDesktop(desktop, toolbars);
-	desktop.addPreset("console_widget", Qt::LeftDockWidgetArea, true);
+	desktop.addPreset("BrowserWidget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("org_custusx_registration_gui_widget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("registration_history_widget", Qt::LeftDockWidgetArea, false);
 	mWorkflowDefaultDesktops["RegistrationUid"] = desktop;
@@ -72,10 +69,7 @@ ApplicationsParser::ApplicationsParser()
 	toolbars.clear();
 	toolbars << standardToolbars << "Camera3DViews" << "Sampler" << "Help";
 	this->addToolbarsToDesktop(desktop, toolbars);
-	desktop.addPreset("active_mesh_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("volume_properties_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("slice_properties_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("console_widget", Qt::LeftDockWidgetArea, false);
+	desktop.addPreset("BrowserWidget", Qt::LeftDockWidgetArea, true);
 	mWorkflowDefaultDesktops["PreOpPlanningUid"] = desktop;
 	//-----------------------------------------------------
 
@@ -103,11 +97,7 @@ ApplicationsParser::ApplicationsParser()
 	toolbars.clear();
 	toolbars << standardToolbars << "Sampler" << "Help";
 	this->addToolbarsToDesktop(desktop, toolbars);
-	desktop.addPreset("active_mesh_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("volume_properties_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("slice_properties_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("metric_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("console_widget", Qt::LeftDockWidgetArea, false);
+	desktop.addPreset("BrowserWidget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("playback_widget", Qt::BottomDockWidgetArea, false);
 	mWorkflowDefaultDesktops["PostOpControllUid"] = desktop;
 	//-----------------------------------------------------

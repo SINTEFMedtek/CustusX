@@ -126,7 +126,11 @@ void BrowserWidget::createGUI()
 
 
 	mPropertiesWidget = new ReplacableContentWidget(this);
-	mPropertiesWidget->setWidgetDeleteOld(new QLabel("no\nproperties\nselected"));
+	QLabel* placeholder = new QLabel("Select an item to see its properties.");
+	placeholder->setWordWrap(true);
+	placeholder->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+	placeholder->setMargin(4);
+	mPropertiesWidget->setWidgetDeleteOld(placeholder);
 
 	layout->addWidget(this->createSettingsRow());
 

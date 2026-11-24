@@ -25,6 +25,11 @@ Lists the patient's data, the tools, the view groups and a few tools for working
 - **Metric tools** adds new metrics, and **Console** shows the log. **Clippers**, for managing the
   clippers, is hidden by default and can be turned on in the Browser settings.
 
+The Browser replaces the Volume, Slice, Mesh, Stream and Tool Properties widgets, the Eraser,
+Metrics, Navigation, Clipper, Console and Frame Tree widgets, so these are no longer listed in the Window menu.
+The workflow steps that used them show the Browser instead. **Extra Console** is still in the Window
+menu for a console that is always visible.
+
 Select an item to show its properties next to the tree. When the widget is taller than it is wide, the
 properties are shown below the tree instead. Images have an **Erase** tab under 3D.
 

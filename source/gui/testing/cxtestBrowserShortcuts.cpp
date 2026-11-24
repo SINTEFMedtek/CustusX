@@ -21,6 +21,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDataInterface.h"
 #include "cxImage.h"
 #include "cxtestUtilities.h"
+#include "cxDynamicMainWindowWidgets.h"
+#include <QMainWindow>
+#include <QMenu>
 
 namespace cxtest
 {
@@ -164,6 +167,30 @@ TEST_CASE("TreeRepository: one tree with the spaces, view groups and tool items"
 		inReference << node->getName();
 	}
 	CHECK(inReference.contains("Patient reference"));
+}
+
+TEST_CASE("DynamicMainWindowWidgets: widgets in the Browser are not in the Window menu", "[unit][gui]")
+{
+	QMainWindow mainWindow;
+	cx::DynamicMainWindowWidgets widgets(&mainWindow);
+	QWidget* shown = new QWidget;
+	shown->setObjectName("shown_widget");
+	shown->setWindowTitle("Shown");
+	QWidget* hidden = new QWidget;
+	hidden->setObjectName("hidden_widget");
+	hidden->setWindowTitle("Hidden");
+	widgets.addAsDockWidget(shown, "Group");
+	widgets.addAsDockWidget(hidden, "Group", NULL, false);
+
+	std::unique_ptr<QMenu> menu(widgets.createPopupMenu());
+	QStringList titles;
+	for (QAction* action : menu->actions().front()->menu()->actions())
+	{
+		titles << action->text();
+	}
+	CHECK(titles.contains("Shown"));
+	CHECK_FALSE(titles.contains("Hidden"));
+	CHECK(widgets.getDockWidget("Hidden"));
 }
 
 } // namespace cxtest

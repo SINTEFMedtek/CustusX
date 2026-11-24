@@ -13,6 +13,7 @@ class QToolBar;
 class QMenu;
 class QActionGroup;
 #include "cxStateService.h"
+#include "cxGuiExport.h"
 
 namespace cx
 {
@@ -27,13 +28,13 @@ struct Desktop;
  * \date Sep 08, 2014
  * \author Ole Vegard Solberg, SINTEF
  */
-class DynamicMainWindowWidgets : public QObject
+class cxGui_EXPORT DynamicMainWindowWidgets : public QObject
 {
 	Q_OBJECT
 
 public:
 	DynamicMainWindowWidgets(QMainWindow* mainWindow);
-	QDockWidget* addAsDockWidget(QWidget* widget, QString groupname, QObject* owningPlugin=NULL);
+	QDockWidget* addAsDockWidget(QWidget* widget, QString groupname, QObject* owningPlugin=NULL, bool shownInMenu=true);
 	void registerToolBar(QToolBar* toolbar, QString groupname = "Toolbars");
 	void owningServiceRemoved(QObject* service);
 	void hideAll();
@@ -59,6 +60,7 @@ private:
 		QString mGroup;
 		QString mName;
 		QObject* mOwningService; ///< the plugin object owning the widget, must follow lifetime of this plugin
+		bool mShownInMenu = true;
 	};
 	void restorePreset(const Desktop::Preset& preset);
 
