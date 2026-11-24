@@ -18,6 +18,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "igtlioSession.h"
 
 #include "cxNetworkHandler.h"
+#include <QElapsedTimer>
+#include <QThread>
+#include <QTcpServer>
 #include "cxtestReceiver.h"
 
 #include "cxLogger.h"
@@ -329,6 +332,86 @@ TEST_CASE("Connect/disconnect using NetworkHandler, use default network port", "
 	networkHandler->disconnectFromServer();
 	REQUIRE(client->GetConnector());
 	REQUIRE_FALSE(client->GetConnector()->IsConnected());
+}
+
+namespace
+{
+int findFreePort()
+{
+	QTcpServer server;
+	server.listen(QHostAddress::LocalHost, 0);
+	return server.serverPort();
+}
+
+bool waitFor(std::function<bool()> condition, int timeout_ms)
+{
+	QElapsedTimer timer;
+	timer.start();
+	while (!condition() && (timer.elapsed() < timeout_ms))
+	{
+		qApp->processEvents();
+		QThread::msleep(10);
+	}
+	return condition();
+}
+}
+
+TEST_CASE("NetworkHandler: tracking and video share one connection attempt, without waiting for a missing server", "[plugins][org.custusx.core.openigtlink3][integration]")
+{
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	int port = findFreePort();
+
+	QElapsedTimer timer;
+	timer.start();
+	networkHandler->acquireConnection("tracking", "127.0.0.1", port);
+	networkHandler->acquireConnection("video", "127.0.0.1", port);
+	CHECK(timer.elapsed() < 2000);
+	CHECK(logic->GetNumberOfConnectors() == 1);
+	CHECK(networkHandler->isConnecting("127.0.0.1", port));
+	CHECK_FALSE(networkHandler->isConnected());
+
+	networkHandler->releaseConnection("tracking");
+	CHECK(logic->GetNumberOfConnectors() == 1);
+	networkHandler->releaseConnection("video");
+	CHECK(logic->GetNumberOfConnectors() == 0);
+	CHECK_FALSE(networkHandler->isConnecting("127.0.0.1", port));
+}
+
+TEST_CASE("NetworkHandler: a connection to another server replaces the attempt", "[plugins][org.custusx.core.openigtlink3][integration]")
+{
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	int port = findFreePort();
+
+	networkHandler->acquireConnection("tracking", "127.0.0.1", port);
+	networkHandler->acquireConnection("video", "127.0.0.1", port + 1);
+	CHECK(logic->GetNumberOfConnectors() == 1);
+	CHECK(networkHandler->isConnecting("127.0.0.1", port + 1));
+	networkHandler->releaseConnection("tracking");
+	networkHandler->releaseConnection("video");
+	CHECK(logic->GetNumberOfConnectors() == 0);
+}
+
+TEST_CASE("NetworkHandler: connected() is emitted when the server answers", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+{
+	int port = findFreePort();
+	igtlioLogicPointer serverLogic = igtlioLogicPointer::New();
+	igtlioSessionPointer server = serverLogic->StartServer(port, IGTLIO_ASYNCHRONOUS);
+
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	int connectedCount = 0;
+	QObject::connect(networkHandler.get(), &cx::NetworkHandler::connected, [&connectedCount]() { ++connectedCount; });
+
+	networkHandler->acquireConnection("tracking", "127.0.0.1", port);
+	CHECK(connectedCount == 0);
+	CHECK(waitFor([&]() { serverLogic->PeriodicProcess(); return connectedCount > 0; }, 5000));
+	CHECK(networkHandler->isConnected());
+	CHECK_FALSE(networkHandler->isConnecting("127.0.0.1", port));
+
+	networkHandler->releaseConnection("tracking");
+	server->GetConnector()->Stop();
 }
 
 // Reused code from cxtestVideoGraphics

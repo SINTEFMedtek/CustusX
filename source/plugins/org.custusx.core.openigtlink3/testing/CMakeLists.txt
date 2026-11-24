@@ -33,7 +33,8 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}
       cxtestUtilities
       cxtestResourceVisualization
-      cxCatch)
+      cxCatch
+      Qt5::Network)
     cx_add_tests_to_catch(${TEST_LIB_NAME})
 
 endif(BUILD_TESTING)

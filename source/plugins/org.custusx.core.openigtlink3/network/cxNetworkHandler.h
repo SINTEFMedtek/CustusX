@@ -77,6 +77,7 @@ public:
 	virtual igtlioSessionPointer requestConnectToServer(std::string serverHost, int serverPort=-1, IGTLIO_SYNCHRONIZATION_TYPE sync=IGTLIO_BLOCKING, double timeout_s=5);
 	virtual void disconnectFromServer();
 	virtual bool isConnected() const;
+	bool isConnecting(QString serverHost, int serverPort) const; ///< A connector for this server is running, but not connected yet
 
 	/** Shared connection: connect for user (e.g. video or tracking) unless already connected. */
 	void acquireConnection(QString user, QString serverHost, int serverPort);
@@ -98,6 +99,7 @@ public slots:
 
 protected slots:
 	void onConnectionEvent(vtkObject* caller, void* connector, unsigned long event, void*);
+	void onConnectorEvent(vtkObject* caller, void* unused, unsigned long event, void*);
 	void onDeviceAddedOrRemoved(vtkObject* caller, void* connector, unsigned long event, void*callData);
 	void onDeviceReceived(vtkObject * caller_device, void * unknown, unsigned long event, void *);
 	void periodicProcess();
@@ -120,6 +122,8 @@ protected:
 	igtlioLogicPointer mLogic;
 	igtlioSessionPointer mSession;//, mSession2;
 	QSet<QString> mConnectionUsers;
+	QString mServerHost;
+	int mServerPort = -1;
 	QTimer *mTimer;
 
 	std::map<QString, SenderClockSynchronizer> mClockSynchronizers; ///< Per message type and device, as they may use different clocks

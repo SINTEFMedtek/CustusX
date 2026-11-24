@@ -97,12 +97,22 @@ bool NetworkHandler::isConnected() const
 void NetworkHandler::acquireConnection(QString user, QString serverHost, int serverPort)
 {
 	mConnectionUsers.insert(user);
-	if (!this->isConnected())
+	if (!this->isConnected() && !this->isConnecting(serverHost, serverPort))
 	{
-		this->disconnectFromServer(); // stop an earlier attempt that is still waiting for the server
+		this->disconnectFromServer(); // stop an earlier attempt to connect to another server
 		CX_LOG_INFO() << QString("NetworkHandler: Connecting to OpenIGTLink server %1:%2 for %3").arg(serverHost).arg(serverPort).arg(user);
-		this->requestConnectToServer(serverHost.toStdString(), serverPort);
+		mServerHost = serverHost;
+		mServerPort = serverPort;
+		// Without waiting: the connector keeps trying in its own thread, and connected() is emitted when it succeeds
+		this->requestConnectToServer(serverHost.toStdString(), serverPort, IGTLIO_ASYNCHRONOUS);
 	}
+}
+
+bool NetworkHandler::isConnecting(QString serverHost, int serverPort) const
+{
+	igtlioConnector* connector = mSession ? mSession->GetConnector() : NULL;
+	bool waiting = connector && (connector->GetState() == igtlioConnector::STATE_WAIT_CONNECTION);
+	return waiting && (serverHost == mServerHost) && (serverPort == mServerPort);
 }
 
 void NetworkHandler::releaseConnection(QString user)
@@ -116,13 +126,18 @@ void NetworkHandler::releaseConnection(QString user)
 
 void NetworkHandler::disconnectFromServer()
 {
-	if (mSession && mSession->GetConnector() && mSession->GetConnector()->GetState()!=igtlioConnector::STATE_OFF)
+	// Also a connector whose thread has not started yet, else two connectors would run at once
+	if (mSession && mSession->GetConnector())
 	{
-		CX_LOG_DEBUG() << "NetworkHandler: Disconnecting from server" << mSession->GetConnector()->GetName();
 		igtlioConnectorPointer connector = mSession->GetConnector();
+		if (connector->GetState() != igtlioConnector::STATE_OFF)
+		{
+			CX_LOG_DEBUG() << "NetworkHandler: Disconnecting from server" << connector->GetName();
+		}
 		connector->Stop();
 		mLogic->RemoveConnector(connector);
 	}
+	mSession = igtlioSessionPointer();
 	// if (mSession2->GetConnector() && mSession2->GetConnector()->GetState()!=igtlioConnector::STATE_OFF)
 	// {
 		// CX_LOG_DEBUG() << "NetworkHandler: Disconnecting from server" << mSession2->GetConnector()->GetName();
@@ -393,12 +408,28 @@ void NetworkHandler::saveThreadResult(ThreadResult &threadResult)
 void NetworkHandler::onConnectionEvent(vtkObject* caller, void* connector, unsigned long event , void*)
 {
 	Q_UNUSED(caller);
-	Q_UNUSED(connector);
-	if (event==igtlioLogic::ConnectionAddedEvent)
+	igtlioConnector* added = reinterpret_cast<igtlioConnector*>(connector);
+	if ((event==igtlioLogic::ConnectionAddedEvent) && added)
+	{
+		// Emitting connected() here, before the connection exists, let a connect request start a second connector
+		qvtkConnect(added, igtlioConnector::ConnectedEvent, this, SLOT(onConnectorEvent(vtkObject*, void*, unsigned long, void*)));
+		qvtkConnect(added, igtlioConnector::DisconnectedEvent, this, SLOT(onConnectorEvent(vtkObject*, void*, unsigned long, void*)));
+	}
+	if (event==igtlioLogic::ConnectionAboutToBeRemovedEvent)
+	{
+		emit disconnected();
+	}
+}
+
+void NetworkHandler::onConnectorEvent(vtkObject* caller, void* unused, unsigned long event, void*)
+{
+	Q_UNUSED(caller);
+	Q_UNUSED(unused);
+	if (event == igtlioConnector::ConnectedEvent)
 	{
 		emit connected();
 	}
-	if (event==igtlioLogic::ConnectionAboutToBeRemovedEvent)
+	else if (event == igtlioConnector::DisconnectedEvent)
 	{
 		emit disconnected();
 	}
