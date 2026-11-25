@@ -605,14 +605,22 @@ void BrowserWidget::addViewGroupActions(QMenu* menu, std::vector<TreeNodePtr> no
 
 void BrowserWidget::onNodeCollapsed(const QModelIndex & index)
 {
-	mExpanded.removeAll(mModel->getNodeFromIndex(index)->getUid());
+	if (!mExpanding)
+	{
+		QString uid = mModel->getNodeFromIndex(index)->getUid();
+		mExpanded.remove(uid);
+		mCollapsed.insert(uid);
+	}
 }
 
 void BrowserWidget::onNodeExpanded(const QModelIndex & index)
 {
-	QString uid = mModel->getNodeFromIndex(index)->getUid();
-	if (!mExpanded.contains(uid))
-		mExpanded.push_back(uid);
+	if (!mExpanding)
+	{
+		QString uid = mModel->getNodeFromIndex(index)->getUid();
+		mCollapsed.remove(uid);
+		mExpanded.insert(uid);
+	}
 }
 
 BrowserWidget::~BrowserWidget()
@@ -631,35 +639,20 @@ void BrowserWidget::prePaintEvent()
 	this->resetView();
 }
 
-void BrowserWidget::expandDefault(QModelIndex index)
+void BrowserWidget::expandNodes(QModelIndex index)
 {
 	TreeNodePtr node = mModel->getNodeFromIndex(index);
-	if (!node->isDefaultExpanded())
-		return;
-
-	mTreeView->expand(index);
-
-	int rc = mModel->rowCount(index);
-	for (int r=0; r<rc; ++r)
+	QString uid = node->getUid();
+	bool userChoice = mExpanded.contains(uid) || mCollapsed.contains(uid);
+	bool defaultExpanded = !userChoice && node->isDefaultExpanded();
+	if (index.isValid() && BrowserShortcuts::shouldExpand(defaultExpanded, mExpanded.contains(uid), mCollapsed.contains(uid)))
 	{
-		QModelIndex child = mModel->index(r, 0, index);
-		this->expandDefault(child);
+		mTreeView->expand(index);
 	}
-}
-
-void BrowserWidget::expandRestore(QModelIndex index)
-{
-	TreeNodePtr node = mModel->getNodeFromIndex(index);
-	if (index.isValid() && !mExpanded.contains(node->getUid()))
-		return;
-
-	mTreeView->expand(index);
-
 	int rc = mModel->rowCount(index);
 	for (int r=0; r<rc; ++r)
 	{
-		QModelIndex child = mModel->index(r, 0, index);
-		this->expandRestore(child);
+		this->expandNodes(mModel->index(r, 0, index));
 	}
 }
 
@@ -686,16 +679,16 @@ bool BrowserWidget::setCurrentNode(QString uid, QModelIndex index)
 void BrowserWidget::resetView()
 {
 
-	if (mExpanded.empty())
+	mExpanding = true;
+	this->expandNodes(QModelIndex());
+	mExpanding = false;
+	if (!mColumnsFitted)
 	{
-		this->expandDefault(QModelIndex());
-
-		for (unsigned i=0; i<mModel->columnCount(); ++i)
+		for (int i=0; i<mModel->columnCount(); ++i)
+		{
 			mTreeView->resizeColumnToContents(i);
-	}
-	else
-	{
-		this->expandRestore(QModelIndex());
+		}
+		mColumnsFitted = true;
 	}
 
 	this->setCurrentNode(mActiveNodeUid, QModelIndex());
@@ -705,6 +698,8 @@ void BrowserWidget::resetView()
 void BrowserWidget::onLoaded()
 {
 	mExpanded.clear();
+	mCollapsed.clear();
+	mColumnsFitted = false;
 	this->setModified();
 }
 

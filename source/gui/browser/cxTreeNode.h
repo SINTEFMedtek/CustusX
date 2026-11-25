@@ -79,7 +79,7 @@ public:
 	virtual QString getUid() const;
 	virtual QString getName() const { return mBase->getName(); }
 	virtual QString getType() const;
-	virtual TreeNodePtr getParent() const { return mBase->getParent(); }
+	virtual TreeNodePtr getParent() const;
 	virtual bool isVisibleNode() const { return mBase->isVisibleNode(); }
 	virtual void activate() { mBase->activate(); }
 	virtual QIcon getIcon() const { return mBase->getIcon(); }
@@ -91,7 +91,7 @@ public:
 	virtual void setColor(QColor color) { mBase->setColor(color); }
 	virtual bool  useColoredName() const { return mBase->useColoredName(); }
 	virtual QVariant getFont() const { return mBase->getFont(); }
-	virtual bool isDefaultExpanded() const { return mBase->isDefaultExpanded(); }
+	virtual bool isDefaultExpanded() const;
 
 	virtual bool isRemovable() const { return mBase->isRemovable(); }
 	virtual void remove() { mBase->remove(); }
@@ -105,6 +105,9 @@ private:
 	mutable std::vector<TreeNodeWeakPtr> mVisibleChildren;
 	mutable bool mVisibleChildrenSet;
 	mutable TreeNodeWeakPtr mVisibleParent;
+	mutable TreeNodeWeakPtr mParent;
+	mutable bool mParentSet = false;
+	mutable int mDefaultExpanded = -1; ///< -1: not set
 	void clearCache();
 
 	TreeNodePtr mBase;

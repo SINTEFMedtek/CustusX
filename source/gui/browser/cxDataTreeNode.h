@@ -49,6 +49,7 @@ public:
 	virtual void remove();
 
 private:
+	bool isInParentCycle() const; ///< True if following the parents leads back to this data
 	void onRegistrationChanged();
 	DataPtr mData;
 	QString mParentSpace;

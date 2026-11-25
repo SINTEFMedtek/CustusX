@@ -21,6 +21,14 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDataInterface.h"
 #include "cxImage.h"
 #include "cxtestUtilities.h"
+#include "cxtestSessionStorageTestFixture.h"
+#include "cxPatientModelService.h"
+#include "cxRegistrationTransform.h"
+#include "cxTreeItemModel.h"
+#include "cxBrowserWidget.h"
+#include <QTreeView>
+#include <QApplication>
+#include "cxXmlOptionItem.h"
 #include "cxDynamicMainWindowWidgets.h"
 #include <QMainWindow>
 #include <QMenu>
@@ -194,3 +202,116 @@ TEST_CASE("DynamicMainWindowWidgets: widgets in the Browser are not in the Windo
 }
 
 } // namespace cxtest
+
+namespace
+{
+QStringList getTreeNames(QAbstractItemModel* model, QModelIndex parent = QModelIndex())
+{
+	QStringList retval;
+	for (int row = 0; row < model->rowCount(parent); ++row)
+	{
+		for (int column = 0; column < model->columnCount(parent); ++column)
+		{
+			QModelIndex index = model->index(row, column, parent);
+			QString name = model->data(index, Qt::DisplayRole).toString();
+			if (!name.isEmpty())
+			{
+				retval << name;
+			}
+			retval << getTreeNames(model, index);
+		}
+	}
+	return retval;
+}
+
+QModelIndex findIndex(QAbstractItemModel* model, QString name, QModelIndex parent = QModelIndex())
+{
+	QModelIndex retval;
+	for (int row = 0; (row < model->rowCount(parent)) && !retval.isValid(); ++row)
+	{
+		QModelIndex index = model->index(row, 0, parent);
+		retval = (model->data(index, Qt::DisplayRole).toString() == name) ? index : findIndex(model, name, index);
+	}
+	return retval;
+}
+
+void repaint(QWidget* widget)
+{
+	for (int i = 0; i < 5; ++i)
+	{
+		widget->repaint();
+		qApp->processEvents();
+	}
+}
+
+}
+
+TEST_CASE("Browser: data added after the user expanded a node starts expanded", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::ImagePtr first = cxtest::Utilities::create3DImage();
+	first->setName("first");
+	fixture.mServices->patient()->insertData(first);
+	cx::BrowserWidget browser(NULL, fixture.mServices);
+	browser.show();
+	repaint(&browser);
+	QTreeView* tree = browser.findChild<QTreeView*>();
+	REQUIRE(tree);
+	QModelIndex firstIndex = findIndex(tree->model(), "first");
+	REQUIRE(firstIndex.isValid());
+	tree->collapse(firstIndex.parent());
+	tree->expand(firstIndex.parent());
+
+	cx::ImagePtr second = cxtest::Utilities::create3DImage();
+	second->setName("second");
+	second->get_rMd_History()->setParentSpace(first->getUid());
+	fixture.mServices->patient()->insertData(second);
+	cx::ImagePtr third = cxtest::Utilities::create3DImage();
+	third->setName("third");
+	third->get_rMd_History()->setParentSpace(second->getUid());
+	fixture.mServices->patient()->insertData(third);
+	repaint(&browser);
+
+	CHECK(tree->isExpanded(findIndex(tree->model(), "first")));
+	CHECK(tree->isExpanded(findIndex(tree->model(), "second")));
+	QModelIndex thirdIndex = findIndex(tree->model(), "third");
+	REQUIRE(thirdIndex.isValid());
+
+	tree->collapse(findIndex(tree->model(), "first"));
+	fixture.mServices->patient()->insertData(cxtest::Utilities::create3DImage());
+	repaint(&browser);
+	CHECK_FALSE(tree->isExpanded(findIndex(tree->model(), "first")));
+	tree->expand(findIndex(tree->model(), "first"));
+	CHECK(tree->isExpanded(findIndex(tree->model(), "second")));
+}
+
+TEST_CASE("Browser: data whose parents lead back to itself are shown", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::ImagePtr first = cxtest::Utilities::create3DImage();
+	first->setName("first");
+	cx::ImagePtr second = cxtest::Utilities::create3DImage();
+	second->setName("second");
+	first->get_rMd_History()->setParentSpace(second->getUid());
+	second->get_rMd_History()->setParentSpace(first->getUid());
+	fixture.mServices->patient()->insertData(first);
+	fixture.mServices->patient()->insertData(second);
+
+	cx::TreeItemModel model(cx::XmlOptionFile(), fixture.mServices);
+	model.update();
+	QStringList names = getTreeNames(&model);
+	CHECK(names.contains("first"));
+	CHECK(names.contains("second"));
+}
+
+TEST_CASE("BrowserShortcuts: nodes are expanded by default unless the user collapsed them", "[unit][gui]")
+{
+	CHECK(cx::BrowserShortcuts::shouldExpand(true, false, false));
+	CHECK_FALSE(cx::BrowserShortcuts::shouldExpand(true, false, true));
+	CHECK(cx::BrowserShortcuts::shouldExpand(false, true, false));
+	CHECK_FALSE(cx::BrowserShortcuts::shouldExpand(false, false, false));
+}

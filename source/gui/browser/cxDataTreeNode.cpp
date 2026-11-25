@@ -16,6 +16,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxStreamPropertiesWidget.h"
 #include "cxDataBasicInfoWidget.h"
 #include <memory>
+#include <set>
 #include "cxPatientModelService.h"
 #include "cxDefinitions.h"
 #include "cxData.h"
@@ -101,7 +102,7 @@ TreeNodePtr DataTreeNode::getParent() const
 	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
 	ToolPtr probe = stream ? stream->getProbeTool() : ToolPtr();
 	TreeNodePtr retval = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
-	if (!retval && mData->getParentSpace().isEmpty())
+	if (!retval && (mData->getParentSpace().isEmpty() || this->isInParentCycle()))
 	{
 		retval = this->repo()->getNode(CoordinateSystem(csREF).toString());
 	}
@@ -114,6 +115,18 @@ TreeNodePtr DataTreeNode::getParent() const
 		}
 	}
 	return retval;
+}
+
+bool DataTreeNode::isInParentCycle() const
+{
+	std::set<QString> visited;
+	DataPtr current = mData;
+	while (current && !visited.count(current->getUid()))
+	{
+		visited.insert(current->getUid());
+		current = this->getServices()->patient()->getData(current->getParentSpace());
+	}
+	return current && (current->getUid() == mData->getUid());
 }
 
 void DataTreeNode::activate()

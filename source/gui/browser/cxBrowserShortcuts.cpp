@@ -147,4 +147,9 @@ Qt::Orientation BrowserShortcuts::splitterOrientationForSize(QSize size)
 	return retval;
 }
 
+bool BrowserShortcuts::shouldExpand(bool defaultExpanded, bool userExpanded, bool userCollapsed)
+{
+	return userExpanded || (defaultExpanded && !userCollapsed);
+}
+
 } // namespace cx

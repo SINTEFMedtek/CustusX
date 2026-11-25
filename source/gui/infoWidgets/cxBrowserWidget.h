@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXBROWSERWIDGET_H_
 
 #include "cxBaseWidget.h"
+#include <QSet>
 #include <memory>
 #include <vector>
 #include "cxForwardDeclarations.h"
@@ -77,11 +78,10 @@ protected:
 private:
   void createGUI();
   void onCurrentItemChanged();
-  void expandDefault(QModelIndex index);
+  void expandNodes(QModelIndex index); ///< Expands the nodes expanded by default or by the user, except those the user collapsed
   void onLoaded();
   void onNodeCollapsed(const QModelIndex & index);
   void onNodeExpanded(const QModelIndex & index);
-  void expandRestore(QModelIndex index);
   bool setCurrentNode(QString uid, QModelIndex index);
   bool handleKeyPress(QKeyEvent* event);
   void onDoubleClicked(const QModelIndex& index);
@@ -117,7 +117,10 @@ private:
   XmlOptionFile mOptions;
 
   StringPropertyPtr mFilterSelector;
-  QList<QString> mExpanded;
+  QSet<QString> mExpanded;
+  QSet<QString> mCollapsed;
+  bool mExpanding = false;
+  bool mColumnsFitted = false;
   QString mActiveNodeUid;
   BrowserUndoStack mUndo;
   QPointer<QShortcut> mFocusShortcut;

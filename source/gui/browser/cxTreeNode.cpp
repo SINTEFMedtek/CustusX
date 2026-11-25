@@ -28,6 +28,28 @@ void CachedTreeNode::clearCache()
 	mVisibleParent.reset();
 	mVisibleChildren.clear();
 	mVisibleChildrenSet = false;
+	mParent.reset();
+	mParentSet = false;
+	mDefaultExpanded = -1;
+}
+
+TreeNodePtr CachedTreeNode::getParent() const
+{
+	if (!mParentSet)
+	{
+		mParent = mBase->getParent();
+		mParentSet = true;
+	}
+	return mParent.lock();
+}
+
+bool CachedTreeNode::isDefaultExpanded() const
+{
+	if (mDefaultExpanded < 0)
+	{
+		mDefaultExpanded = mBase->isDefaultExpanded() ? 1 : 0;
+	}
+	return mDefaultExpanded == 1;
 }
 
 QString CachedTreeNode::getUid() const
