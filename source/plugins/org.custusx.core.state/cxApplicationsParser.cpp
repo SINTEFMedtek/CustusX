@@ -46,7 +46,6 @@ ApplicationsParser::ApplicationsParser()
 	toolbars << standardToolbars << "Data" << "Help";
 	this->addToolbarsToDesktop(desktop, toolbars);
 	desktop.addPreset("dicom_widget", Qt::LeftDockWidgetArea, true);
-	desktop.addPreset("export_data_widget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("import_widget", Qt::LeftDockWidgetArea, true);
 	desktop.addPreset("BrowserWidget", Qt::LeftDockWidgetArea, true);//The last one added becomes the active widget
 	desktop.addPreset("help_widget", Qt::RightDockWidgetArea, false);
