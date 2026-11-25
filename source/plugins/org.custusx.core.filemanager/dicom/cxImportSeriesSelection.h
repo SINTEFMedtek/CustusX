@@ -24,6 +24,7 @@ struct org_custusx_core_filemanager_EXPORT ImportSeriesInfo
 {
 	bool isImage = false;
 	QString modality;
+	bool isPetCT = false; ///< The CT of a PET/CT exam
 	QString frameOfReferenceUid;
 	int slices = 0;
 	double voxels = 0;
@@ -33,6 +34,13 @@ struct org_custusx_core_filemanager_EXPORT ImportSeriesChoice
 {
 	bool selected = true;
 	QString reason;
+};
+
+struct org_custusx_core_filemanager_EXPORT ImportCtPetChoice
+{
+	int thoraxCt = -1;
+	int petCt = -1;
+	int pet = -1;
 };
 
 /**
@@ -46,13 +54,18 @@ public:
 	static const int mMinimumSlices = 10;
 
 	static ImportSeriesInfo createInfo(DataPtr data);
+	static std::vector<ImportSeriesInfo> createInfos(const std::vector<DataPtr>& datas);
 	static std::vector<ImportSeriesChoice> recommend(const std::vector<ImportSeriesInfo>& series); ///< Largest series per modality and frame of reference
-	static std::vector<int> findParents(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected); ///< Index of the parent series, or -1
+	static std::vector<int> findParents(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected); ///< Index of the parent series, or -1. See the user manual.
+	static ImportCtPetChoice chooseCtAndPet(const std::vector<ImportSeriesInfo>& series); ///< Among the recommended series. Indices are -1 if not found
 	static QString resolveParent(int row, QString chosenParent, const std::vector<QString>& uids, const std::vector<int>& parents); ///< Parent uid for a row, never a cycle
 
 private:
 	static std::map<QString, std::vector<int> > groupImages(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& include, bool byModality);
 	static int findLargest(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices);
+	static int findPreferredParent(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< Largest CT that is not a PET CT, else largest CT, else largest
+	static int findPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet);
+	static void setParents(std::vector<int>& parents, const std::vector<int>& indices, int root);
 	static int countImages(const std::vector<ImportSeriesInfo>& series);
 };
 

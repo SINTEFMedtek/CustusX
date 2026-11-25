@@ -30,8 +30,11 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QMessageBox>
 #include <QUrl>
 #include <QTimer>
+#include <QProgressBar>
 #include <QSplitter>
 #include "cxDICOMReader.h"
+#include "cxImportPreview.h"
+#include "cxImportSeriesSelection.h"
 #include "cxForwardDeclarations.h"
 #include "cxFileReaderWriterService.h"
 #include "cxVisServices.h"
@@ -78,6 +81,13 @@ SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWi
 	connect(mSimpleTableWidget, &QTableWidget::cellChanged, this, &SimpleImportDataDialog::cellChangedSlot);
 
 	layout->addWidget(mSimpleTableWidget, 1);
+	mPreview = new QLabel(this);
+	mPreview->setAlignment(Qt::AlignCenter);
+	mPreview->setToolTip("Middle slice of the clicked series");
+	layout->addWidget(mPreview);
+	connect(mSimpleTableWidget, &QTableWidget::cellClicked, this, [=](int row, int) { this->showPreview(row); });
+	this->checkSuggestedTypes();
+	this->showPreview(0);
 
 	QPushButton* importButton = new QPushButton("Import", this);
 	QPushButton* cancelButton = new QPushButton("Cancel", this);
@@ -118,6 +128,31 @@ void SimpleImportDataDialog::cellChangedSlot(int row, int column)
 			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETColumn)->setCheckState(Qt::Unchecked);
 		}
 	}
+}
+
+void SimpleImportDataDialog::checkSuggestedTypes()
+{
+	ImportCtPetChoice choice = ImportSeriesSelection::chooseCtAndPet(ImportSeriesSelection::createInfos(mImportDataTypeWidget->getDatas()));
+	int rows = mSimpleTableWidget->rowCount();
+	if ((choice.thoraxCt >= 0) && (choice.thoraxCt < rows))
+	{
+		mSimpleTableWidget->item(choice.thoraxCt, mImportDataTypeWidget->mCheckBoxCTColumn)->setCheckState(Qt::Checked);
+	}
+	if ((choice.pet >= 0) && (choice.pet < rows))
+	{
+		mSimpleTableWidget->item(choice.pet, mImportDataTypeWidget->mCheckBoxPETColumn)->setCheckState(Qt::Checked);
+	}
+	if ((choice.petCt >= 0) && (choice.petCt < rows))
+	{
+		mSimpleTableWidget->item(choice.petCt, mImportDataTypeWidget->mCheckBoxPETCTColumn)->setCheckState(Qt::Checked);
+	}
+}
+
+void SimpleImportDataDialog::showPreview(int row)
+{
+	std::vector<DataPtr> datas = mImportDataTypeWidget->getDatas();
+	bool hasRow = (row >= 0) && (row < int(datas.size()));
+	ImportPreview::showPreview(mPreview, hasRow ? datas[row] : DataPtr());
 }
 
 std::vector<DataPtr> SimpleImportDataDialog::getSelectedData()
@@ -225,6 +260,12 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	buttonLayout->addWidget(addMoreFilesButton);
 	buttonLayout->addStretch();
 	mTopLayout->addLayout(buttonLayout);
+	mProgressLabel = new QLabel();
+	mProgressBar = new QProgressBar();
+	mProgressLabel->hide();
+	mProgressBar->hide();
+	mTopLayout->addWidget(mProgressLabel);
+	mTopLayout->addWidget(mProgressBar);
 	mTopLayout->addWidget(new QLabel("Supports: "+this->generateFileTypeFilter()));
 	mTopLayout->addWidget(mTableWidget);
 	mTopLayout->addWidget(mStackedWidget);
@@ -237,7 +278,7 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 
 	QAction* addMoreFilesButtonClickedAction = new QAction("AddMoreFilesButtonClickedAction", this);
 	this->addAction(addMoreFilesButtonClickedAction);
-	connect(addMoreFilesButtonClickedAction, &QAction::triggered, this, [=](){this->addMoreFilesButtonClicked();});
+	connect(addMoreFilesButtonClickedAction, &QAction::triggered, this, [=](){this->addMoreFilesButtonClicked(imUNKNOWN, istUNKNOWN, false, true);});
 
 	//Create actions for setting CT and PET modality, used by Fraxinus
 	QAction* addFilesForImportWithDialogAction = new QAction("AddFilesForImportWithDialogAction", this);
@@ -306,83 +347,40 @@ void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modality
 bool ImportWidget::tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget)
 {
 	std::vector<DataPtr> datas = widget->getDatas();
-
-	std::vector<ImagePtr> images;
+	bool allImages = true;
 	for(DataPtr& data : datas)
 	{
-		ImagePtr image = std::dynamic_pointer_cast<Image>(data);
-		if(!image)
-			return false;
-		images.push_back(image);
+		allImages = allImages && std::dynamic_pointer_cast<Image>(data);
 	}
+	ImportCtPetChoice choice = ImportSeriesSelection::chooseCtAndPet(ImportSeriesSelection::createInfos(datas));
+	PatientModelServicePtr patient = mVisServices->patient();
+	bool hasThoraxCt = bool(patient->getImage(imCT, istTHORAX_CT));
+	bool hasPet = patient->getImage(imCT, istPET_CT) || patient->getImage(imPET, istPET);
 
-	// Case 1: Single CT series
-	if(images.size() == 1 && images[0]->getModality() == imCT)
+	std::vector<DataPtr> chosen;
+	if (allImages && (choice.pet < 0) && (choice.thoraxCt >= 0) && !hasThoraxCt)
 	{
-		if(mVisServices->patient()->getImage(imCT, istTHORAX_CT))
-			return false;
-		images[0]->setModality(imCT);
-		images[0]->setImageType(istTHORAX_CT);
-		widget->setData(datas);
-		return true;
+		this->setImageType(datas[choice.thoraxCt], imCT, istTHORAX_CT, chosen);
 	}
-
-	// Case 2: Three series - one PET and two CT; match CT with same slice count as PET → PET CT
-	if(images.size() == 3)
+	else if (allImages && (choice.pet >= 0) && (choice.petCt >= 0) && (choice.thoraxCt >= 0) && !hasThoraxCt && !hasPet)
 	{
-		ImagePtr petImage;
-		std::vector<ImagePtr> ctImages;
-
-		for(ImagePtr& image : images)
-		{
-			if(image->getModality() == imPET)
-				petImage = image;
-			else if(image->getModality() == imCT)
-				ctImages.push_back(image);
-		}
-
-		if(petImage && ctImages.size() == 2)
-		{
-			if(mVisServices->patient()->getImage(imCT, istTHORAX_CT)
-			        || mVisServices->patient()->getImage(imCT, istPET_CT)
-			        || mVisServices->patient()->getImage(imPET, istPET))
-				return false;
-
-			int petDims[3];
-			petImage->getBaseVtkImageData()->GetDimensions(petDims);
-
-			int ct0Dims[3], ct1Dims[3];
-			ctImages[0]->getBaseVtkImageData()->GetDimensions(ct0Dims);
-			ctImages[1]->getBaseVtkImageData()->GetDimensions(ct1Dims);
-
-			ImagePtr petCtImage, plainCtImage;
-			if(ct0Dims[2] == petDims[2] && ct1Dims[2] != petDims[2])
-			{
-				petCtImage = ctImages[0];
-				plainCtImage = ctImages[1];
-			}
-			else if(ct1Dims[2] == petDims[2] && ct0Dims[2] != petDims[2])
-			{
-				petCtImage = ctImages[1];
-				plainCtImage = ctImages[0];
-			}
-			else
-			{
-				return false;
-			}
-
-			petImage->setModality(imPET);
-			petImage->setImageType(istPET);
-			petCtImage->setModality(imCT);
-			petCtImage->setImageType(istPET_CT);
-			plainCtImage->setModality(imCT);
-			plainCtImage->setImageType(istTHORAX_CT);
-			widget->setData(datas);
-			return true;
-		}
+		this->setImageType(datas[choice.pet], imPET, istPET, chosen);
+		this->setImageType(datas[choice.petCt], imCT, istPET_CT, chosen);
+		this->setImageType(datas[choice.thoraxCt], imCT, istTHORAX_CT, chosen);
 	}
+	if (!chosen.empty())
+	{
+		widget->setData(chosen);
+	}
+	return !chosen.empty();
+}
 
-	return false;
+void ImportWidget::setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen)
+{
+	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+	image->setModality(modality);
+	image->setImageType(subtype);
+	chosen.push_back(data);
 }
 
 bool ImportWidget::shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM)
@@ -397,7 +395,9 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 {
 	ImportDataTypeWidget *widget = NULL;
 	QStringList filenames;
-	if(fromUSB)
+	if(this->isReadingDicom())
+		filenames.clear();
+	else if(fromUSB)
 		filenames = this->getUSBPaths();
 	else
 		filenames = this->openFileBrowserForSelectingFiles();
@@ -455,17 +455,22 @@ void ImportWidget::startNextDicomFolder()
 	QString folder = mPendingDicomFolders.takeFirst();
 	this->setLoading(true);
 	mCancelLoading = false;
-	mDicomLoader.reset(new DICOMReader(mVisServices->patient()));
-	mPendingSeries = mDicomLoader->startReadingSeries(folder);
+	mDicomLoader.reset(new DICOMReader(mVisServices->patient(), false));
+	mPendingSeries = mDicomLoader->startReadingSeries(folder, [this](QString text, int value, int maximum)
+	{
+		return this->showProgress(text, value, maximum);
+	});
 	mSeriesTotal = mPendingSeries.size();
-
-	mFileNames.push_back(folder);
-	std::vector<DataPtr> noData;
-	mLoadingWidget = new ImportDataTypeWidget(this, mVisServices, noData, mParentCandidates, folder);
-	int index = this->insertDataIntoTable(folder, noData);
-	mStackedWidget->insertWidget(index, mLoadingWidget);
-	mStackedWidget->setCurrentWidget(mLoadingWidget);
-	this->setStatus(mLoadingWidget, QString("reading 0/%1").arg(mSeriesTotal));
+	if (!mCancelLoading)
+	{
+		mFileNames.push_back(folder);
+		std::vector<DataPtr> noData;
+		mLoadingWidget = new ImportDataTypeWidget(this, mVisServices, noData, mParentCandidates, folder);
+		int index = this->insertDataIntoTable(folder, noData);
+		mStackedWidget->insertWidget(index, mLoadingWidget);
+		mStackedWidget->setCurrentWidget(mLoadingWidget);
+		this->setStatus(mLoadingWidget, QString("reading 0/%1").arg(mSeriesTotal));
+	}
 	QTimer::singleShot(0, this, &ImportWidget::readNextSeries);
 }
 
@@ -479,7 +484,9 @@ void ImportWidget::readNextSeries()
 			mLoadingWidget->addData(image);
 			mNotImportedData.push_back(image);
 		}
-		this->setStatus(mLoadingWidget, QString("reading %1/%2").arg(mSeriesTotal - mPendingSeries.size()).arg(mSeriesTotal));
+		int read = mSeriesTotal - mPendingSeries.size();
+		this->setStatus(mLoadingWidget, QString("reading %1/%2").arg(read).arg(mSeriesTotal));
+		this->showProgress(QString("Reading DICOM series %1 of %2...").arg(read + 1).arg(mSeriesTotal), read, mSeriesTotal);
 		QTimer::singleShot(0, this, &ImportWidget::readNextSeries);
 	}
 	else
@@ -495,7 +502,8 @@ void ImportWidget::finishDicomFolder()
 		mDicomLoader->finishReadingSeries();
 		mDicomLoader.reset();
 	}
-	this->setStatus(mLoadingWidget, "ok");
+	bool hasData = mLoadingWidget && !mLoadingWidget->getDatas().empty();
+	this->setStatus(mLoadingWidget, hasData ? "ok" : "no images");
 	mLoadingWidget = NULL;
 	if (mCancelLoading)
 	{
@@ -512,8 +520,26 @@ void ImportWidget::finishDicomFolder()
 	}
 }
 
+bool ImportWidget::showProgress(QString text, int value, int maximum)
+{
+	mProgressLabel->setText(text);
+	mProgressBar->setMaximum(maximum);
+	mProgressBar->setValue(value);
+	mProgressLabel->show();
+	mProgressBar->show();
+	qApp->processEvents();
+	return !mCancelLoading;
+}
+
 void ImportWidget::setLoading(bool loading)
 {
+	mProgressLabel->setVisible(loading && !mProgressLabel->text().isEmpty());
+	mProgressBar->setVisible(loading && (mProgressBar->maximum() > 0));
+	if (!loading)
+	{
+		mProgressLabel->clear();
+		mProgressBar->reset();
+	}
 	mImportButton->setEnabled(!loading);
 	mAddMoreFilesButton->setEnabled(!loading);
 	mImportButton->setToolTip(loading ? "Wait until all DICOM series are read" : "");
@@ -659,11 +685,24 @@ void ImportWidget::showProgressDialog(QProgressDialog &progress)
 
 void ImportWidget::importButtonClicked()
 {
-	this->clearData();
-	emit readyToImport();
-	emit finishedImporting();
+	if (!this->isReadingDicom())
+	{
+		this->clearData();
+		emit readyToImport();
+		emit finishedImporting();
 
-	mVisServices->session()->save();//AutoSave
+		mVisServices->session()->save();//AutoSave
+	}
+}
+
+bool ImportWidget::isReadingDicom() const
+{
+	bool retval = bool(mDicomLoader);
+	if (retval)
+	{
+		reportWarning("Wait until the DICOM series are read, or press Cancel");
+	}
+	return retval;
 }
 
 void ImportWidget::cancelButtonClicked()

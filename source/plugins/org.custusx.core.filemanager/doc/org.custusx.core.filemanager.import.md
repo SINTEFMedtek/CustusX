@@ -25,12 +25,26 @@ in each row decides which of them are imported.
 * Click a column heading to sort the series, and click it again to reverse the order.
 
 The series of a DICOM folder are added to the list while they are read, so you can look at them
-before all are read. The Status column shows how many have been read, and **Import** and
-**Add more files...** are available again when all series are read. **Cancel** stops the reading.
+before all are read. A progress bar in the widget, and the Status column, show how far the reading
+has come. **Import** and **Add more files...** are available again when all series are read.
+**Cancel** stops the reading.
 
-Series that share a DICOM frame of reference, usually the CT series from one exam, are connected
-on import: the largest of them becomes the parent of the others, so they move together in
-registrations. The largest series gets the parent chosen in **Set parent**.
+The import actions used by Fraxinus read all series first. Fraxinus then marks the thorax CT, and
+for a PET/CT exam the PET and the CT of the PET/CT exam, among the recommended series, so overview
+images and extra series don't stop this. When this is not possible, the dialog for choosing the
+series is opened with the best guess already marked, and with a preview of the clicked series.
+
+The series selected for import are connected, so they move together in registrations:
+
+* Series that share a DICOM frame of reference, like the series of one exam, get the largest of
+  them as parent. A CT is preferred, so a PET is placed under the CT from the same PET/CT exam.
+* Then the largest series of each modality is the parent of the other series of that modality,
+  for example all CTs under one CT and all MRs under one MR.
+* The largest CT, not counting the CT of a PET/CT exam, is the parent of the other modalities.
+  Without a CT, the largest series is used. This top series gets the parent chosen in
+  **Set parent**.
+
+Registering a series moves the series and the series under it, not its parent.
 
 No patient information is imported. The image name comes from the series description. The
 temporary DICOM database used while reading the files is deleted when the reading is finished or

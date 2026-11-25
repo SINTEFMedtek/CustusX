@@ -120,7 +120,7 @@ TEST_CASE("ImportSeriesSelection: data that are not images are always selected",
 	CHECK(choices[2].selected);
 }
 
-TEST_CASE("ImportSeriesSelection: series in the same frame of reference get the largest as parent", "[unit][org.custusx.core.filemanager]")
+TEST_CASE("ImportSeriesSelection: series get the largest series of the same modality as parent, and the largest CT is on top", "[unit][org.custusx.core.filemanager]")
 {
 	std::vector<cx::ImportSeriesInfo> series;
 	series.push_back(createSeries("CT", "for1", 100));
@@ -135,9 +135,23 @@ TEST_CASE("ImportSeriesSelection: series in the same frame of reference get the 
 	CHECK(parents[0] == 1);
 	CHECK(parents[1] == -1);
 	CHECK(parents[2] == 1);
-	CHECK(parents[3] == -1);
-	CHECK(parents[4] == -1);
-	CHECK(parents[5] == -1);
+	CHECK(parents[3] == 1);
+	CHECK(parents[4] == 1);
+	CHECK(parents[5] == 1);
+}
+
+TEST_CASE("ImportSeriesSelection: without a CT the largest series is on top", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("MR", "for1", 100));
+	series.push_back(createSeries("PET", "for2", 50));
+	series.push_back(createSeries("MR", "for3", 40));
+	std::vector<bool> selected(series.size(), true);
+
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, selected);
+	CHECK(parents[0] == -1);
+	CHECK(parents[1] == 0);
+	CHECK(parents[2] == 0);
 }
 
 TEST_CASE("ImportSeriesSelection: series not selected for import get no children", "[unit][org.custusx.core.filemanager]")
@@ -155,6 +169,74 @@ TEST_CASE("ImportSeriesSelection: series not selected for import get no children
 	CHECK(parents[0] == 2);
 	CHECK(parents[1] == -1);
 	CHECK(parents[2] == -1);
+}
+
+TEST_CASE("ImportSeriesSelection: a PET stays under the CT of its own exam", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("PET", "petExam", 200, 200));
+	series.push_back(createSeries("CT", "petExam", 300, 512));
+	series.push_back(createSeries("CT", "thoraxExam", 250, 512));
+	series[1].isPetCT = true;
+	std::vector<bool> selected(series.size(), true);
+
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, selected);
+	CHECK(parents[0] == 1);
+	CHECK(parents[1] == 2);
+	CHECK(parents[2] == -1);
+}
+
+TEST_CASE("ImportSeriesSelection: the CT and PET series are found among overview images", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "thoraxExam", 2));
+	series.push_back(createSeries("CT", "thoraxExam", 300));
+	series.push_back(createSeries("CT", "thoraxExam", 150));
+	series.push_back(createSeries("PET", "petExam", 200, 200));
+	series.push_back(createSeries("CT", "petExam", 250));
+	series.push_back(createSeries("CT", "petExam", 3));
+
+	cx::ImportCtPetChoice choice = cx::ImportSeriesSelection::chooseCtAndPet(series);
+	CHECK(choice.thoraxCt == 1);
+	CHECK(choice.pet == 3);
+	CHECK(choice.petCt == 4);
+}
+
+TEST_CASE("ImportSeriesSelection: without a frame of reference the PET CT has the slice count of the PET", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("PET", "", 200, 200));
+	series.push_back(createSeries("CT", "", 200));
+	series.push_back(createSeries("CT", "", 300));
+
+	cx::ImportCtPetChoice choice = cx::ImportSeriesSelection::chooseCtAndPet(series);
+	CHECK(choice.pet == 0);
+	CHECK(choice.petCt == 1);
+	CHECK(choice.thoraxCt == 2);
+}
+
+TEST_CASE("ImportSeriesSelection: the PET CT is found also when it shares the frame of reference of the thorax CT", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("PET", "session", 200, 200));
+	series.push_back(createSeries("CT", "session", 200, 256));
+	series.push_back(createSeries("CT", "session", 400, 512));
+
+	cx::ImportCtPetChoice choice = cx::ImportSeriesSelection::chooseCtAndPet(series);
+	CHECK(choice.pet == 0);
+	CHECK(choice.petCt == 1);
+	CHECK(choice.thoraxCt == 2);
+}
+
+TEST_CASE("ImportSeriesSelection: no thorax CT is chosen when two exams are possible", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "exam1", 300));
+	series.push_back(createSeries("CT", "exam2", 300));
+
+	cx::ImportCtPetChoice choice = cx::ImportSeriesSelection::chooseCtAndPet(series);
+	CHECK(choice.thoraxCt == -1);
+	CHECK(choice.pet == -1);
 }
 
 TEST_CASE("ImportSeriesSelection: info is read from the image", "[unit][org.custusx.core.filemanager]")

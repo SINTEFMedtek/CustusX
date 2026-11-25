@@ -28,7 +28,7 @@ class org_custusx_core_filemanager_EXPORT DICOMReader : public FileReaderWriterI
 {
 public:
 	Q_INTERFACES(cx::FileReaderWriterService)
-	DICOMReader(PatientModelServicePtr patientModelService);
+	DICOMReader(PatientModelServicePtr patientModelService, bool deleteLeftoverDatabases = true); ///< false for a reader created while another may be reading
 	virtual ~DICOMReader();
 
 	bool isNull(){return false;}
@@ -56,7 +56,8 @@ public:
 
 	virtual vtkImageDataPtr loadVtkImageData(QString filename);
 
-	QStringList startReadingSeries(QString fileName); ///< Finds the DICOM files and returns the uids of their series
+	typedef std::function<bool(QString text, int value, int maximum)> ProgressCallback; ///< Returns false to cancel
+	QStringList startReadingSeries(QString fileName, ProgressCallback progress = ProgressCallback()); ///< Finds the DICOM files and returns the uids of their series. Shows a progress dialog without a callback
 	ImagePtr readSeries(QString seriesUid, std::function<void()> fileCallback = std::function<void()>());
 	void finishReadingSeries(); ///< Logs a summary and deletes the temporary DICOM database
 
@@ -69,8 +70,8 @@ protected:
 	void stopDCMTKMessages();
 	bool canReadDir(QString dirname, bool checkSubDirs);
 	bool canReadFile(QString filename);
-	void addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString folder, QProgressDialog &progress);
-	QStringList findAllSubfoldersWithDicomFiles(QString folder, QProgressDialog &progress);
+	void addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString folder, ProgressCallback progress, int value, int maximum);
+	QStringList findAllSubfoldersWithDicomFiles(QString folder, ProgressCallback progress);
 	QStringList findAllSubDirs(QString folder);
 	void indexingCompleteSlot(int patientsAdded, int studiesAdded, int seriesAdded, int imagesAdded);
 	QString getDICOMDatabaseDirectory();
@@ -78,10 +79,11 @@ protected:
 	void deleteDatabase(ctkDICOMDatabasePtr database);
 	QString setupDatabaseFiles();
 	void stopQtMessages(bool stopMessages);
-	void deleteDatabaseFolder(); ///< Also removes a database left behind by a crash
+	void deleteLeftoverDatabases(); ///< Databases left behind by a crash
 
 	ctkDICOMDatabasePtr mSeriesDatabase;
 	std::shared_ptr<DicomConverter> mConverter;
+	QStringList mDatabaseFolders; ///< One folder for each reading, so readers don't delete each other's database
 	int mSeriesCount = 0;
 	int mReadSeriesCount = 0;
 };

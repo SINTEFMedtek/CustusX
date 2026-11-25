@@ -53,8 +53,8 @@ namespace
 class DICOMReaderTest : public cx::DICOMReader
 {
 public:
-	DICOMReaderTest() :
-		DICOMReader(cx::PatientModelService::getNullObject())
+	explicit DICOMReaderTest(bool deleteLeftoverDatabases = true) :
+		DICOMReader(cx::PatientModelService::getNullObject(), deleteLeftoverDatabases)
 	{
 //		cx::PatientModelServicePtr patientModelService = cx::PatientModelService::getNullObject();
 	}
@@ -219,6 +219,22 @@ TEST_CASE("DICOMReader: Series read one at a time, and the temporary database is
 		CHECK(QDir(databaseDir).exists());
 	}
 	CHECK_FALSE(QDir(databaseDir).exists());
+}
+
+TEST_CASE("DICOMReader: Two readers don't delete each other's database", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	DICOMReaderTest first;
+	QStringList series = first.startReadingSeries(inputDicomDataDirectory);
+	REQUIRE(series.size() == 1);
+
+	DICOMReaderTest second(false);
+	second.startReadingSeries(inputDicomDataDirectory);
+	second.finishReadingSeries();
+
+	CHECK(first.readSeries(series[0]));
+	first.finishReadingSeries();
+	CHECK_FALSE(QDir(first.getDICOMDatabaseDirectory()).exists());
 }
 
 TEST_CASE("DICOMReader: A database left behind by a crash is deleted", "[unit]")

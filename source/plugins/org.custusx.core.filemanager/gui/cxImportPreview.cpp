@@ -12,6 +12,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <algorithm>
 #include <vtkImageData.h>
+#include <QLabel>
+#include <QPixmap>
+#include "cxImage.h"
 
 namespace cx
 {
@@ -52,6 +55,21 @@ QImage ImportPreview::createMiddleSlice(vtkImageDataPtr image, double windowWidt
 		}
 	}
 	return retval;
+}
+
+void ImportPreview::showPreview(QLabel* label, DataPtr data)
+{
+	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+	if (image)
+	{
+		int maxSize = 256;
+		QImage preview = createMiddleSlice(image->getBaseVtkImageData(), image->getInitialWindowWidth(), image->getInitialWindowLevel(), maxSize);
+		label->setPixmap(QPixmap::fromImage(preview));
+	}
+	else
+	{
+		label->clear();
+	}
 }
 
 void ImportPreview::getSliceRange(vtkImageDataPtr image, int slice, double* range)

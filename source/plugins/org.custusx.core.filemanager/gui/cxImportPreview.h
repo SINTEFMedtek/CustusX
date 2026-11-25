@@ -14,6 +14,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "org_custusx_core_filemanager_Export.h"
 #include <QImage>
 #include "vtkForwardDeclarations.h"
+#include "cxForwardDeclarations.h"
+class QLabel;
 
 namespace cx
 {
@@ -27,6 +29,7 @@ class org_custusx_core_filemanager_EXPORT ImportPreview
 {
 public:
 	static QImage createMiddleSlice(vtkImageDataPtr image, double windowWidth, double windowLevel, int maxSize);
+	static void showPreview(QLabel* label, DataPtr data); ///< Clears the label if data is not an image
 
 private:
 	static void getSliceRange(vtkImageDataPtr image, int slice, double* range);

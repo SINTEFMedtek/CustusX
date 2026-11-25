@@ -194,8 +194,9 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	gridLayout->addWidget(new QLabel("Convert data to unsigned?"), 4, 0);
 	gridLayout->addWidget(mShouldConvertDataToUnsigned, 4,1);
 	gridLayout->addWidget(mSelectionButtons, 5, 0, 1, 2);
-	gridLayout->addWidget(this->createTableAndPreview(), 6, 0, 1, 2);
+	gridLayout->addWidget(mTableWidget, 6, 0, 1, 2);
 	gridLayout->addWidget(mStackedWidgetImageParameters, 7, 0, 1, 2);
+	gridLayout->addWidget(mPreview, 8, 0, 1, 2);
 	gridLayout->setSpacing(1);//Make Widget more compact
 
 	groupBox->setLayout(gridLayout);
@@ -209,16 +210,6 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	{
 		mTableWidget->setCurrentCell(0, mFilenameColumn);
 	}
-}
-
-QWidget* ImportDataTypeWidget::createTableAndPreview()
-{
-	QWidget* retval = new QWidget(this);
-	QHBoxLayout* layout = new QHBoxLayout(retval);
-	layout->setMargin(0);
-	layout->addWidget(mTableWidget, 1);
-	layout->addWidget(mPreview, 0, Qt::AlignTop);
-	return retval;
 }
 
 void ImportDataTypeWidget::addDataRow(unsigned index)
@@ -272,11 +263,7 @@ void ImportDataTypeWidget::addData(DataPtr data)
 
 void ImportDataTypeWidget::updateRecommendations()
 {
-	mRowInfos.clear();
-	for (const DataPtr& data : mRowData)
-	{
-		mRowInfos.push_back(ImportSeriesSelection::createInfo(data));
-	}
+	mRowInfos = ImportSeriesSelection::createInfos(mRowData);
 	mRecommended = ImportSeriesSelection::recommend(mRowInfos);
 	if (mUserChangedSelection && !mRowData.empty())
 	{
@@ -481,21 +468,10 @@ std::vector<QString> ImportDataTypeWidget::getRowUids() const
 
 void ImportDataTypeWidget::updatePreview(int row)
 {
-	ImagePtr image;
-	if ((row >= 0) && (row < int(mRowData.size())))
+	if (mPreview)
 	{
-		image = std::dynamic_pointer_cast<Image>(mRowData[row]);
-	}
-	if (mPreview && image)
-	{
-		int previewSize = 256;
-		QImage preview = ImportPreview::createMiddleSlice(image->getBaseVtkImageData(), image->getInitialWindowWidth(),
-														  image->getInitialWindowLevel(), previewSize);
-		mPreview->setPixmap(QPixmap::fromImage(preview));
-	}
-	else if (mPreview)
-	{
-		mPreview->clear();
+		bool hasRow = (row >= 0) && (row < int(mRowData.size()));
+		ImportPreview::showPreview(mPreview, hasRow ? mRowData[row] : DataPtr());
 	}
 }
 
@@ -685,7 +661,8 @@ void ImportDataTypeWidget::importAllData()
 {
 	QString chosenParent = mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString();
 	std::vector<bool> selection = this->getRowSelection();
-	std::vector<int> parents = ImportSeriesSelection::findParents(mRowInfos, selection);
+	// The types may have been changed since the rows were added
+	std::vector<int> parents = ImportSeriesSelection::findParents(ImportSeriesSelection::createInfos(mRowData), selection);
 	std::vector<QString> uids = this->getRowUids();
 	std::vector<QString>::iterator chosen = std::find(uids.begin(), uids.end(), chosenParent);
 	if ((chosen != uids.end()) && !selection[chosen - uids.begin()])
@@ -709,7 +686,6 @@ void ImportDataTypeWidget::importAllData()
 
 void ImportDataTypeWidget::applyParentTransformImport()
 {
-	CX_LOG_DEBUG() << "applyParentTransformImport()";
 
 	QString parentId = (mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString());
 	DataPtr parent = mServices->patient()->getData(parentId);
@@ -743,7 +719,6 @@ void ImportDataTypeWidget::applyParentTransformImport()
 
 void ImportDataTypeWidget::applyConversionLPS()
 {
-	CX_LOG_DEBUG() << "applyConversionLPS()";
 
 	std::vector<DataPtr>::iterator it = mData.begin();
 	for(;it!=mData.end(); ++it)
@@ -773,7 +748,6 @@ void ImportDataTypeWidget::applyConversionLPS()
 
 void ImportDataTypeWidget::applyConversionToUnsigned()
 {
-	CX_LOG_DEBUG() << "applyConversionToUnsigned()";
 
 	std::vector<DataPtr>::iterator it = mData.begin();
 	for(;it!=mData.end(); ++it)
@@ -1007,6 +981,12 @@ bool ImportDataTypeWidget::isSegmentation(QString filename)
 	return false;
 }
 
+QString ImportDataTypeWidget::getItemText(int row, int column) const
+{
+	QTableWidgetItem* item = mTableWidget->item(row, column);
+	return item ? item->text() : QString();
+}
+
 QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 {
 	QTableWidget* simpleTableWidget = new QTableWidget();
@@ -1027,19 +1007,19 @@ QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 		simpleTableWidget->setGeometry(primaryScreen->geometry());
 
 
-	simpleTableWidget->setRowCount(mTableWidget->rowCount());
-	for(int i = 0; i < mTableWidget->rowCount(); ++i)
+	simpleTableWidget->setRowCount(mRowData.size());
+	for(unsigned i = 0; i < mRowData.size(); ++i)
 	{
-		int index = this->getRowDataIndex(i);
-		ImagePtr image = (index >= 0) ? std::dynamic_pointer_cast<Image>(mRowData[index]) : ImagePtr();
+		int row = this->getTableRow(i);
+		ImagePtr image = std::dynamic_pointer_cast<Image>(mRowData[i]);
 		QString modality;
 		if(image)
 			modality = enum2string(image->getModality());
 
-		simpleTableWidget->setItem(i, 0, new QTableWidgetItem(mTableWidget->item(i, mSeriesNumColumn)->text()));
-		simpleTableWidget->setItem(i, 1, new QTableWidgetItem(mTableWidget->item(i, mFilenameColumn)->text()));
-		simpleTableWidget->setItem(i, 2, new QTableWidgetItem(mTableWidget->item(i, mNumSlicesColumn)->text()));
-		simpleTableWidget->setItem(i, 3, new QTableWidgetItem(mTableWidget->item(i, mSliceSpacingColumn)->text()));
+		simpleTableWidget->setItem(i, 0, new QTableWidgetItem(this->getItemText(row, mSeriesNumColumn)));
+		simpleTableWidget->setItem(i, 1, new QTableWidgetItem(this->getItemText(row, mFilenameColumn)));
+		simpleTableWidget->setItem(i, 2, new QTableWidgetItem(this->getItemText(row, mNumSlicesColumn)));
+		simpleTableWidget->setItem(i, 3, new QTableWidgetItem(this->getItemText(row, mSliceSpacingColumn)));
 		simpleTableWidget->setItem(i, 4, new QTableWidgetItem(modality));
 		simpleTableWidget->setItem(i, mCheckBoxCTColumn, new QTableWidgetItem(*mCheckBoxWidgetCT));
 		simpleTableWidget->setItem(i, mCheckBoxPETColumn, new QTableWidgetItem(*mCheckBoxWidgetPET));

@@ -27,9 +27,20 @@ ImportSeriesInfo ImportSeriesSelection::createInfo(DataPtr data)
 		image->getBaseVtkImageData()->GetDimensions(dims);
 		retval.isImage = true;
 		retval.modality = enum2string(image->getModality());
+		retval.isPetCT = (image->getImageType() == istPET_CT);
 		retval.frameOfReferenceUid = image->getDicomFrameOfReferenceUid();
 		retval.slices = dims[2];
 		retval.voxels = double(dims[0]) * double(dims[1]) * double(dims[2]);
+	}
+	return retval;
+}
+
+std::vector<ImportSeriesInfo> ImportSeriesSelection::createInfos(const std::vector<DataPtr>& datas)
+{
+	std::vector<ImportSeriesInfo> retval;
+	for (const DataPtr& data : datas)
+	{
+		retval.push_back(createInfo(data));
 	}
 	return retval;
 }
@@ -73,17 +84,127 @@ std::vector<ImportSeriesChoice> ImportSeriesSelection::recommend(const std::vect
 std::vector<int> ImportSeriesSelection::findParents(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected)
 {
 	std::vector<int> retval(series.size(), -1);
-	std::map<QString, std::vector<int> > groups = groupImages(series, selected, false);
-	for (std::map<QString, std::vector<int> >::iterator iter = groups.begin(); iter != groups.end(); ++iter)
+	std::map<QString, std::vector<int> > frames = groupImages(series, selected, false);
+	std::map<QString, std::vector<int> > modalities;
+	for (std::map<QString, std::vector<int> >::iterator iter = frames.begin(); iter != frames.end(); ++iter)
 	{
-		int root = findLargest(series, iter->second);
-		for (int index : iter->second)
+		int root = findPreferredParent(series, iter->second);
+		setParents(retval, iter->second, root);
+		modalities[series[root].modality].push_back(root);
+	}
+	std::vector<int> roots;
+	for (std::map<QString, std::vector<int> >::iterator iter = modalities.begin(); iter != modalities.end(); ++iter)
+	{
+		int root = findPreferredParent(series, iter->second);
+		setParents(retval, iter->second, root);
+		roots.push_back(root);
+	}
+	if (!roots.empty())
+	{
+		setParents(retval, roots, findPreferredParent(series, roots));
+	}
+	return retval;
+}
+
+ImportCtPetChoice ImportSeriesSelection::chooseCtAndPet(const std::vector<ImportSeriesInfo>& series)
+{
+	std::vector<ImportSeriesChoice> recommended = recommend(series);
+	std::vector<int> cts; ///< All CTs except overview images: the PET/CT CT may have been left out of the recommendation
+	std::vector<int> recommendedCts;
+	std::vector<int> pets;
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		bool isCt = series[i].isImage && (series[i].modality == enum2string(imCT));
+		if (isCt && (series[i].slices >= mMinimumSlices))
 		{
-			if (index != root)
+			cts.push_back(i);
+		}
+		if (isCt && recommended[i].selected)
+		{
+			recommendedCts.push_back(i);
+		}
+		if (series[i].isImage && recommended[i].selected && (series[i].modality == enum2string(imPET)))
+		{
+			pets.push_back(i);
+		}
+	}
+	ImportCtPetChoice retval;
+	retval.pet = (pets.size() == 1) ? pets.front() : -1;
+	retval.petCt = (retval.pet >= 0) ? findPetCt(series, cts, retval.pet) : -1;
+	std::vector<int> others;
+	for (int ct : recommendedCts)
+	{
+		if (ct != retval.petCt)
+		{
+			others.push_back(ct);
+		}
+	}
+	retval.thoraxCt = (others.size() == 1) ? others.front() : -1;
+	return retval;
+}
+
+int ImportSeriesSelection::findPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet)
+{
+	std::vector<int> sameFrame;
+	for (int ct : cts)
+	{
+		if (!series[pet].frameOfReferenceUid.isEmpty() && (series[ct].frameOfReferenceUid == series[pet].frameOfReferenceUid))
+		{
+			sameFrame.push_back(ct);
+		}
+	}
+	std::vector<int> candidates = sameFrame.empty() ? cts : sameFrame;
+	std::vector<int> sameSlices;
+	for (int ct : candidates)
+	{
+		if (series[ct].slices == series[pet].slices)
+		{
+			sameSlices.push_back(ct);
+		}
+	}
+	int retval = -1;
+	if (candidates.size() == 1)
+	{
+		retval = candidates.front();
+	}
+	else if (sameSlices.size() == 1)
+	{
+		retval = sameSlices.front();
+	}
+	return retval;
+}
+
+void ImportSeriesSelection::setParents(std::vector<int>& parents, const std::vector<int>& indices, int root)
+{
+	for (int index : indices)
+	{
+		parents[index] = (index == root) ? -1 : root;
+	}
+}
+
+int ImportSeriesSelection::findPreferredParent(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices)
+{
+	std::vector<int> ct;
+	std::vector<int> ctWithoutPet;
+	for (int index : indices)
+	{
+		if (series[index].modality == enum2string(imCT))
+		{
+			ct.push_back(index);
+			if (!series[index].isPetCT)
 			{
-				retval[index] = root;
+				ctWithoutPet.push_back(index);
 			}
 		}
+	}
+	int retval = findLargest(series, indices);
+	if (!ctWithoutPet.empty())
+	{
+		retval = findLargest(series, ctWithoutPet);
+	}
+	else if (!ct.empty())
+	{
+		retval = findLargest(series, ct);
 	}
 	return retval;
 }

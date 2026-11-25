@@ -80,7 +80,7 @@ private:
 	void setRecommendationToolTips();
 	int getRowDataIndex(int tableRow) const; ///< Index into mRowData, or -1 for rows without data
 	int getTableRow(int rowDataIndex) const;
-	QWidget* createTableAndPreview();
+	QString getItemText(int row, int column) const;
 	void createDataSpecificGui(int index, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype);
 	void updateTableWithNumberOfSlices(ImagePtr image);
 	void updateTableWithSliceSpacing(ImagePtr image);

@@ -22,6 +22,8 @@ class QStackedWidget;
 class QPushButton;
 class QProgressDialog;
 class QUrl;
+class QProgressBar;
+class QLabel;
 #include <QPointer>
 #include <memory>
 
@@ -43,8 +45,11 @@ private slots:
 private:
 	ImportDataTypeWidget* mImportDataTypeWidget;
 	QTableWidget* mSimpleTableWidget;
+	QLabel* mPreview;
 
 	std::vector<DataPtr> getSelectedData();
+	void checkSuggestedTypes();
+	void showPreview(int row);
 	bool isSelectedAndSetType(DataPtr data, int row);
 };
 
@@ -81,6 +86,7 @@ private:
 	QString generateFileTypeFilter() const;
 
 	bool tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget);
+	void setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen);
 	QString generateUid(QString filename) const;
 	void generateParentCandidates();
 	int insertDataIntoTable(QString filename, std::vector<DataPtr> data);
@@ -92,6 +98,8 @@ private:
 	void finishDicomFolder();
 	void setLoading(bool loading);
 	void setStatus(QWidget* widget, QString status);
+	bool showProgress(QString text, int value, int maximum); ///< Returns false if canceled
+	bool isReadingDicom() const; ///< Warns if true
 
 	QTableWidget* mTableWidget;
 	QStringList mTableHeader;
@@ -109,6 +117,8 @@ private:
 	QVBoxLayout * mTopLayout;
 	QPushButton* mImportButton;
 	QPushButton* mAddMoreFilesButton;
+	QProgressBar* mProgressBar;
+	QLabel* mProgressLabel;
 
 	std::shared_ptr<DICOMReader> mDicomLoader;
 	QStringList mPendingDicomFolders;

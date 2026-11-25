@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QUuid>
 #include <QProgressDialog>
 #include <vtkImageData.h>
 #include <ctkDICOMDatabase.h>
@@ -32,11 +33,14 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 namespace cx
 {
-DICOMReader::DICOMReader(PatientModelServicePtr patientModelService) :
+DICOMReader::DICOMReader(PatientModelServicePtr patientModelService, bool deleteLeftoverDatabases) :
 	FileReaderWriterImplService("DICOMReader" ,Image::getTypeName(), "", "dcm *", patientModelService)
 {
 	this->stopDCMTKMessages();
-	this->deleteDatabaseFolder();
+	if (deleteLeftoverDatabases)
+	{
+		this->deleteLeftoverDatabases();
+	}
 }
 
 DICOMReader::~DICOMReader()
@@ -44,7 +48,7 @@ DICOMReader::~DICOMReader()
 	this->finishReadingSeries();
 }
 
-void DICOMReader::deleteDatabaseFolder()
+void DICOMReader::deleteLeftoverDatabases()
 {
 	QDir dir(this->getDICOMDatabaseDirectory());
 	if (dir.exists() && !dir.removeRecursively())
@@ -205,22 +209,34 @@ void DICOMReader::setupDatabaseDirectory()
 QString DICOMReader::setupDatabaseFiles()
 {
 	this->setupDatabaseDirectory();
-	QString databaseFileName = this->getDICOMDatabaseDirectory() + QString("/ctkDICOM.sql");
+	QString folder = this->getDICOMDatabaseDirectory() + "/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+	QDir().mkpath(folder);
+	mDatabaseFolders << folder;
+	QString databaseFileName = folder + QString("/ctkDICOM.sql");
 	return databaseFileName;
 }
 
 void DICOMReader::deleteDatabase(ctkDICOMDatabasePtr database)
 {
-	QStringList patients = database->patients();
-	foreach(QString patient , patients)
+	if (database->isOpen())
 	{
-		database->removePatient(patient);
+		QStringList patients = database->patients();
+		for (const QString& patient : patients)
+		{
+			database->removePatient(patient);
+		}
+		database->closeDatabase();
 	}
 
-	QDir dir(this->getDICOMDatabaseDirectory());
-	bool success = dir.removeRecursively();
-	if(!success)
-		CX_LOG_WARNING() << "DICOMReader::deleteDatabase: Counldn't delete DICOM database folder: " << this->getDICOMDatabaseDirectory();
+	for (const QString& folder : mDatabaseFolders)
+	{
+		if(!QDir(folder).removeRecursively())
+		{
+			CX_LOG_WARNING() << "DICOMReader::deleteDatabase: Couldn't delete DICOM database folder: " << folder;
+		}
+	}
+	mDatabaseFolders.clear();
+	QDir().rmdir(this->getDICOMDatabaseDirectory()); // Only if no other reading uses it
 }
 
 void DICOMReader::stopQtMessages(bool stopMessages)
@@ -255,10 +271,24 @@ std::vector<ImagePtr> DICOMReader::importSeries(QString fileName, bool readBestS
 	return retval;
 }
 
-QStringList DICOMReader::startReadingSeries(QString fileName)
+QStringList DICOMReader::startReadingSeries(QString fileName, ProgressCallback progress)
 {
+	std::shared_ptr<QProgressDialog> dialog;
+	if (!progress)
+	{
+		dialog.reset(new QProgressDialog("Reading DICOM series...", "Cancel", 0, 0));
+		dialog->setWindowModality(Qt::WindowModal);
+		dialog->setMinimumDuration(0);
+		progress = [dialog](QString text, int value, int maximum)
+		{
+			dialog->setLabelText(text);
+			dialog->setMaximum(maximum);
+			dialog->setValue(value);
+			return !dialog->wasCanceled();
+		};
+	}
+
 	this->finishReadingSeries();
-	this->deleteDatabaseFolder();
 	this->stopQtMessages(true);
 	mSeriesDatabase = ctkDICOMDatabasePtr(new ctkDICOMDatabase);
 	//It looks like keeping the database only in memory no longer works.
@@ -270,24 +300,21 @@ QStringList DICOMReader::startReadingSeries(QString fileName)
 	QFileInfo dir = QFileInfo(fileName);
 	QString folder = dir.isDir() ? fileName : dir.absolutePath();
 
-	QProgressDialog progress("Reading DICOM series...", "Cancel", 0, 0);
-	progress.setWindowModality(Qt::WindowModal);
-	progress.setMinimumDuration(0);
-	progress.setValue(0);
-
 	QStringList dicomFolders = this->findAllSubfoldersWithDicomFiles(folder, progress);
-
-	progress.setLabelText("Finding DICOM series...");
-	progress.setMaximum(dicomFolders.size());
-	for(int i = 0; (i < dicomFolders.size()) && !progress.wasCanceled(); ++i)
+	bool proceed = true;
+	for(int i = 0; (i < dicomFolders.size()) && proceed; ++i)
 	{
-		progress.setValue(i);
-		addFolderToDicomDatabase(mSeriesDatabase, dicomFolders[i], progress);
+		proceed = progress("Finding DICOM series...", i, dicomFolders.size());
+		if (proceed)
+		{
+			addFolderToDicomDatabase(mSeriesDatabase, dicomFolders[i], progress, i, dicomFolders.size());
+		}
 	}
 
 	QStringList retval = this->getAllDICOMSeries(mSeriesDatabase);
 	mSeriesCount = retval.size();
 	mReadSeriesCount = 0;
+	this->stopQtMessages(false);
 	return retval;
 }
 
@@ -296,8 +323,10 @@ ImagePtr DICOMReader::readSeries(QString seriesUid, std::function<void()> fileCa
 	ImagePtr retval;
 	if (mConverter)
 	{
+		this->stopQtMessages(true);
 		mConverter->setFileCallback(fileCallback);
 		retval = mConverter->convertToImage(seriesUid);
+		this->stopQtMessages(false);
 	}
 	if (retval)
 	{
@@ -314,37 +343,28 @@ void DICOMReader::finishReadingSeries()
 		QString summary = QString("Read %1 of %2 DICOM series").arg(mReadSeriesCount).arg(mSeriesCount);
 		if (skipped > 0)
 		{
-			summary += QString(", %1 series without images (like reports) were skipped").arg(skipped);
+			summary += QString(", %1 series without volume images (like reports or localizers) were skipped").arg(skipped);
 		}
 		report(summary);
-		QStringList patients = mSeriesDatabase->patients();
-		for (const QString& patient : patients)
-		{
-			mSeriesDatabase->removePatient(patient);
-		}
-		mSeriesDatabase->closeDatabase();
-		mSeriesDatabase.clear();
 		//Delete database files as the CTK functionality with having the database only in memory no longer works
-		this->deleteDatabaseFolder();
+		this->deleteDatabase(mSeriesDatabase);
+		mSeriesDatabase.clear();
 		mConverter.reset();
-		this->stopQtMessages(false);
 	}
 }
 
-QStringList DICOMReader::findAllSubfoldersWithDicomFiles(QString folder, QProgressDialog &progress)
+QStringList DICOMReader::findAllSubfoldersWithDicomFiles(QString folder, ProgressCallback progress)
 {
 	QStringList subDirs = findAllSubDirs(folder);
-
-	progress.setLabelText("Searching all subfolders for DICOM series...");
-	progress.setMaximum(subDirs.size());
 	QStringList retval;
-	for(int i = 0; i < subDirs.size(); ++i)
+	bool proceed = true;
+	for(int i = 0; (i < subDirs.size()) && proceed; ++i)
 	{
-		progress.setValue(i);
-		if (progress.wasCanceled())
-			break;
-		if(this->canReadDir(subDirs[i], false))
+		proceed = progress("Searching the folders for DICOM files...", i, subDirs.size());
+		if(proceed && this->canReadDir(subDirs[i], false))
+		{
 			retval << subDirs[i];
+		}
 	}
 	return retval;
 }
@@ -369,7 +389,7 @@ QStringList DICOMReader::findAllSubDirs(QString folder)
 	return allSubDirs;
 }
 
-void DICOMReader::addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString folder, QProgressDialog &progress)
+void DICOMReader::addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString folder, ProgressCallback progress, int value, int maximum)
 {
 	QSharedPointer<ctkDICOMIndexer> DICOMIndexer = QSharedPointer<ctkDICOMIndexer> (new ctkDICOMIndexer); //TODO: Reuse instead on creating new one?
 //	std::cout.setstate(std::ios_base::failbit);//Hack to silence std::cout. Probably not longer needed with latest CTK
@@ -393,11 +413,12 @@ void DICOMReader::addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString
 	// nothing ever disconnects it. The raw pointer stays valid for as long as
 	// it can possibly be dereferenced: only synchronously, while addDirectory()
 	// below is running and the local DICOMIndexer is still on the stack.
-	connect(DICOMIndexer.data(), &ctkDICOMIndexer::progress, [&progress, indexer = DICOMIndexer.data()](int){
-		if (progress.wasCanceled())
+	connect(DICOMIndexer.data(), &ctkDICOMIndexer::progress, [progress, value, maximum, indexer = DICOMIndexer.data()](int){
+		if (!progress("Finding DICOM series...", value, maximum))
+		{
 			indexer->cancel();
-		else
-			qApp->processEvents();
+		}
+		qApp->processEvents();
 	});
 
 	DICOMIndexer->setDatabase(database.data());
