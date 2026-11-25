@@ -294,6 +294,36 @@ TEST_CASE("ImportPreview: no preview without an image", "[unit][org.custusx.core
 	CHECK(cx::ImportPreview::createMiddleSlice(vtkImageDataPtr(), 100, 50, 256).isNull());
 }
 
+TEST_CASE("ImportPreview: each slice can be shown", "[unit][org.custusx.core.filemanager]")
+{
+	vtkImageDataPtr volume = vtkImageDataPtr::New();
+	volume->SetExtent(0, 1, 0, 1, 10, 12);
+	volume->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
+	for (int k = 10; k <= 12; ++k)
+	{
+		for (int j = 0; j <= 1; ++j)
+		{
+			for (int i = 0; i <= 1; ++i)
+			{
+				volume->SetScalarComponentFromDouble(i, j, k, 0, (k - 10) * 100);
+			}
+		}
+	}
+	CHECK(cx::ImportPreview::getSliceCount(volume) == 3);
+	CHECK(qGray(cx::ImportPreview::createSlice(volume, 0, 200, 100, 10).pixel(0, 0)) == 0);
+	CHECK(qGray(cx::ImportPreview::createSlice(volume, 1, 200, 100, 10).pixel(0, 0)) == 128);
+	CHECK(qGray(cx::ImportPreview::createSlice(volume, 2, 200, 100, 10).pixel(0, 0)) == 255);
+	CHECK(cx::ImportPreview::createSlice(volume, 3, 200, 100, 10).isNull());
+	CHECK(cx::ImportPreview::createSlice(volume, -1, 200, 100, 10).isNull());
+}
+
+TEST_CASE("ImportPreview: the left and right arrow keys step one slice", "[unit][org.custusx.core.filemanager]")
+{
+	CHECK(cx::ImportPreview::getSliceStep(Qt::Key_Right) == 1);
+	CHECK(cx::ImportPreview::getSliceStep(Qt::Key_Left) == -1);
+	CHECK(cx::ImportPreview::getSliceStep(Qt::Key_Up) == 0);
+}
+
 TEST_CASE("DicomConverter: one summary line per series", "[unit][org.custusx.core.filemanager]")
 {
 	std::map<QString, int> none;
@@ -334,3 +364,22 @@ TEST_CASE("DicomImageReader: distance between frames", "[unit][org.custusx.core.
 }
 
 } // namespace cxtest
+
+TEST_CASE("ImportSeriesSelection: a CT with the frame of reference of a PET is a PET CT", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::DataPtr> datas;
+	for (cx::IMAGE_MODALITY modality : {cx::imPET, cx::imCT, cx::imCT})
+	{
+		cx::ImagePtr image = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,20), 100);
+		image->setModality(modality);
+		datas.push_back(image);
+	}
+	std::static_pointer_cast<cx::Image>(datas[0])->setDicomFrameOfReferenceUid("petframe");
+	std::static_pointer_cast<cx::Image>(datas[1])->setDicomFrameOfReferenceUid("petframe");
+	std::static_pointer_cast<cx::Image>(datas[2])->setDicomFrameOfReferenceUid("ctframe");
+
+	std::vector<cx::ImportSeriesInfo> infos = cx::ImportSeriesSelection::createInfos(datas);
+	CHECK_FALSE(infos[0].isPetCT);
+	CHECK(infos[1].isPetCT);
+	CHECK_FALSE(infos[2].isPetCT);
+}

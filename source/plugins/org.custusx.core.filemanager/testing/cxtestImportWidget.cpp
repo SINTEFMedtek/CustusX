@@ -15,14 +15,29 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QTableWidget>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QUrl>
 #include "cxImportWidget.h"
 #include "cxImportDataTypeWidget.h"
+#include "cxImportPreview.h"
+#include <QKeyEvent>
+#include <QSlider>
+#include <QComboBox>
+#include <QPushButton>
 #include "cxVisServices.h"
 #include "cxFileManagerService.h"
 #include "cxImage.h"
+#include "cxVolumeHelpers.h"
 #include "cxtestUtilities.h"
+#include "cxtestSessionStorageTestFixture.h"
+#include "cxTreeItemModel.h"
+#include "cxBrowserWidget.h"
+#include "cxFileManagerServiceProxy.h"
+#include "cxDataLocations.h"
+#include <QTreeView>
+#include "cxXmlOptionItem.h"
+#include "cxPatientModelService.h"
 
 namespace
 {
@@ -242,3 +257,343 @@ TEST_CASE("ImportDataTypeWidget: sorting the rows keeps the selection of each se
 	CHECK_FALSE(widget->isSelectedForImport(smaller));
 }
 
+
+namespace
+{
+QStringList getTreeNames(QAbstractItemModel* model, QModelIndex parent = QModelIndex())
+{
+	QStringList retval;
+	for (int row = 0; row < model->rowCount(parent); ++row)
+	{
+		for (int column = 0; column < model->columnCount(parent); ++column)
+		{
+			QModelIndex index = model->index(row, column, parent);
+			QString name = model->data(index, Qt::DisplayRole).toString();
+			if (!name.isEmpty())
+			{
+				retval << name;
+			}
+			retval << getTreeNames(model, index);
+		}
+	}
+	return retval;
+}
+}
+
+TEST_CASE("ImportWidget: imported series are shown in the browser", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::VisServicesPtr services = fixture.mServices;
+
+	cx::ImagePtr ct = createCTSeries(20);
+	ct->setName("CT series");
+	cx::ImagePtr mr = cxtest::Utilities::create3DImage(Eigen::Array3i(3,3,20), 100);
+	mr->setModality(cx::imMR);
+	mr->setName("MR series");
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(ct);
+	datas.push_back(mr);
+	std::vector<cx::DataPtr> parentCandidates;
+
+	cx::BrowserWidget browser(NULL, services);
+	browser.show();
+	qApp->processEvents();
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(cx::FileManagerService::getNullObject(), services));
+	cx::ImportDataTypeWidget* widget = new cx::ImportDataTypeWidget(importWidget.get(), services, datas, parentCandidates, "folder", cx::imCT);
+	REQUIRE(widget->isSelectedForImport(ct));
+	REQUIRE(widget->isSelectedForImport(mr));
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+
+	CHECK(services->patient()->getData(ct->getUid()));
+	CHECK(services->patient()->getData(mr->getUid()));
+	INFO("CT parent: " + ct->getParentSpace().toStdString() + ", MR parent: " + mr->getParentSpace().toStdString());
+
+	for (int i = 0; i < 10; ++i)
+	{
+		browser.repaint();
+		qApp->processEvents();
+	}
+	QTreeView* tree = browser.findChild<QTreeView*>();
+	REQUIRE(tree);
+	QStringList names = getTreeNames(tree->model());
+	INFO(QString("tree: %1").arg(names.join(", ")).toStdString());
+	CHECK(names.contains("CT series"));
+	CHECK(names.contains("MR series"));
+}
+
+TEST_CASE("ImportWidget: DICOM series read in the background are shown in the browser after import", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::VisServicesPtr services = fixture.mServices;
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+
+	cx::BrowserWidget browser(NULL, services);
+	browser.show();
+	qApp->processEvents();
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, services));
+	QString folder = cx::DataLocations::getTestDataPath() + "/Phantoms/Kaisa/DICOM/";
+	importWidget->addFiles(QStringList() << folder, cx::imUNKNOWN, cx::istUNKNOWN, false, true);
+	for (int i = 0; (i < 1000) && importWidget->isLoading(); ++i)
+	{
+		qApp->processEvents();
+	}
+	REQUIRE_FALSE(importWidget->isLoading());
+	QTableWidget* focused = qobject_cast<QTableWidget*>(importWidget->focusWidget());
+	REQUIRE(focused);
+	CHECK(qobject_cast<cx::ImportDataTypeWidget*>(focused->parentWidget()->parentWidget()->parentWidget()));
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+
+	std::map<QString, cx::DataPtr> imported = services->patient()->getDatas();
+	REQUIRE_FALSE(imported.empty());
+	for (int i = 0; i < 10; ++i)
+	{
+		browser.repaint();
+		qApp->processEvents();
+	}
+	QTreeView* tree = browser.findChild<QTreeView*>();
+	REQUIRE(tree);
+	QStringList names = getTreeNames(tree->model());
+	INFO(QString("tree: %1").arg(names.join(", ")).toStdString());
+	for (std::map<QString, cx::DataPtr>::iterator iter = imported.begin(); iter != imported.end(); ++iter)
+	{
+		INFO(QString("%1, parent %2").arg(iter->second->getName(), iter->second->getParentSpace()).toStdString());
+		CHECK(names.contains(iter->second->getName()));
+	}
+}
+
+TEST_CASE("ImportWidget::findParentsToClear() breaks parent cycles and missing parents", "[unit][org.custusx.core.filemanager]")
+{
+	std::map<QString, QString> parents;
+	parents["old"] = "";
+	parents["a1"] = "b2";
+	parents["a2"] = "a1";
+	parents["b1"] = "a2";
+	parents["b2"] = "b1";
+	parents["c"] = "old";
+	parents["d"] = "missing";
+	std::vector<QString> imported = {"a1", "a2", "b1", "b2", "c", "d"};
+
+	std::vector<QString> cleared = cx::ImportWidget::findParentsToClear(parents, imported);
+	REQUIRE(cleared.size() == 2);
+	CHECK(cleared[0] == "a1");
+	CHECK(cleared[1] == "d");
+}
+
+TEST_CASE("ImportWidget::findParentsToClear() keeps the parent of data below a parent cycle", "[unit][org.custusx.core.filemanager]")
+{
+	std::map<QString, QString> parents;
+	parents["top"] = "grandchild";
+	parents["child"] = "top";
+	parents["grandchild"] = "child";
+	parents["another"] = "top";
+	std::vector<QString> imported = {"another", "child", "grandchild", "top"};
+
+	std::vector<QString> cleared = cx::ImportWidget::findParentsToClear(parents, imported);
+	REQUIRE(cleared.size() == 1);
+	CHECK(cleared[0] == "child");
+}
+
+TEST_CASE("ImportWidget::removeDirIfSubdirIsIncluded() only removes parent folders", "[unit][org.custusx.core.filemanager]")
+{
+	QString root = cx::DataLocations::getTestDataPath() + "/Phantoms/Kaisa";
+	QStringList selected;
+	selected << root << root + "/DICOM" << cx::DataLocations::getTestDataPath() + "/Phantoms";
+	QStringList result = cx::ImportWidget::removeDirIfSubdirIsIncluded(selected);
+	CHECK(result == QStringList() << root + "/DICOM");
+	CHECK(cx::ImportWidget::removeDirIfSubdirIsIncluded(QStringList() << "/" << root) == QStringList() << root);
+}
+
+TEST_CASE("ImportWidget: two folders are imported as one hierarchy and shown in the browser", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::VisServicesPtr services = fixture.mServices;
+
+	cx::ImagePtr first(new cx::Image("1.2.840.10.20", cx::generateVtkImageData(Eigen::Array3i(3,3,20), cx::Vector3D(1,1,1), 100)));
+	first->setModality(cx::imCT);
+	first->setName("First folder CT");
+	cx::ImagePtr second(new cx::Image("1.2.840.30.40", cx::generateVtkImageData(Eigen::Array3i(3,3,20), cx::Vector3D(1,1,1), 100)));
+	second->setModality(cx::imCT);
+	second->setName("Second folder CT");
+	std::vector<cx::DataPtr> parentCandidates;
+	parentCandidates.push_back(first);
+	parentCandidates.push_back(second);
+
+	cx::BrowserWidget browser(NULL, services);
+	browser.show();
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(cx::FileManagerService::getNullObject(), services));
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack);
+	stack->addWidget(new cx::ImportDataTypeWidget(importWidget.get(), services, std::vector<cx::DataPtr>(1, first), parentCandidates, "first", cx::imCT));
+	stack->addWidget(new cx::ImportDataTypeWidget(importWidget.get(), services, std::vector<cx::DataPtr>(1, second), parentCandidates, "second", cx::imCT));
+	emit importWidget->parentCandidatesUpdated();
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+
+	INFO("first parent: " + first->getParentSpace().toStdString() + ", second parent: " + second->getParentSpace().toStdString());
+	CHECK((first->getParentSpace().isEmpty() != second->getParentSpace().isEmpty()));
+	for (int i = 0; i < 10; ++i)
+	{
+		browser.repaint();
+		qApp->processEvents();
+	}
+	QStringList names = getTreeNames(browser.findChild<QTreeView*>()->model());
+	CHECK(names.contains("First folder CT"));
+	CHECK(names.contains("Second folder CT"));
+}
+
+namespace
+{
+cx::ImagePtr createSeries(QString uid, QString name, cx::IMAGE_MODALITY modality, int slices, QString frameOfReference)
+{
+	cx::ImagePtr retval(new cx::Image(uid, cx::generateVtkImageData(Eigen::Array3i(3,3,slices), cx::Vector3D(1,1,1), 100)));
+	retval->setModality(modality);
+	retval->setName(name);
+	retval->setDicomFrameOfReferenceUid(frameOfReference);
+	return retval;
+}
+}
+
+TEST_CASE("ImportWidget: a high-res CT in another folder becomes the parent of the PET CT, which is the parent of the PET", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::VisServicesPtr services = fixture.mServices;
+
+	cx::ImagePtr pet = createSeries("1.2.840.10.1", "PET", cx::imPET, 200, "petframe");
+	cx::ImagePtr petCt = createSeries("1.2.840.10.2", "PET CT", cx::imCT, 200, "petframe");
+	cx::ImagePtr highResCt = createSeries("1.2.840.20.1", "High-res CT", cx::imCT, 400, "ctframe");
+	std::vector<cx::DataPtr> petFolder;
+	petFolder.push_back(pet);
+	petFolder.push_back(petCt);
+	std::vector<cx::DataPtr> parentCandidates;
+
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(cx::FileManagerService::getNullObject(), services));
+	cx::ImportDataTypeWidget* first = new cx::ImportDataTypeWidget(importWidget.get(), services, petFolder, parentCandidates, "pet");
+	cx::ImportDataTypeWidget* second = new cx::ImportDataTypeWidget(importWidget.get(), services, std::vector<cx::DataPtr>(1, highResCt), parentCandidates, "ct");
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack);
+	stack->addWidget(first);
+	stack->addWidget(second);
+	emit importWidget->parentCandidatesUpdated();
+	REQUIRE(first->isSelectedForImport(pet));
+	REQUIRE(first->isSelectedForImport(petCt));
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+
+	CHECK(highResCt->getParentSpace() == "");
+	CHECK(petCt->getParentSpace() == highResCt->getUid());
+	CHECK(pet->getParentSpace() == petCt->getUid());
+}
+
+TEST_CASE("ImportDataTypeWidget: the arrow keys in the table change the preview slice", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr series = createCTSeries(20);
+	ImportDataTypeWidgetVariables variables(std::vector<cx::DataPtr>(1, series));
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+	QTableWidget* table = widget->findChild<QTableWidget*>();
+	cx::ImportPreviewWidget* preview = widget->findChild<cx::ImportPreviewWidget*>();
+	REQUIRE(table);
+	REQUIRE(preview);
+	CHECK(preview->getSlice() == 10);
+
+	QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+	QApplication::sendEvent(table, &right);
+	CHECK(preview->getSlice() == 11);
+	QKeyEvent left(QEvent::KeyPress, Qt::Key_Left, Qt::NoModifier);
+	QApplication::sendEvent(table, &left);
+	QApplication::sendEvent(table, &left);
+	CHECK(preview->getSlice() == 9);
+	preview->stepSlice(-100);
+	CHECK(preview->getSlice() == 0);
+	CHECK(preview->findChild<QSlider*>()->focusPolicy() == Qt::NoFocus);
+
+	widget->show();
+	QPushButton* button = widget->findChild<QPushButton*>();
+	REQUIRE(button);
+	button->setFocus();
+	CHECK(widget->focusWidget() == button);
+	preview->findChild<QSlider*>()->triggerAction(QAbstractSlider::SliderSingleStepAdd);
+	CHECK(preview->getSlice() == 1);
+	CHECK(widget->focusWidget() == table);
+}
+
+TEST_CASE("ImportWidget: Cancel while reading DICOM stops the reading and keeps the folder", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/Phantoms/Kaisa/DICOM/";
+	importWidget->addFiles(QStringList() << folder, cx::imUNKNOWN, cx::istUNKNOWN, false, true);
+	REQUIRE(importWidget->isLoading());
+
+	QMetaObject::invokeMethod(importWidget.get(), "cancelButtonClicked");
+	for (int i = 0; (i < 1000) && importWidget->isLoading(); ++i)
+	{
+		qApp->processEvents();
+	}
+	CHECK_FALSE(importWidget->isLoading());
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack);
+	CHECK(stack->count() == 1);
+	QList<QTableWidget*> tables = importWidget->findChildren<QTableWidget*>();
+	bool stopped = false;
+	for (QTableWidget* table : tables)
+	{
+		stopped = stopped || (table->item(0, 1) && (table->item(0, 1)->text() == "stopped"));
+	}
+	CHECK(stopped);
+
+	QMetaObject::invokeMethod(importWidget.get(), "cancelButtonClicked");
+	qApp->processEvents();
+	CHECK(stack->count() == 0);
+}
+
+TEST_CASE("ImportWidget: a parent chosen by the user is kept for the data in that folder", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::VisServicesPtr services = fixture.mServices;
+	cx::ImagePtr existing = createSeries("1.2.840.99.1", "Existing", cx::imMR, 30, "oldframe");
+	services->patient()->insertData(existing);
+
+	cx::ImagePtr ct = createSeries("1.2.840.10.1", "CT", cx::imCT, 400, "ctframe");
+	cx::ImagePtr mr = createSeries("1.2.840.20.1", "MR", cx::imMR, 100, "mrframe");
+	std::vector<cx::DataPtr> parentCandidates;
+	parentCandidates.push_back(existing);
+
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(cx::FileManagerService::getNullObject(), services));
+	cx::ImportDataTypeWidget* first = new cx::ImportDataTypeWidget(importWidget.get(), services, std::vector<cx::DataPtr>(1, ct), parentCandidates, "ct");
+	cx::ImportDataTypeWidget* second = new cx::ImportDataTypeWidget(importWidget.get(), services, std::vector<cx::DataPtr>(1, mr), parentCandidates, "mr");
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack);
+	stack->addWidget(first);
+	stack->addWidget(second);
+	emit importWidget->parentCandidatesUpdated();
+	QComboBox* parentBox = second->findChild<QComboBox*>();
+	int existingIndex = -1;
+	QList<QComboBox*> boxes = second->findChildren<QComboBox*>();
+	for (QComboBox* box : boxes)
+	{
+		if (box->findData(existing->getUid()) >= 0)
+		{
+			parentBox = box;
+			existingIndex = box->findData(existing->getUid());
+		}
+	}
+	REQUIRE(existingIndex >= 0);
+	parentBox->setCurrentIndex(existingIndex);
+	emit parentBox->activated(existingIndex);
+	CHECK(second->isParentChosenByUser());
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+
+	CHECK(mr->getParentSpace() == existing->getUid());
+	CHECK(ct->getParentSpace() != mr->getUid());
+}

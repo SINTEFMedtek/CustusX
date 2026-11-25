@@ -216,27 +216,32 @@ QString DICOMReader::setupDatabaseFiles()
 	return databaseFileName;
 }
 
-void DICOMReader::deleteDatabase(ctkDICOMDatabasePtr database)
+bool DICOMReader::deleteDatabase(ctkDICOMDatabasePtr database)
 {
 	if (database->isOpen())
 	{
+		this->stopQtMessages(true); // The database logs the DICOM uids it removes
 		QStringList patients = database->patients();
 		for (const QString& patient : patients)
 		{
 			database->removePatient(patient);
 		}
 		database->closeDatabase();
+		this->stopQtMessages(false);
 	}
 
+	bool retval = true;
 	for (const QString& folder : mDatabaseFolders)
 	{
 		if(!QDir(folder).removeRecursively())
 		{
 			CX_LOG_WARNING() << "DICOMReader::deleteDatabase: Couldn't delete DICOM database folder: " << folder;
+			retval = false;
 		}
 	}
 	mDatabaseFolders.clear();
 	QDir().rmdir(this->getDICOMDatabaseDirectory()); // Only if no other reading uses it
+	return retval;
 }
 
 void DICOMReader::stopQtMessages(bool stopMessages)
@@ -345,9 +350,12 @@ void DICOMReader::finishReadingSeries()
 		{
 			summary += QString(", %1 series without volume images (like reports or localizers) were skipped").arg(skipped);
 		}
-		report(summary);
 		//Delete database files as the CTK functionality with having the database only in memory no longer works
-		this->deleteDatabase(mSeriesDatabase);
+		if (this->deleteDatabase(mSeriesDatabase))
+		{
+			summary += ". The temporary DICOM database was deleted";
+		}
+		report(summary);
 		mSeriesDatabase.clear();
 		mConverter.reset();
 	}

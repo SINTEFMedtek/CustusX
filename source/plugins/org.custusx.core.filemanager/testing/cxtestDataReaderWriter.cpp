@@ -67,7 +67,7 @@ public:
 	{
 		return cx::DICOMReader::setupDatabaseDirectory();
 	}
-	void deleteDatabase(ctkDICOMDatabasePtr database)
+	bool deleteDatabase(ctkDICOMDatabasePtr database)
 	{
 		return cx::DICOMReader::deleteDatabase(database);
 	}

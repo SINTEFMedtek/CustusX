@@ -21,13 +21,18 @@ in each row decides which of them are imported.
   Series with fewer than 10 slices, like localizer or overview images, are not selected.
   Hold the mouse over a row to see why it was selected or not.
 * Use the **Recommended**, **All** and **None** buttons to change the selection quickly.
-* Click a row to see a preview of the middle slice of that series, next to the list.
+* Click a row to see a preview of that series below the list, starting at the middle slice.
+  Change slice with the slider, the mouse wheel over the image, or the left and right arrow keys
+  in the list. Drag the line between the list and the preview to make the preview larger or
+  smaller.
 * Click a column heading to sort the series, and click it again to reverse the order.
 
 The series of a DICOM folder are added to the list while they are read, so you can look at them
 before all are read. A progress bar in the widget, and the Status column, show how far the reading
 has come. **Import** and **Add more files...** are available again when all series are read.
-**Cancel** stops the reading.
+**Cancel** stops the reading, and the series already read can still be imported. When nothing
+is being read, **Cancel** removes all files from the import list. Drag the line below the list of
+files and folders to make it smaller or larger.
 
 The import actions used by Fraxinus read all series first. Fraxinus then marks the thorax CT, and
 for a PET/CT exam the PET and the CT of the PET/CT exam, among the recommended series, so overview
@@ -43,6 +48,13 @@ The series selected for import are connected, so they move together in registrat
 * The largest CT, not counting the CT of a PET/CT exam, is the parent of the other modalities.
   Without a CT, the largest series is used. This top series gets the parent chosen in
   **Set parent**.
+* A CT that shares the frame of reference of a PET is the CT of a PET/CT exam. So a high
+  resolution CT is the top series, the PET CT is under it, and the PET is under the PET CT.
+* The series selected in all the folders in the list form one hierarchy, so a CT in one folder
+  can be the parent of the PET/CT exam in another folder.
+* **Set parent** suggests data that is already in the patient. When you choose a parent in
+  **Set parent** yourself, the series of that folder get their own hierarchy under it instead.
+  A parent that would make the data its own child is removed after the import, with a warning.
 
 Registering a series moves the series and the series under it, not its parent.
 

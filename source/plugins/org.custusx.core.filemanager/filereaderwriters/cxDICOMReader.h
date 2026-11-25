@@ -76,7 +76,7 @@ protected:
 	void indexingCompleteSlot(int patientsAdded, int studiesAdded, int seriesAdded, int imagesAdded);
 	QString getDICOMDatabaseDirectory();
 	void setupDatabaseDirectory();
-	void deleteDatabase(ctkDICOMDatabasePtr database);
+	bool deleteDatabase(ctkDICOMDatabasePtr database);
 	QString setupDatabaseFiles();
 	void stopQtMessages(bool stopMessages);
 	void deleteLeftoverDatabases(); ///< Databases left behind by a crash

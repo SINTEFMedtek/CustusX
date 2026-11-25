@@ -24,7 +24,7 @@ struct org_custusx_core_filemanager_EXPORT ImportSeriesInfo
 {
 	bool isImage = false;
 	QString modality;
-	bool isPetCT = false; ///< The CT of a PET/CT exam
+	bool isPetCT = false; ///< The CT of a PET/CT exam: its type, or a CT with the frame of reference of a PET
 	QString frameOfReferenceUid;
 	int slices = 0;
 	double voxels = 0;

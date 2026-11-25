@@ -24,6 +24,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QGroupBox>
 #include <QFileInfo>
 #include <QStackedWidget>
+#include <QSplitter>
+#include <QKeyEvent>
 #include <vtkImageData.h>
 #include "cxOptionsWidget.h"
 #include "cxFileReaderWriterService.h"
@@ -133,6 +135,7 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mShouldImportParentTransform->addItem("Yes");
 
 	mParentCandidatesCB = new QComboBox();
+	connect(mParentCandidatesCB, QOverload<int>::of(&QComboBox::activated), this, [this](int) { mParentChosenByUser = true; });
 
 	mShouldConvertDataToUnsigned = new QCheckBox();
 	mShouldConvertDataToUnsigned->setCheckState(Qt::Unchecked);
@@ -168,9 +171,10 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	}
 	this->addPointMetricGroupsToTable();
 
-	mPreview = new QLabel();
-	mPreview->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
-	mPreview->setToolTip("Middle slice of the selected series");
+	mPreview = new ImportPreviewWidget();
+	mPreview->setToolTip("The selected series. Change slice with the slider, the mouse wheel or the left and right arrow keys. Drag the line above to resize");
+	mTableWidget->installEventFilter(this);
+	connect(mPreview, &ImportPreviewWidget::sliceChangedByUser, this, &ImportDataTypeWidget::focusTable);
 	mSelectionButtons = this->createSelectionButtons();
 	this->updateRecommendations();
 
@@ -194,14 +198,13 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	gridLayout->addWidget(new QLabel("Convert data to unsigned?"), 4, 0);
 	gridLayout->addWidget(mShouldConvertDataToUnsigned, 4,1);
 	gridLayout->addWidget(mSelectionButtons, 5, 0, 1, 2);
-	gridLayout->addWidget(mTableWidget, 6, 0, 1, 2);
+	gridLayout->addWidget(this->createTableAndPreviewSplitter(), 6, 0, 1, 2);
 	gridLayout->addWidget(mStackedWidgetImageParameters, 7, 0, 1, 2);
-	gridLayout->addWidget(mPreview, 8, 0, 1, 2);
+	gridLayout->setRowStretch(6, 1);
 	gridLayout->setSpacing(1);//Make Widget more compact
 
 	groupBox->setLayout(gridLayout);
 	topLayout->addWidget(groupBox, 1);
-	topLayout->addStretch();
 
 	connect(mImportWidget, &ImportWidget::readyToImport, this, &ImportDataTypeWidget::prepareDataForImport);
 	connect(mImportWidget, &ImportWidget::parentCandidatesUpdated, this, &ImportDataTypeWidget::update);
@@ -276,7 +279,7 @@ void ImportDataTypeWidget::updateRecommendations()
 	{
 		this->selectRecommended();
 	}
-	fitQTableWidgetHeightToRows(mTableWidget, 12);
+	this->updateTableHeight();
 }
 
 void ImportDataTypeWidget::sortByColumn(int column)
@@ -456,22 +459,59 @@ std::vector<DataPtr> ImportDataTypeWidget::getDataSelectedForImport() const
 	return retval;
 }
 
-std::vector<QString> ImportDataTypeWidget::getRowUids() const
-{
-	std::vector<QString> retval;
-	for (const DataPtr& data : mRowData)
-	{
-		retval.push_back(data->getUid());
-	}
-	return retval;
-}
-
 void ImportDataTypeWidget::updatePreview(int row)
 {
 	if (mPreview)
 	{
 		bool hasRow = (row >= 0) && (row < int(mRowData.size()));
-		ImportPreview::showPreview(mPreview, hasRow ? mRowData[row] : DataPtr());
+		mPreview->setData(hasRow ? mRowData[row] : DataPtr());
+	}
+}
+
+bool ImportDataTypeWidget::eventFilter(QObject* watched, QEvent* event)
+{
+	bool retval = false;
+	if ((watched == mTableWidget) && (event->type() == QEvent::KeyPress))
+	{
+		int step = ImportPreview::getSliceStep(static_cast<QKeyEvent*>(event)->key());
+		if (step != 0)
+		{
+			mPreview->stepSlice(step);
+			retval = true;
+		}
+	}
+	return retval || BaseWidget::eventFilter(watched, event);
+}
+
+void ImportDataTypeWidget::focusTable()
+{
+	mTableWidget->setFocus();
+}
+
+QSplitter* ImportDataTypeWidget::createTableAndPreviewSplitter()
+{
+	mSplitter = new QSplitter(Qt::Vertical);
+	mSplitter->setChildrenCollapsible(false);
+	mSplitter->addWidget(mTableWidget);
+	mSplitter->addWidget(mPreview);
+	mSplitter->setStretchFactor(0, 0);
+	mSplitter->setStretchFactor(1, 1);
+	connect(mSplitter, &QSplitter::splitterMoved, this, [this]() { mSplitterMoved = true; });
+	this->updateTableHeight();
+	return mSplitter;
+}
+
+void ImportDataTypeWidget::updateTableHeight()
+{
+	int scrollBar = mTableWidget->horizontalScrollBar()->sizeHint().height();
+	int minimumRowsHeight = getQTableWidgetSize(mTableWidget, 3).height() + scrollBar;
+	int rowsHeight = getQTableWidgetSize(mTableWidget, 12).height() + scrollBar;
+	mTableWidget->setMinimumHeight(minimumRowsHeight);
+	if (mSplitter && !mSplitterMoved)
+	{
+		int total = mSplitter->sizes().value(0) + mSplitter->sizes().value(1);
+		int preview = std::max(total - rowsHeight, mPreview->sizeHint().height());
+		mSplitter->setSizes(QList<int>() << rowsHeight << preview);
 	}
 }
 
@@ -657,13 +697,29 @@ void ImportDataTypeWidget::updateParentCandidatesComboBox()
 
 }
 
+bool ImportDataTypeWidget::isParentChosenByUser() const
+{
+	return mParentChosenByUser && !mParentCandidatesCB->currentData().toString().isEmpty();
+}
+
+void ImportDataTypeWidget::setImportHierarchy(std::vector<DataPtr> datas)
+{
+	mImportHierarchy = datas;
+}
+
 void ImportDataTypeWidget::importAllData()
 {
 	QString chosenParent = mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString();
-	std::vector<bool> selection = this->getRowSelection();
+	bool hasHierarchy = !mImportHierarchy.empty();
+	std::vector<DataPtr> rows = hasHierarchy ? mImportHierarchy : mRowData;
+	std::vector<bool> selection = hasHierarchy ? std::vector<bool>(rows.size(), true) : this->getRowSelection();
 	// The types may have been changed since the rows were added
-	std::vector<int> parents = ImportSeriesSelection::findParents(ImportSeriesSelection::createInfos(mRowData), selection);
-	std::vector<QString> uids = this->getRowUids();
+	std::vector<int> parents = ImportSeriesSelection::findParents(ImportSeriesSelection::createInfos(rows), selection);
+	std::vector<QString> uids;
+	for (const DataPtr& data : rows)
+	{
+		uids.push_back(data->getUid());
+	}
 	std::vector<QString>::iterator chosen = std::find(uids.begin(), uids.end(), chosenParent);
 	if ((chosen != uids.end()) && !selection[chosen - uids.begin()])
 	{
@@ -674,7 +730,8 @@ void ImportDataTypeWidget::importAllData()
 	{
 		if(mData[i])
 		{
-			int row = this->findRow(mData[i]);
+			std::vector<QString>::iterator found = std::find(uids.begin(), uids.end(), mData[i]->getUid());
+			int row = (found == uids.end()) ? -1 : int(found - uids.begin());
 			QString parent = (row < 0) ? chosenParent : ImportSeriesSelection::resolveParent(row, chosenParent, uids, parents);
 			mData[i]->get_rMd_History()->setParentSpace(parent);
 
@@ -849,7 +906,6 @@ QString ImportDataTypeWidget::getInitialGuessForParentFrame()
 {
 	int candidateScore = 0;
 	QString bestCandidate;
-	std::vector<QString> ownUids = this->getRowUids();
 
 	for(unsigned i=0; i < mData.size(); ++i)
 	{
@@ -860,8 +916,8 @@ QString ImportDataTypeWidget::getInitialGuessForParentFrame()
 		for(iter= parentCandidates.begin(); iter != parentCandidates.end(); ++iter)
 		{
 			int similarity = similatiryMeasure(data->getUid(), iter->second);
-			bool isOwnData = std::find(ownUids.begin(), ownUids.end(), iter->second) != ownUids.end();
-			if(similarity > candidateScore && !isSegmentation(iter->second) && !isOwnData)
+			bool isInPatient = bool(mServices->patient()->getData(iter->second));
+			if(similarity > candidateScore && !isSegmentation(iter->second) && isInPatient)
 			{
 				candidateScore = similarity;
 				bestCandidate = iter->first;

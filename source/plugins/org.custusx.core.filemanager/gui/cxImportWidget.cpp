@@ -10,6 +10,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxImportWidget.h"
+
+#include <set>
+#include <QDir>
+#include <QKeyEvent>
 #include <memory>
 
 #include <QTreeWidgetItem>
@@ -22,8 +26,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QListView>
 #include <QHeaderView>
 #include <QApplication>
-#include <QGuiApplication>
-#include <QScreen>
 #include <QStackedWidget>
 #include <QProgressDialog>
 #include <QTextStream>
@@ -80,18 +82,21 @@ SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWi
 
 	connect(mSimpleTableWidget, &QTableWidget::cellChanged, this, &SimpleImportDataDialog::cellChangedSlot);
 
-	layout->addWidget(mSimpleTableWidget, 1);
-	mPreview = new QLabel(this);
-	mPreview->setAlignment(Qt::AlignCenter);
-	mPreview->setToolTip("Middle slice of the clicked series");
-	layout->addWidget(mPreview);
+	mPreview = new ImportPreviewWidget(this);
+	mPreview->setToolTip("The clicked series. Change slice with the slider, the mouse wheel or the left and right arrow keys");
+	mSimpleTableWidget->installEventFilter(this);
+	connect(mPreview, &ImportPreviewWidget::sliceChangedByUser, mSimpleTableWidget, [this]() { mSimpleTableWidget->setFocus(); });
+	QSplitter* splitter = new QSplitter(Qt::Vertical, this);
+	splitter->setChildrenCollapsible(false);
+	splitter->addWidget(mSimpleTableWidget);
+	splitter->addWidget(mPreview);
+	layout->addWidget(splitter, 1);
 	connect(mSimpleTableWidget, &QTableWidget::cellClicked, this, [=](int row, int) { this->showPreview(row); });
 	this->checkSuggestedTypes();
 	this->showPreview(0);
 
 	QPushButton* importButton = new QPushButton("Import", this);
 	QPushButton* cancelButton = new QPushButton("Cancel", this);
-	layout->addStretch();
 	QHBoxLayout* buttonLayout = new QHBoxLayout();
 	buttonLayout->addWidget(cancelButton);
 	buttonLayout->addWidget(importButton);
@@ -148,11 +153,26 @@ void SimpleImportDataDialog::checkSuggestedTypes()
 	}
 }
 
+bool SimpleImportDataDialog::eventFilter(QObject* watched, QEvent* event)
+{
+	bool retval = false;
+	if ((watched == mSimpleTableWidget) && (event->type() == QEvent::KeyPress))
+	{
+		int step = ImportPreview::getSliceStep(static_cast<QKeyEvent*>(event)->key());
+		if (step != 0)
+		{
+			mPreview->stepSlice(step);
+			retval = true;
+		}
+	}
+	return retval || QDialog::eventFilter(watched, event);
+}
+
 void SimpleImportDataDialog::showPreview(int row)
 {
 	std::vector<DataPtr> datas = mImportDataTypeWidget->getDatas();
 	bool hasRow = (row >= 0) && (row < int(datas.size()));
-	ImportPreview::showPreview(mPreview, hasRow ? datas[row] : DataPtr());
+	mPreview->setData(hasRow ? datas[row] : DataPtr());
 }
 
 std::vector<DataPtr> SimpleImportDataDialog::getSelectedData()
@@ -223,7 +243,6 @@ void SimpleImportDataDialog::cancelClicked()
 
 ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisServicesPtr services) :
 	BaseWidget(NULL, "import_widget", "Import"),
-	mSelectedIndexInTable(0),
 	mFileManager(filemanager),
 	mVisServices(services)
 {
@@ -241,8 +260,6 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	mTableWidget->setSelectionMode(QAbstractItemView::SingleSelection);
 	mTableWidget->setShowGrid(false);
 	mTableWidget->setStyleSheet("QTableView {selection-background-color: #ACCEF7;}");
-	if (QScreen* primaryScreen = QGuiApplication::primaryScreen())
-		mTableWidget->setGeometry(primaryScreen->geometry());
 	connect(mTableWidget, &QTableWidget::currentCellChanged, this, &ImportWidget::tableItemSelected);
 
 	mStackedWidget = new QStackedWidget;
@@ -255,6 +272,7 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	mImportButton = importButton;
 	mAddMoreFilesButton = addMoreFilesButton;
 	QPushButton *cancelButton = new QPushButton("Cancel");
+	mCancelButton = cancelButton;
 	buttonLayout->addWidget(importButton);
 	buttonLayout->addWidget(cancelButton);
 	buttonLayout->addWidget(addMoreFilesButton);
@@ -267,9 +285,7 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	mTopLayout->addWidget(mProgressLabel);
 	mTopLayout->addWidget(mProgressBar);
 	mTopLayout->addWidget(new QLabel("Supports: "+this->generateFileTypeFilter()));
-	mTopLayout->addWidget(mTableWidget);
-	mTopLayout->addWidget(mStackedWidget);
-	mTopLayout->addStretch();
+	mTopLayout->addWidget(this->createFileListSplitter(), 1);
 
 	connect(addMoreFilesButton, &QPushButton::clicked, this, [=](){this->addMoreFilesButtonClicked(imUNKNOWN, istUNKNOWN, false, true);});
 	connect(importButton, &QPushButton::clicked, this, &ImportWidget::importButtonClicked);
@@ -306,7 +322,6 @@ int ImportWidget::insertDataIntoTable(QString fullfilename, std::vector<DataPtr>
 {
 	int newRowIndex = mTableWidget->rowCount();
 	mTableWidget->setRowCount(newRowIndex+1);
-	mTableWidget->selectRow(mSelectedIndexInTable);
 	QString status;
 	bool allDataOk = true;
 	for(unsigned i=0; i<data.size(); ++i)
@@ -393,7 +408,6 @@ bool ImportWidget::shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM)
 
 ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground)
 {
-	ImportDataTypeWidget *widget = NULL;
 	QStringList filenames;
 	if(this->isReadingDicom())
 		filenames.clear();
@@ -402,9 +416,17 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 	else
 		filenames = this->openFileBrowserForSelectingFiles();
 
-	if(filenames.empty())
-		return widget;
+	ImportDataTypeWidget *widget = NULL;
+	if(!filenames.empty())
+	{
+		widget = this->addFiles(filenames, modalitySuggestion, subtype, fromUSB, dicomInBackground);
+	}
+	return widget;
+}
 
+ImportDataTypeWidget* ImportWidget::addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground)
+{
+	ImportDataTypeWidget *widget = NULL;
 	bool addedDICOM = false;
 
 	for(int i = 0; i < filenames.size(); ++i)
@@ -435,6 +457,7 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 			int index = this->insertDataIntoTable(filename, newData);
 			widget = new ImportDataTypeWidget(this, mVisServices, newData, mParentCandidates, filename, modalitySuggestion, subtype);
 			mStackedWidget->insertWidget(index, widget);
+			this->showRow(index);
 			mNotImportedData.insert(mNotImportedData.end(), newData.begin(), newData.end());//Update mNotImportedData with new data
 		}
 	}
@@ -445,12 +468,12 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 	this->generateParentCandidates();
 	if (!mPendingDicomFolders.empty() && !mDicomLoader)
 	{
-		this->startNextDicomFolder();
+		this->startNextDicomFolder(true);
 	}
 	return widget;
 }
 
-void ImportWidget::startNextDicomFolder()
+void ImportWidget::startNextDicomFolder(bool show)
 {
 	QString folder = mPendingDicomFolders.takeFirst();
 	this->setLoading(true);
@@ -468,7 +491,10 @@ void ImportWidget::startNextDicomFolder()
 		mLoadingWidget = new ImportDataTypeWidget(this, mVisServices, noData, mParentCandidates, folder);
 		int index = this->insertDataIntoTable(folder, noData);
 		mStackedWidget->insertWidget(index, mLoadingWidget);
-		mStackedWidget->setCurrentWidget(mLoadingWidget);
+		if (show)
+		{
+			this->showRow(index);
+		}
 		this->setStatus(mLoadingWidget, QString("reading 0/%1").arg(mSeriesTotal));
 	}
 	QTimer::singleShot(0, this, &ImportWidget::readNextSeries);
@@ -503,7 +529,9 @@ void ImportWidget::finishDicomFolder()
 		mDicomLoader.reset();
 	}
 	bool hasData = mLoadingWidget && !mLoadingWidget->getDatas().empty();
-	this->setStatus(mLoadingWidget, hasData ? "ok" : "no images");
+	bool stopped = mCancelLoading && !mPendingSeries.isEmpty();
+	this->setStatus(mLoadingWidget, stopped ? "stopped" : (hasData ? "ok" : "no images"));
+	mPendingSeries.clear();
 	mLoadingWidget = NULL;
 	if (mCancelLoading)
 	{
@@ -516,7 +544,7 @@ void ImportWidget::finishDicomFolder()
 	}
 	else
 	{
-		this->startNextDicomFolder();
+		this->startNextDicomFolder(false);
 	}
 }
 
@@ -543,6 +571,7 @@ void ImportWidget::setLoading(bool loading)
 	mImportButton->setEnabled(!loading);
 	mAddMoreFilesButton->setEnabled(!loading);
 	mImportButton->setToolTip(loading ? "Wait until all DICOM series are read" : "");
+	mCancelButton->setToolTip(loading ? "Stop reading. The series already read are kept" : "Remove all files from the import list");
 }
 
 void ImportWidget::setStatus(QWidget* widget, QString status)
@@ -688,16 +717,24 @@ void ImportWidget::importButtonClicked()
 	if (!this->isReadingDicom())
 	{
 		this->clearData();
+		std::map<QString, DataPtr> before = mVisServices->patient()->getDatas();
+		this->setImportHierarchy();
 		emit readyToImport();
+		this->clearInvalidParents(before);
 		emit finishedImporting();
 
 		mVisServices->session()->save();//AutoSave
 	}
 }
 
+bool ImportWidget::isLoading() const
+{
+	return bool(mDicomLoader);
+}
+
 bool ImportWidget::isReadingDicom() const
 {
-	bool retval = bool(mDicomLoader);
+	bool retval = this->isLoading();
 	if (retval)
 	{
 		reportWarning("Wait until the DICOM series are read, or press Cancel");
@@ -707,10 +744,98 @@ bool ImportWidget::isReadingDicom() const
 
 void ImportWidget::cancelButtonClicked()
 {
-	mCancelLoading = true;
-	mPendingDicomFolders.clear();
-	this->clearData();
-	emit finishedImporting();
+	if (this->isLoading())
+	{
+		mCancelLoading = true;
+		mPendingDicomFolders.clear();
+		report("Reading of DICOM series stopped. The series already read can be imported");
+	}
+	else
+	{
+		this->clearData();
+		emit finishedImporting();
+	}
+}
+
+QSplitter* ImportWidget::createFileListSplitter()
+{
+	QSplitter* retval = new QSplitter(Qt::Vertical);
+	retval->setChildrenCollapsible(false);
+	retval->addWidget(mTableWidget);
+	retval->addWidget(mStackedWidget);
+	retval->setStretchFactor(0, 0);
+	retval->setStretchFactor(1, 1);
+	int rowHeight = mTableWidget->verticalHeader()->defaultSectionSize();
+	int headerHeight = mTableWidget->horizontalHeader()->sizeHint().height();
+	int frame = 2*mTableWidget->frameWidth();
+	mTableWidget->setMinimumHeight(headerHeight + rowHeight + frame);
+	retval->setSizes(QList<int>() << (headerHeight + 3*rowHeight + frame) << 1000);
+	return retval;
+}
+
+void ImportWidget::setImportHierarchy()
+{
+	std::vector<ImportDataTypeWidget*> widgets;
+	std::vector<DataPtr> selected;
+	for (int i = 0; i < mStackedWidget->count(); ++i)
+	{
+		ImportDataTypeWidget* widget = qobject_cast<ImportDataTypeWidget*>(mStackedWidget->widget(i));
+		if (widget && !widget->isParentChosenByUser())
+		{
+			widgets.push_back(widget);
+			std::vector<DataPtr> datas = widget->getDataSelectedForImport();
+			selected.insert(selected.end(), datas.begin(), datas.end());
+		}
+	}
+	for (ImportDataTypeWidget* widget : widgets)
+	{
+		widget->setImportHierarchy(selected);
+	}
+}
+
+void ImportWidget::clearInvalidParents(const std::map<QString, DataPtr>& before)
+{
+	std::map<QString, DataPtr> all = mVisServices->patient()->getDatas();
+	std::map<QString, QString> parents;
+	std::vector<QString> imported;
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
+	{
+		parents[iter->first] = iter->second->getParentSpace();
+		std::map<QString, DataPtr>::const_iterator previous = before.find(iter->first);
+		if ((previous == before.end()) || (previous->second != iter->second))
+		{
+			imported.push_back(iter->first);
+		}
+	}
+	for (const QString& uid : findParentsToClear(parents, imported))
+	{
+		reportWarning(QString("Import: %1 is not placed under %2, as that data is not imported or would become its own child").arg(all[uid]->getName(), parents[uid]));
+		all[uid]->get_rMd_History()->setParentSpace("");
+	}
+}
+
+std::vector<QString> ImportWidget::findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported)
+{
+	std::vector<QString> retval;
+	for (const QString& uid : imported)
+	{
+		QString parent = parents[uid];
+		bool clear = !parent.isEmpty() && !parents.count(parent);
+		std::set<QString> visited;
+		visited.insert(uid);
+		while (!clear && !parent.isEmpty() && parents.count(parent) && !visited.count(parent))
+		{
+			visited.insert(parent);
+			parent = parents[parent];
+		}
+		clear = clear || (parent == uid);
+		if (clear)
+		{
+			parents[uid] = "";
+			retval.push_back(uid);
+		}
+	}
+	return retval;
 }
 
 void ImportWidget::clearData()
@@ -729,23 +854,40 @@ void ImportWidget::removeRowFromTableAndRemoveFilenameFromImportList()
 {
 	QPushButton *button = qobject_cast<QPushButton*>(QObject::sender());
 	int rowindex = ImportDataTypeWidget::findRowIndexContainingButton(button, mTableWidget);
-	int filenamecolumn = 2;
-	QString fullfilename = mTableWidget->item(rowindex, filenamecolumn)->data(Qt::ToolTipRole).toString();
 	if(rowindex != -1)
+	{
+		int filenamecolumn = 2;
+		mFileNames.removeAll(mTableWidget->item(rowindex, filenamecolumn)->data(Qt::ToolTipRole).toString());
+		QWidget *widgetToRemove = mStackedWidget->widget(rowindex);
+		if (widgetToRemove == mLoadingWidget)
+		{
+			mLoadingWidget = NULL;
+		}
+		disconnect(this, nullptr, widgetToRemove, nullptr);
+		mStackedWidget->removeWidget(widgetToRemove);
+		widgetToRemove->deleteLater();
 		mTableWidget->removeRow(rowindex);
-	int numberOfRemovedEntries = mFileNames.removeAll(fullfilename);
-
-	QWidget *widgetToRemove = mStackedWidget->widget(rowindex);
-	mStackedWidget->removeWidget(widgetToRemove);
+		this->tableItemSelected(mTableWidget->currentRow(), 0, 0, 0);
+	}
 }
 
 void ImportWidget::tableItemSelected(int currentRow, int currentColumn, int previousRow, int previousColumn)
 {
-	if(currentRow == mSelectedIndexInTable)
-		return;
+	if((currentRow >= 0) && (currentRow < mStackedWidget->count()))
+	{
+		mStackedWidget->setCurrentIndex(currentRow);
+	}
+}
 
-	mStackedWidget->setCurrentIndex(currentRow);
-	mSelectedIndexInTable = currentRow;
+void ImportWidget::showRow(int row)
+{
+	mTableWidget->setCurrentCell(row, 2);
+	this->tableItemSelected(row, 2, -1, -1);
+	ImportDataTypeWidget* widget = qobject_cast<ImportDataTypeWidget*>(mStackedWidget->widget(row));
+	if (widget)
+	{
+		widget->focusTable();
+	}
 }
 
 void ImportWidget::cleanUpAfterImport()
@@ -820,9 +962,9 @@ QStringList ImportWidget::removeDirIfSubdirIsIncluded(QStringList importFiles)
 	{
 		for(int j = 0; j < allDirs.size(); ++j)
 		{
-			if(i != j)
-				if(importFiles[i].contains(allDirs[j]))
-					removeDirs << allDirs[j];
+			QString dir = QDir::cleanPath(allDirs[j]);
+			if(QDir::cleanPath(importFiles[i]).startsWith(dir.endsWith("/") ? dir : dir + "/") && (QDir::cleanPath(importFiles[i]) != dir))
+				removeDirs << allDirs[j];
 		}
 	}
 	for(int i = 0; i < allDirs.size(); ++i)

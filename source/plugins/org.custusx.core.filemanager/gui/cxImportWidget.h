@@ -24,13 +24,17 @@ class QProgressDialog;
 class QUrl;
 class QProgressBar;
 class QLabel;
+class QSplitter;
 #include <QPointer>
 #include <memory>
+#include <map>
+#include <vector>
 
 namespace cx
 {
 class ImportDataTypeWidget;
 class DICOMReader;
+class ImportPreviewWidget;
 
 class org_custusx_core_filemanager_EXPORT SimpleImportDataDialog : public QDialog
 {
@@ -38,6 +42,8 @@ class org_custusx_core_filemanager_EXPORT SimpleImportDataDialog : public QDialo
 public:
 	SimpleImportDataDialog(ImportDataTypeWidget *widget, QWidget* parent=NULL);
 	virtual ~SimpleImportDataDialog(){};
+protected:
+	bool eventFilter(QObject* watched, QEvent* event) override; ///< Left and right arrow keys in the table change the preview slice
 private slots:
 	void importClicked();
 	void cancelClicked();
@@ -45,7 +51,7 @@ private slots:
 private:
 	ImportDataTypeWidget* mImportDataTypeWidget;
 	QTableWidget* mSimpleTableWidget;
-	QLabel* mPreview;
+	ImportPreviewWidget* mPreview;
 
 	std::vector<DataPtr> getSelectedData();
 	void checkSuggestedTypes();
@@ -63,6 +69,10 @@ public:
 	// Pure/stateless - public so it can be unit tested directly.
 	static bool shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM);
 	static QList<QUrl> addSidebarPaths(QList<QUrl> urls, QStringList paths); ///< Appends the paths not already in urls
+	ImportDataTypeWidget* addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false);
+	bool isLoading() const; ///< True while DICOM series are read in the background
+	static std::vector<QString> findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported); ///< Imported data whose parent is missing or a descendant. parents: uid to parent uid for all data
+	static QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
 
 signals:
 	void readyToImport();
@@ -91,10 +101,13 @@ private:
 	void generateParentCandidates();
 	int insertDataIntoTable(QString filename, std::vector<DataPtr> data);
 	void clearData();
-	QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
+	void setImportHierarchy(); ///< Parents are found among the data selected in all folders
+	void clearInvalidParents(const std::map<QString, DataPtr>& before);
+	QSplitter* createFileListSplitter();
+	void showRow(int row); ///< Selects the row and shows its series
 	void showProgressDialog(QProgressDialog &progress);
 	QStringList getUSBPaths();
-	void startNextDicomFolder();
+	void startNextDicomFolder(bool show); ///< show: select the folder and put the focus in its series list
 	void finishDicomFolder();
 	void setLoading(bool loading);
 	void setStatus(QWidget* widget, QString status);
@@ -103,7 +116,6 @@ private:
 
 	QTableWidget* mTableWidget;
 	QStringList mTableHeader;
-	int mSelectedIndexInTable;
 
 	QStackedWidget *mStackedWidget;
 
@@ -117,6 +129,7 @@ private:
 	QVBoxLayout * mTopLayout;
 	QPushButton* mImportButton;
 	QPushButton* mAddMoreFilesButton;
+	QPushButton* mCancelButton;
 	QProgressBar* mProgressBar;
 	QLabel* mProgressLabel;
 

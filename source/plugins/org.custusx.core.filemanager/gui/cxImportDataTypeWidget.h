@@ -26,12 +26,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImportSeriesSelection.h"
 class QTableWidget;
 class QStackedWidget;
-class QLabel;
+class QSplitter;
 
 namespace cx
 {
 
 class ImportWidget;
+class ImportPreviewWidget;
 
 class org_custusx_core_filemanager_EXPORT ImportDataTypeWidget : public BaseWidget
 {
@@ -50,6 +51,10 @@ public:
 	void setData(std::vector<DataPtr> datas); ///< Also marks exactly these data for import
 	void addData(DataPtr data); ///< Adds a row, for series that are read after the widget is shown
 	bool isSelectedForImport(DataPtr data) const;
+	void focusTable(); ///< So the arrow keys select series and slices right away
+	std::vector<DataPtr> getDataSelectedForImport() const;
+	bool isParentChosenByUser() const; ///< Its data then keeps its own hierarchy under the chosen parent
+	void setImportHierarchy(std::vector<DataPtr> datas); ///< The parents are found among these data, selected in all import widgets
 
 	const int mCheckBoxCTColumn;
 	const int mCheckBoxPETColumn;
@@ -71,6 +76,7 @@ private slots:
 	void onItemChanged(QTableWidgetItem* item);
 
 protected:
+	bool eventFilter(QObject* watched, QEvent* event) override; ///< Left and right arrow keys in the table change the preview slice
 	void setModality(ImagePtr image, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype = istUNKNOWN);
 	QTableWidgetItem *createCheckbox(QString text);
 
@@ -94,10 +100,10 @@ private:
 	QTableWidgetItem* createImportCheckbox();
 	void setRowsSelected(const std::vector<bool>& selected);
 	std::vector<bool> getRowSelection() const;
-	std::vector<DataPtr> getDataSelectedForImport() const;
 	int findRow(DataPtr data) const;
-	std::vector<QString> getRowUids() const;
 	void updatePreview(int row);
+	QSplitter* createTableAndPreviewSplitter();
+	void updateTableHeight(); ///< Room for up to 12 rows until the user moves the splitter
 
 	void applyParentTransformImport();
 	void applyConversionLPS();
@@ -120,9 +126,13 @@ private:
 	VisServicesPtr mServices;
 	std::vector<DataPtr> mData;
 	std::vector<DataPtr> mRowData;
+	std::vector<DataPtr> mImportHierarchy;
+	bool mParentChosenByUser = false;
 	std::vector<ImportSeriesInfo> mRowInfos;
 	std::vector<ImportSeriesChoice> mRecommended;
-	QLabel* mPreview;
+	ImportPreviewWidget* mPreview;
+	QSplitter* mSplitter = nullptr;
+	bool mSplitterMoved = false;
 	QWidget* mSelectionButtons;
 	IMAGE_MODALITY mModalitySuggestion;
 	IMAGE_SUBTYPE mSubtype;

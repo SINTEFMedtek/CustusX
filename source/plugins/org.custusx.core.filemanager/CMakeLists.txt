@@ -61,6 +61,7 @@ set(PLUGIN_MOC_SRCS
     gui/cxExportWidget.h
     gui/cxExportDataTypeWidget.h
     gui/cxImportWidget.h
+    gui/cxImportPreview.h
     gui/cxImportDataTypeWidget.h
 )
 

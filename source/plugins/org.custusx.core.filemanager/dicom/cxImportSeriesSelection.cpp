@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 #include "cxImportSeriesSelection.h"
 
+#include <set>
 #include <vtkImageData.h>
 #include "cxImage.h"
 #include "cxDefinitionStrings.h"
@@ -38,9 +39,19 @@ ImportSeriesInfo ImportSeriesSelection::createInfo(DataPtr data)
 std::vector<ImportSeriesInfo> ImportSeriesSelection::createInfos(const std::vector<DataPtr>& datas)
 {
 	std::vector<ImportSeriesInfo> retval;
+	std::set<QString> petFrames;
 	for (const DataPtr& data : datas)
 	{
 		retval.push_back(createInfo(data));
+		if ((retval.back().modality == enum2string(imPET)) && !retval.back().frameOfReferenceUid.isEmpty())
+		{
+			petFrames.insert(retval.back().frameOfReferenceUid);
+		}
+	}
+	for (ImportSeriesInfo& info : retval)
+	{
+		bool sharesPetFrame = petFrames.count(info.frameOfReferenceUid) > 0;
+		info.isPetCT = info.isPetCT || ((info.modality == enum2string(imCT)) && sharesPetFrame);
 	}
 	return retval;
 }

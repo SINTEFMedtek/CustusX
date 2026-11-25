@@ -26,6 +26,7 @@ if(BUILD_TESTING)
         PRIVATE
         cxtestUtilities
         cxtestResource
+        cxtest_org_custusx_core_patientmodel
         org_custusx_core_filemanager
         cxResource
         cxLogicManager
