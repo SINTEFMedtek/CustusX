@@ -412,7 +412,7 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 	if(this->isReadingDicom())
 		filenames.clear();
 	else if(fromUSB)
-		filenames = this->getUSBPaths();
+		filenames = this->getUSBPathsOrWarn();
 	else
 		filenames = this->openFileBrowserForSelectingFiles();
 
@@ -597,6 +597,17 @@ QList<QUrl> ImportWidget::addSidebarPaths(QList<QUrl> urls, QStringList paths)
 	return urls;
 }
 
+QStringList ImportWidget::getUSBPathsOrWarn()
+{
+	QStringList retval = this->getUSBPaths();
+	if (retval.isEmpty())
+	{
+		CX_LOG_WARNING("No USB storage found");
+		QMessageBox::information(this, "USB not found", "Found no USB storage device connected to the computer");
+	}
+	return retval;
+}
+
 QStringList ImportWidget::getUSBPaths()
 {
 	QStringList usbPaths;
@@ -686,15 +697,6 @@ QStringList ImportWidget::getUSBPaths()
 	}
 
 #endif // CX_WINDOWS
-
-
-	// Notify user if nothing found
-	if (usbPaths.isEmpty())
-	{
-		CX_LOG_WARNING("No USB storage found");
-		QMessageBox::information(this, "USB not found",
-			"Found no USB storage device connected to the computer");
-	}
 
 	return usbPaths;
 }

@@ -106,7 +106,8 @@ private:
 	QSplitter* createFileListSplitter();
 	void showRow(int row); ///< Selects the row and shows its series
 	void showProgressDialog(QProgressDialog &progress);
-	QStringList getUSBPaths();
+	QStringList getUSBPaths(); ///< Mounted USB storage, without any message
+	QStringList getUSBPathsOrWarn(); ///< For the USB import action: a message if there is none
 	void startNextDicomFolder(bool show); ///< show: select the folder and put the focus in its series list
 	void finishDicomFolder();
 	void setLoading(bool loading);
