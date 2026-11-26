@@ -34,10 +34,15 @@ has come. **Import** and **Add more files...** are available again when all seri
 is being read, **Cancel** removes all files from the import list. Drag the line below the list of
 files and folders to make it smaller or larger.
 
-The import actions used by Fraxinus read all series first. Fraxinus then marks the thorax CT, and
-for a PET/CT exam the PET and the CT of the PET/CT exam, among the recommended series, so overview
-images and extra series don't stop this. When this is not possible, the dialog for choosing the
-series is opened with the best guess already marked, and with a preview of the clicked series.
+The import actions used by Fraxinus open a dialog for choosing the thorax CT, and for a PET/CT exam
+the PET and the CT of the PET/CT exam. All selected folders, or all USB sticks, are read into one
+list, with a Folder column when there are several. The DICOM series are added to the list while they
+are read, with a preview of the clicked series. When all are read, the best guess is marked among
+the recommended series, so overview images and extra series don't stop this, unless you have
+already marked series yourself. When the automatic choice succeeds and you have not marked series,
+the dialog imports them and closes by itself, so the import is one click. Otherwise the dialog shows
+what is marked, and which of these the patient already has. Click a column heading to sort the
+list. **Cancel** stops the reading and imports nothing.
 
 The series selected for import are connected, so they move together in registrations:
 

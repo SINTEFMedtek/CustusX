@@ -240,6 +240,10 @@ void ImportDataTypeWidget::addDataRow(unsigned index)
 		mTableWidget->setItem(newRowIndex, mNumSlicesColumn, createNumberItem("1", 1));
 		mTableWidget->setItem(newRowIndex, mFilenameColumn, new SortableItem(data->getName()));
 		mTableWidget->setItem(newRowIndex, mTypeColumn, new SortableItem(data->getType()));
+		if (mSources.count(data->getUid()))
+		{
+			mTableWidget->setItem(newRowIndex, mSourceColumn, new SortableItem(mSources[data->getUid()]));
+		}
 	}
 	if (data)
 	{
@@ -263,6 +267,7 @@ void ImportDataTypeWidget::addData(DataPtr data)
 		mTableWidget->setCurrentCell(this->getTableRow(0), mFilenameColumn);
 	}
 	this->update();
+	emit dataAdded();
 }
 
 void ImportDataTypeWidget::updateRecommendations()
@@ -497,7 +502,18 @@ void ImportDataTypeWidget::setSources(std::map<QString, QString> sources)
 		}
 	}
 	mSettingSelection = false;
-	mTableWidget->setColumnHidden(mSourceColumn, mSources.empty());
+	mTableWidget->setColumnHidden(mSourceColumn, !this->hasSources());
+}
+
+void ImportDataTypeWidget::setSource(QString uid, QString source)
+{
+	mSources[uid] = source;
+}
+
+void ImportDataTypeWidget::setShowSources(bool show)
+{
+	mShowSources = show;
+	mTableWidget->setColumnHidden(mSourceColumn, !this->hasSources());
 }
 
 void ImportDataTypeWidget::focusTable()
@@ -1065,48 +1081,106 @@ QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 	QTableWidget* simpleTableWidget = new QTableWidget();
 	simpleTableWidget->setRowCount(0);
 	int sourceColumn = mCheckBoxPETCTColumn+1;
-	simpleTableWidget->setColumnCount(mSources.empty() ? sourceColumn : sourceColumn+1);
+	simpleTableWidget->setColumnCount(this->hasSources() ? sourceColumn+1 : sourceColumn);
 	QStringList tableHeader;
 	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<"CT"<<"PET"<<"PET CT"<<"Folder";
 	simpleTableWidget->setHorizontalHeaderLabels(tableHeader);
 	simpleTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	simpleTableWidget->verticalHeader()->setVisible(false);
 	simpleTableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
-//	simpleTableWidget->setSelectionBehavior(QAbstractItemView::SelectRows);
-//	simpleTableWidget->setSelectionMode(QAbstractItemView::SingleSelection);
 	simpleTableWidget->setSelectionMode(QAbstractItemView::NoSelection);
 	simpleTableWidget->setShowGrid(true);
 	simpleTableWidget->setStyleSheet("QTableView {selection-background-color: #ACCEF7;}");
-	if (QScreen* primaryScreen = QGuiApplication::primaryScreen())
-		simpleTableWidget->setGeometry(primaryScreen->geometry());
 
-
-	simpleTableWidget->setRowCount(mRowData.size());
 	for(unsigned i = 0; i < mRowData.size(); ++i)
 	{
-		int row = this->getTableRow(i);
-		ImagePtr image = std::dynamic_pointer_cast<Image>(mRowData[i]);
-		QString modality;
-		if(image)
-			modality = enum2string(image->getModality());
-
-		simpleTableWidget->setItem(i, 0, new QTableWidgetItem(this->getItemText(row, mSeriesNumColumn)));
-		simpleTableWidget->setItem(i, 1, new QTableWidgetItem(this->getItemText(row, mFilenameColumn)));
-		simpleTableWidget->setItem(i, 2, new QTableWidgetItem(this->getItemText(row, mNumSlicesColumn)));
-		simpleTableWidget->setItem(i, 3, new QTableWidgetItem(this->getItemText(row, mSliceSpacingColumn)));
-		simpleTableWidget->setItem(i, 4, new QTableWidgetItem(modality));
-		simpleTableWidget->setItem(i, mCheckBoxCTColumn, new QTableWidgetItem(*mCheckBoxWidgetCT));
-		simpleTableWidget->setItem(i, mCheckBoxPETColumn, new QTableWidgetItem(*mCheckBoxWidgetPET));
-		simpleTableWidget->setItem(i, mCheckBoxPETCTColumn, new QTableWidgetItem(*mCheckBoxWidgetPETCT));
-		if (!mSources.empty())
-		{
-			simpleTableWidget->setItem(i, sourceColumn, new QTableWidgetItem(mSources[mRowData[i]->getUid()]));
-		}
+		this->addSimpleTableRow(simpleTableWidget, i);
 	}
-	simpleTableWidget->setMinimumWidth(getQTableWidgetSize(simpleTableWidget).width());
 	simpleTableWidget->setMinimumHeight(getQTableWidgetSize(simpleTableWidget, 3).height());
 
 	return simpleTableWidget;
+}
+
+void ImportDataTypeWidget::addSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex)
+{
+	int i = simpleTableWidget->rowCount();
+	simpleTableWidget->setRowCount(i+1);
+	int row = this->getTableRow(rowDataIndex);
+	ImagePtr image = std::dynamic_pointer_cast<Image>(mRowData[rowDataIndex]);
+	QString modality = image ? enum2string(image->getModality()) : QString();
+
+	QTableWidgetItem* first = this->copySortableItem(row, mSeriesNumColumn);
+	first->setData(rowDataRole, rowDataIndex);
+	simpleTableWidget->setItem(i, 0, first);
+	simpleTableWidget->setItem(i, 1, this->copySortableItem(row, mFilenameColumn));
+	simpleTableWidget->setItem(i, 2, this->copySortableItem(row, mNumSlicesColumn));
+	simpleTableWidget->setItem(i, 3, this->copySortableItem(row, mSliceSpacingColumn));
+	simpleTableWidget->setItem(i, 4, new SortableItem(modality));
+	simpleTableWidget->setItem(i, mCheckBoxCTColumn, this->copyCheckbox(mCheckBoxWidgetCT));
+	simpleTableWidget->setItem(i, mCheckBoxPETColumn, this->copyCheckbox(mCheckBoxWidgetPET));
+	simpleTableWidget->setItem(i, mCheckBoxPETCTColumn, this->copyCheckbox(mCheckBoxWidgetPETCT));
+	if (this->hasSources())
+	{
+		simpleTableWidget->setItem(i, mCheckBoxPETCTColumn+1, new SortableItem(mSources[mRowData[rowDataIndex]->getUid()]));
+	}
+	simpleTableWidget->setMinimumWidth(getQTableWidgetSize(simpleTableWidget).width());
+}
+
+QTableWidgetItem* ImportDataTypeWidget::copySortableItem(int row, int column) const
+{
+	QTableWidgetItem* source = ((row >= 0) && (column >= 0)) ? mTableWidget->item(row, column) : NULL;
+	SortableItem* retval = new SortableItem(source ? source->text() : QString());
+	if (source && source->data(sortRole).isValid())
+	{
+		retval->setData(sortRole, source->data(sortRole));
+	}
+	return retval;
+}
+
+QTableWidgetItem* ImportDataTypeWidget::copyCheckbox(QTableWidgetItem* prototype) const
+{
+	SortableItem* retval = new SortableItem(prototype->text());
+	retval->setFlags(prototype->flags());
+	retval->setCheckState(prototype->checkState());
+	return retval;
+}
+
+int ImportDataTypeWidget::getSimpleTableDataIndex(QTableWidget* simpleTableWidget, int row) const
+{
+	QTableWidgetItem* item = ((row >= 0) && (row < simpleTableWidget->rowCount())) ? simpleTableWidget->item(row, 0) : NULL;
+	bool hasIndex = item && item->data(rowDataRole).isValid();
+	return hasIndex ? item->data(rowDataRole).toInt() : -1;
+}
+
+int ImportDataTypeWidget::findSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex) const
+{
+	int retval = -1;
+	for (int row = 0; row < simpleTableWidget->rowCount(); ++row)
+	{
+		retval = (this->getSimpleTableDataIndex(simpleTableWidget, row) == rowDataIndex) ? row : retval;
+	}
+	return retval;
+}
+
+DataPtr ImportDataTypeWidget::getRowData(int rowDataIndex) const
+{
+	bool valid = (rowDataIndex >= 0) && (rowDataIndex < int(mRowData.size()));
+	return valid ? mRowData[rowDataIndex] : DataPtr();
+}
+
+std::vector<DataPtr> ImportDataTypeWidget::getRowDatas() const
+{
+	return mRowData;
+}
+
+int ImportDataTypeWidget::getRowDataCount() const
+{
+	return int(mRowData.size());
+}
+
+bool ImportDataTypeWidget::hasSources() const
+{
+	return mShowSources || !mSources.empty();
 }
 
 }//cx

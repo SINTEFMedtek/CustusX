@@ -52,6 +52,14 @@ public:
 	void addData(DataPtr data); ///< Adds a row, for series that are read after the widget is shown
 	bool isSelectedForImport(DataPtr data) const;
 	void setSources(std::map<QString, QString> sources); ///< Data uid to the folder it was read from. Shown in a Folder column
+	void setSource(QString uid, QString source); ///< Before the data is added
+	void setShowSources(bool show); ///< Show the Folder column also before any source is set
+	void addSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex);
+	int getRowDataCount() const;
+	DataPtr getRowData(int rowDataIndex) const;
+	std::vector<DataPtr> getRowDatas() const; ///< The data shown in the rows, in the order they were added
+	int getSimpleTableDataIndex(QTableWidget* simpleTableWidget, int row) const; ///< Index for getRowData, also after sorting
+	int findSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex) const;
 	void focusTable(); ///< So the arrow keys select series and slices right away
 	std::vector<DataPtr> getDataSelectedForImport() const;
 	bool isParentChosenByUser() const; ///< Its data then keeps its own hierarchy under the chosen parent
@@ -60,6 +68,9 @@ public:
 	const int mCheckBoxCTColumn;
 	const int mCheckBoxPETColumn;
 	const int mCheckBoxPETCTColumn;
+
+signals:
+	void dataAdded();
 
 public slots:
 	void update();
@@ -172,6 +183,10 @@ private:
 	int mSpaceColumn = 6;
 	int mSourceColumn = 7;
 	std::map<QString, QString> mSources;
+	bool mShowSources = false;
+	bool hasSources() const;
+	QTableWidgetItem* copySortableItem(int row, int column) const;
+	QTableWidgetItem* copyCheckbox(QTableWidgetItem* prototype) const;
 
 	QTableWidgetItem *mCheckBoxWidgetCT;
 	QTableWidgetItem *mCheckBoxWidgetPET;

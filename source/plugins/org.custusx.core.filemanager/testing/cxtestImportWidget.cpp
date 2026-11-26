@@ -23,6 +23,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImportPreview.h"
 #include <QKeyEvent>
 #include <QSlider>
+#include <QTimer>
 #include <QLabel>
 #include <QComboBox>
 #include <QPushButton>
@@ -651,4 +652,114 @@ TEST_CASE("ImportWidget: the series of several folders read for the Fraxinus imp
 	std::unique_ptr<QTableWidget> table(widget->getSimpleTableWidget());
 	REQUIRE(table->columnCount() == widget->mCheckBoxPETCTColumn + 2);
 	CHECK(table->item(0, widget->mCheckBoxPETCTColumn + 1)->text() == "DICOM");
+}
+
+TEST_CASE("ImportWidget: the Fraxinus dialog shows the DICOM series while they are read", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/Phantoms/Kaisa/DICOM/";
+
+	int rowsWhileLoading = -1;
+	int rowsAfterLoading = -1;
+	int columns = -1;
+	bool wasLoading = false;
+	QTimer timer;
+	QObject::connect(&timer, &QTimer::timeout, [&]()
+	{
+		cx::SimpleImportDataDialog* dialog = importWidget->findChild<cx::SimpleImportDataDialog*>();
+		QTableWidget* table = dialog ? dialog->findChild<QTableWidget*>() : nullptr;
+		if (dialog && table)
+		{
+			wasLoading = wasLoading || dialog->isLoading();
+			rowsWhileLoading = dialog->isLoading() ? table->rowCount() : rowsWhileLoading;
+			if (!dialog->isLoading())
+			{
+				rowsAfterLoading = table->rowCount();
+				columns = table->columnCount();
+				dialog->reject();
+			}
+		}
+	});
+	timer.start(10);
+	importWidget->readDicomWithDialog(QStringList() << folder << folder, cx::imCT, cx::istTHORAX_CT);
+	timer.stop();
+
+	CHECK(wasLoading);
+	CHECK(rowsAfterLoading == 2);
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack->count() == 1);
+	cx::ImportDataTypeWidget* widget = qobject_cast<cx::ImportDataTypeWidget*>(stack->widget(0));
+	REQUIRE(widget);
+	CHECK(columns == widget->mCheckBoxPETCTColumn + 2);
+	CHECK(widget->getDataSelectedForImport().empty());
+	CHECK_FALSE(importWidget->isLoading());
+}
+
+TEST_CASE("SimpleImportDataDialog: sorting by a heading keeps the marks with their series", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr ct = createSeries("1.2.840.10.1", "B thorax CT", cx::imCT, 40, "ctframe");
+	cx::ImagePtr mr = createSeries("1.2.840.10.2", "A MR", cx::imMR, 20, "otherframe");
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(ct);
+	datas.push_back(mr);
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+	std::unique_ptr<cx::SimpleImportDataDialog> dialog(new cx::SimpleImportDataDialog(widget.get()));
+	dialog->setAttribute(Qt::WA_DeleteOnClose, false);
+	QTableWidget* table = dialog->findChild<QTableWidget*>();
+	REQUIRE(table);
+
+	int nameColumn = 1;
+	int slicesColumn = 2;
+	emit table->horizontalHeader()->sectionClicked(nameColumn);
+	CHECK(table->item(0, nameColumn)->text() == "A MR");
+	CHECK(table->item(1, widget->mCheckBoxCTColumn)->checkState() == Qt::Checked);
+	emit table->horizontalHeader()->sectionClicked(slicesColumn);
+	CHECK(table->item(0, slicesColumn)->text() == "20");
+	emit table->horizontalHeader()->sectionClicked(slicesColumn);
+	CHECK(table->item(0, slicesColumn)->text() == "40");
+	CHECK(table->item(0, widget->mCheckBoxCTColumn)->checkState() == Qt::Checked);
+
+	cx::ImportPreviewWidget* preview = dialog->findChild<cx::ImportPreviewWidget*>();
+	table->setCurrentCell(1, 0);
+	CHECK(preview->findChild<QSlider*>()->maximum() == 19);
+	QMetaObject::invokeMethod(dialog.get(), "importClicked");
+	CHECK(widget->isSelectedForImport(ct));
+	CHECK_FALSE(widget->isSelectedForImport(mr));
+	CHECK(ct->getImageType() == cx::istTHORAX_CT);
+}
+
+TEST_CASE("ImportWidget: the Fraxinus dialog closes by itself when the automatic choice succeeds", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import";
+
+	bool closedByTest = false;
+	QTimer::singleShot(60000, [&]()
+	{
+		cx::SimpleImportDataDialog* dialog = importWidget->findChild<cx::SimpleImportDataDialog*>();
+		if (dialog && dialog->isVisible())
+		{
+			closedByTest = true;
+			dialog->reject();
+		}
+	});
+	importWidget->readDicomWithDialog(QStringList() << folder, cx::imCT, cx::istTHORAX_CT);
+
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	cx::ImportDataTypeWidget* widget = qobject_cast<cx::ImportDataTypeWidget*>(stack->widget(0));
+	REQUIRE(widget);
+	CHECK_FALSE(closedByTest);
+	REQUIRE(widget->getDataSelectedForImport().size() == 1);
+	cx::ImagePtr image = std::dynamic_pointer_cast<cx::Image>(widget->getDataSelectedForImport()[0]);
+	REQUIRE(image);
+	CHECK(image->getImageType() == cx::istTHORAX_CT);
 }

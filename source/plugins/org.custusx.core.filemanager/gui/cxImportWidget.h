@@ -43,6 +43,14 @@ public:
 	SimpleImportDataDialog(ImportDataTypeWidget *widget, QWidget* parent=NULL);
 	virtual ~SimpleImportDataDialog(){};
 	void setPatientText(QString text); ///< The data the patient already has
+	void startLoading(); ///< Import is disabled until finishLoading
+	bool isLoading() const;
+	void reject() override; ///< Nothing is imported, also when the dialog is closed
+	bool hasUserMarks() const; ///< The user has marked or unmarked a CT, PET or PET CT
+public slots:
+	void showProgress(QString text, int value, int maximum);
+	void addNewRows(); ///< For the series read since the last call
+	void finishLoading(); ///< Marks the automatic CT/PET choice, unless the user has marked series
 protected:
 	bool eventFilter(QObject* watched, QEvent* event) override; ///< Left and right arrow keys in the table change the preview slice
 private slots:
@@ -55,10 +63,21 @@ private:
 	ImportPreviewWidget* mPreview;
 	QLabel* mSelectionLabel;
 	QLabel* mPatientLabel;
+	QLabel* mProgressLabel;
+	QProgressBar* mProgressBar;
+	QPushButton* mImportButton;
+	bool mLoading = false;
+	bool mUserMarked = false;
+	bool mSettingMarks = false;
+	int mSortColumn = -1;
+	Qt::SortOrder mSortOrder = Qt::AscendingOrder;
 
 	std::vector<DataPtr> getSelectedData();
 	void checkSuggestedTypes();
 	void showPreview(int row);
+	void mark(int rowDataIndex, int column);
+	void sortByColumn(int column);
+	void sort();
 	void updateSelectionText();
 	QString getMarkedText(QString type, int column) const;
 	void resizeToScreen(int contentHeight); ///< Room for the list and a large preview, within the screen
@@ -77,6 +96,7 @@ public:
 	static QList<QUrl> addSidebarPaths(QList<QUrl> urls, QStringList paths); ///< Appends the paths not already in urls
 	ImportDataTypeWidget* addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false, bool oneList = false); ///< oneList: the series of all files in one list
 	bool isLoading() const; ///< True while DICOM series are read in the background
+	void readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype); ///< The series are shown in the dialog while they are read
 	static std::vector<QString> findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported); ///< Imported data whose parent is missing or a descendant. parents: uid to parent uid for all data
 	static QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
 
@@ -84,6 +104,8 @@ signals:
 	void readyToImport();
 	void finishedImporting();
 	void parentCandidatesUpdated();
+	void loadingProgress(QString text, int value, int maximum);
+	void loadingFinished(); ///< All DICOM folders are read
 
 private slots:
 	void addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false);
@@ -115,6 +137,8 @@ private:
 	void showProgressDialog(QProgressDialog &progress);
 	QStringList getUSBPaths(); ///< Mounted USB storage, without any message
 	QStringList getUSBPathsOrWarn(); ///< For the USB import action: a message if there is none
+	bool areAllDicom(QStringList filenames) const;
+	void createLoadingWidget(QString folder, bool show);
 	ImportDataTypeWidget* addImportList(QString filename, std::vector<DataPtr> data, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype);
 	void startNextDicomFolder(bool show); ///< show: select the folder and put the focus in its series list
 	void finishDicomFolder();
@@ -146,6 +170,8 @@ private:
 	QStringList mPendingDicomFolders;
 	QStringList mPendingSeries;
 	QPointer<ImportDataTypeWidget> mLoadingWidget;
+	QPointer<ImportDataTypeWidget> mOneListWidget; ///< All folders are read into this list
+	QString mLoadingSource;
 	int mSeriesTotal = 0;
 	bool mCancelLoading = false;
 };
