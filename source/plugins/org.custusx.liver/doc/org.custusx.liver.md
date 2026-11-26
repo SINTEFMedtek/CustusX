@@ -19,21 +19,27 @@ are selected: original series, preferably of the abdomen and with contrast, and 
 preferably T1. Derived series, like reformats and MIPs, and overview images are not selected.
 Check the selection, select more series if you want, and press **Import** in the Import widget.
 
-**Registration** registers each imported exam to the best CT, with Elastix:
+**Registration** registers the imported volumes to the best CT by their livers. First the liver is
+segmented in every volume that is registered, and in the best CT. Then:
 
 * **No registration** - the volumes keep the position from DICOM.
-* **Rigid** - a rigid registration with mutual information, which works for CT to CT, MR to CT
-  and MR to MR.
-* **Rigid and deformable** - a rigid registration followed by a B-spline registration. The
-  deformable registration adds a deformed copy of each registered volume.
+* **Rigid, by the liver surfaces** - the surface of each segmented liver is registered rigidly to
+  the liver surface of the best CT (ICP). This is independent of the modality, and fast once the
+  livers are segmented.
+* **Rigid and deformable, inside the liver** - after the surface registration, Elastix registers
+  each volume rigidly and then deformably (B-spline) inside masks made from the segmented livers,
+  grown by 10 mm. This adds a deformed copy of each registered volume. The parameter files are
+  p_Liver_Rigid.txt and p_Liver_BSpline.txt in the Elastix configuration folder. This option needs
+  Elastix, installed or set in the Elastix registration widget.
 
-Series in the same exam share the DICOM frame of reference and are aligned already. Only the
-top volume of each other exam is registered, and the other series of that exam follow it. The
-registration is only available when Elastix is installed, or its executable is set in the Elastix
-registration widget.
+Each MR series is registered by itself, as liver MR series are often acquired in different
+breath-holds. A CT exam is registered by its top volume, and its other series follow it, as the
+series of a CT exam share the DICOM frame of reference.
 
-With **Run segmentation after import** checked, the Segmentation tab then starts the checked
-segmentation filters with the best CT as Volume 1 and the best MR as Volume 2.
+With **Run segmentation after import** checked, the Segmentation tab then runs the checked
+segmentation filters on the best CT and the best MR. Liver and Pancreas is not run again on volumes
+where the liver was segmented for the registration. Stopping the segmentation stops the import's
+registration and segmentation too.
 
 \addindex liver_segmentation_widget
 

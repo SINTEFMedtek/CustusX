@@ -84,7 +84,13 @@ public:
 	// rather than every checked filter running twice against it).
 	static QList<ImagePtr> selectedImagesDeduplicated(ImagePtr image1, ImagePtr image2);
 
-	void startSegmentation(ImagePtr volume1, ImagePtr volume2); ///< Volume 1 becomes the active volume. Liver and Pancreas, and Liver Lesions, are run if no filter is checked
+	void runFilters(QList<ImagePtr> images, QList<FilterKind> filters); ///< segmentationFinished() is emitted when done, also if nothing could be run
+	QList<FilterKind> getCheckedFilters() const;
+	bool isRunning() const;
+	bool wasStopped() const; ///< The last run was stopped by the user
+
+signals:
+	void segmentationFinished();
 
 private slots:
 	void runOrStopButtonClicked();
@@ -101,6 +107,8 @@ private:
 	QGroupBox* buildProcessingInfoGroup();
 	void rebuildProgressBars(const QList<PlannedRun>& runs);
 	QList<PlannedRun> buildPlannedRuns() const;
+	QList<PlannedRun> planRuns(QList<ImagePtr> images, QList<FilterKind> filters) const;
+	void startRuns(QList<PlannedRun> runs);
 	ImagePtr selectedImage1() const;
 	ImagePtr selectedImage2() const;
 	void cleanupPreparedImages();
@@ -136,6 +144,7 @@ private:
 	QMap<QString, QProgressBar*> mProgressBars;
 	QString mCurrentRunKey;
 	QMap<QString, ImagePtr> mPreparedImageCache; // original source image uid -> its cropped/resampled copy (or itself, if already small enough), for this run only
+	bool mStopped = false;
 };
 
 } /* namespace cx */

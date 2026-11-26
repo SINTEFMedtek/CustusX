@@ -1,0 +1,41 @@
+// Deformable B-spline registration of a liver volume to another liver volume (CT to CT, MR to CT,
+// MR to MR), inside liver masks, after p_Liver_Rigid.txt. Mattes mutual information works across
+// modalities, and the bending energy penalty keeps the deformation smooth.
+
+(FixedInternalImagePixelType "float")
+(MovingInternalImagePixelType "float")
+(FixedImageDimension 3)
+(MovingImageDimension 3)
+(UseDirectionCosines "true")
+
+(Registration "MultiMetricMultiResolutionRegistration")
+(Interpolator "BSplineInterpolator")
+(ResampleInterpolator "FinalBSplineInterpolator")
+(Resampler "DefaultResampler")
+(FixedImagePyramid "FixedRecursiveImagePyramid")
+(MovingImagePyramid "MovingRecursiveImagePyramid")
+(Optimizer "AdaptiveStochasticGradientDescent")
+(Transform "BSplineTransform")
+(Metric "AdvancedMattesMutualInformation" "TransformBendingEnergyPenalty")
+(Metric0Weight 1.0)
+(Metric1Weight 10.0)
+
+(FinalGridSpacingInPhysicalUnits 20)
+(GridSpacingSchedule 4 2 1)
+(HowToCombineTransforms "Compose")
+
+(NumberOfHistogramBins 32)
+(ErodeMask "false")
+(NumberOfResolutions 3)
+(MaximumNumberOfIterations 1000)
+(NumberOfSpatialSamples 4096)
+(NewSamplesEveryIteration "true")
+(ImageSampler "RandomCoordinate")
+(RequiredRatioOfValidSamples 0.05)
+
+(BSplineInterpolationOrder 1)
+(FinalBSplineInterpolationOrder 3)
+(DefaultPixelValue 0)
+(WriteResultImage "true")
+(ResultImagePixelType "short")
+(ResultImageFormat "mhd")

@@ -18,6 +18,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QObject>
 #include <QStringList>
 #include "cxForwardDeclarations.h"
+#include "vtkForwardDeclarations.h"
+#include "cxTransform3D.h"
 
 namespace cx
 {
@@ -25,9 +27,12 @@ typedef std::shared_ptr<class ElastixManager> ElastixManagerPtr;
 typedef std::shared_ptr<class RegServices> RegServicesPtr;
 
 /**
- * Registers the volumes of a liver exam to one fixed volume with Elastix, one after another.
- * Volumes with the same DICOM frame of reference as another volume are aligned with it already,
- * so only the top volume of each frame of reference is registered, and the others follow it.
+ * Registers the volumes of a liver exam to one fixed volume, one after another, using their
+ * segmented livers: first a rigid registration of the liver surfaces (ICP), then optionally a
+ * deformable Elastix registration inside liver masks.
+ *
+ * Each MR series is registered by itself, as liver MR series are often acquired in different
+ * breath-holds. A CT exam is registered by its top volume, and its other series follow it.
  *
  * \ingroup org_custusx_liver
  */
@@ -37,8 +42,12 @@ class org_custusx_liver_EXPORT LiverRegistrationRunner : public QObject
 public:
 	explicit LiverRegistrationRunner(RegServicesPtr services, QObject* parent = 0);
 	QString findElastix(); ///< The executable in the Elastix settings, else elastix on the PATH. Empty if not found
-	static std::vector<ImagePtr> findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes); ///< The top volume of each frame of reference other than the fixed volume's
-	static QStringList getParameterFiles(bool deformable); ///< Relative to the Elastix config folder. Mutual information, so they work for CT to CT, MR to CT and MR to MR
+	static std::vector<ImagePtr> findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes); ///< Every MR series, and the top CT of each other frame of reference
+	static QStringList getParameterFiles(); ///< Rigid and B-spline inside liver masks, relative to the Elastix config folder
+	static MeshPtr findLiverMesh(PatientModelServicePtr patient, ImagePtr image); ///< The segmented liver of the image
+	static Transform3D registerSurfaces(MeshPtr fixedLiver, MeshPtr movingLiver, double* meanDistance); ///< Rigid ICP. The delta to apply to the moving volume's rMd
+	static vtkImageDataPtr createMask(ImagePtr image, MeshPtr liver, double dilation); ///< 1 inside the liver grown by dilation (mm), in the image's own voxel grid
+	static bool writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile); ///< With the header of the image file, so the mask is in the same space
 
 	void start(ImagePtr fixed, std::vector<ImagePtr> volumes, bool deformable);
 	bool isRunning() const;
@@ -49,8 +58,10 @@ signals:
 
 private:
 	void runNext();
-	void onRegistrationFinished();
-	void restoreParameterFiles();
+	void onElastixFinished();
+	bool registerLiverSurfaces(ImagePtr moving);
+	bool startElastix(ImagePtr moving);
+	void restoreElastixSettings();
 	ElastixManagerPtr getElastixManager();
 
 	RegServicesPtr mServices;
@@ -60,6 +71,7 @@ private:
 	int mTotal = 0;
 	bool mDeformable = false;
 	bool mRunning = false;
+	bool mElastixRunning = false;
 	QStringList mPreviousParameterFiles;
 };
 

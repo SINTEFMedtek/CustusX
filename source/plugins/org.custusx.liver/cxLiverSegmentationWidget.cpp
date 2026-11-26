@@ -274,24 +274,34 @@ QList<ImagePtr> LiverSegmentationWidget::selectedImagesDeduplicated(ImagePtr ima
 
 QList<LiverSegmentationWidget::PlannedRun> LiverSegmentationWidget::buildPlannedRuns() const
 {
-	QList<PlannedRun> runs;
+	return this->planRuns(selectedImagesDeduplicated(this->selectedImage1(), this->selectedImage2()), this->getCheckedFilters());
+}
 
-	QList<ImagePtr> images = selectedImagesDeduplicated(this->selectedImage1(), this->selectedImage2());
-
+QList<LiverSegmentationWidget::FilterKind> LiverSegmentationWidget::getCheckedFilters() const
+{
+	QList<FilterKind> retval;
 	QList<QPair<FilterKind, QCheckBox*> > filters;
 	filters << qMakePair(fkLiverPancreas, mCheckBoxLiverPancreas)
 	        << qMakePair(fkLiverVessels, mCheckBoxLiverVessels)
 	        << qMakePair(fkLiverLesions, mCheckBoxLiverLesions)
 	        << qMakePair(fkLiverSegments, mCheckBoxLiverSegments);
+	for (int i = 0; i < filters.size(); ++i)
+	{
+		if (filters[i].second->isChecked())
+		{
+			retval << filters[i].first;
+		}
+	}
+	return retval;
+}
 
+QList<LiverSegmentationWidget::PlannedRun> LiverSegmentationWidget::planRuns(QList<ImagePtr> images, QList<FilterKind> filters) const
+{
+	QList<PlannedRun> runs;
 	foreach (const ImagePtr& image, images)
 	{
-		for (int i = 0; i < filters.size(); ++i)
+		foreach (FilterKind filter, filters)
 		{
-			FilterKind filter = filters[i].first;
-			QCheckBox* checkbox = filters[i].second;
-			if (!checkbox->isChecked())
-				continue;
 
 			QString iniFileName = this->iniFileNameFor(filter, image->getModality());
 			if (iniFileName.isEmpty())
@@ -314,73 +324,86 @@ QList<LiverSegmentationWidget::PlannedRun> LiverSegmentationWidget::buildPlanned
 	return runs;
 }
 
-void LiverSegmentationWidget::startSegmentation(ImagePtr volume1, ImagePtr volume2)
+void LiverSegmentationWidget::runFilters(QList<ImagePtr> images, QList<FilterKind> filters)
 {
-	if (!mRunner->isRunning() && volume1)
+	if (!mRunner->isRunning())
 	{
-		mServices->patient()->getActiveData()->setActive(volume1);
-		mImageSelector2->setValue(volume2 ? volume2->getUid() : QString());
-		bool anyChecked = mCheckBoxLiverPancreas->isChecked() || mCheckBoxLiverVessels->isChecked() || mCheckBoxLiverLesions->isChecked() || mCheckBoxLiverSegments->isChecked();
-		if (!anyChecked)
-		{
-			mCheckBoxLiverPancreas->setChecked(true);
-			mCheckBoxLiverLesions->setChecked(true);
-		}
-		this->runOrStopButtonClicked();
+		this->startRuns(this->planRuns(images, filters));
 	}
+}
+
+bool LiverSegmentationWidget::isRunning() const
+{
+	return mRunner->isRunning();
+}
+
+bool LiverSegmentationWidget::wasStopped() const
+{
+	return mStopped;
 }
 
 void LiverSegmentationWidget::runOrStopButtonClicked()
 {
 	if (mRunner->isRunning())
 	{
+		mStopped = true;
 		mRunner->stop();
 		mRunSegmentationButton->setEnabled(false);
-		return;
 	}
-
-	QList<PlannedRun> runs = this->buildPlannedRuns();
-	if (runs.isEmpty())
-		return;
-
-	this->removePreviousResults(runs);
-
-	this->rebuildProgressBars(runs);
-	mCurrentRunKey = "";
-	mSegmentationGroup->setVisible(false);
-	mProcessingInfoGroup->setVisible(true);
-
-	mPreparedImageCache.clear();
-	QList<QueuedRun> queue;
-	foreach (const PlannedRun& run, runs)
+	else
 	{
-		QueuedRun queuedRun;
-		queuedRun.iniFileName = run.iniFileName;
-		queuedRun.key = run.key;
-		queuedRun.fastMode = run.fastMode;
-		queuedRun.memoryLimitGB = run.memoryLimitGB;
-
-		ImagePtr& prepared = mPreparedImageCache[run.image->getUid()];
-		if (!prepared)
-		{
-			prepared = this->prepareImageForHeavyFilter(run.image);
-			// prepareImageForHeavyFilter() returns the input image itself,
-			// unchanged, if it was already small enough to need neither
-			// cropping nor resampling - nothing to insert/hide in that case,
-			// and cleanupPreparedImages() knows not to remove it either.
-			if (prepared != run.image)
-			{
-				mServices->patient()->insertData(prepared);
-				// Purely an internal implementation detail (see cleanupPreparedImages()) -
-				// exclude it from volume selectors etc. while the run is in progress.
-				mServices->patient()->makeAvailable(prepared->getUid(), false);
-			}
-		}
-		queuedRun.image = prepared;
-		queue << queuedRun;
+		this->startRuns(this->buildPlannedRuns());
 	}
-	mRunner->start(queue);
-	this->updateRunButtonState();
+}
+
+void LiverSegmentationWidget::startRuns(QList<PlannedRun> runs)
+{
+	mStopped = false;
+	if (runs.isEmpty())
+	{
+		emit segmentationFinished();
+	}
+	else
+	{
+		this->removePreviousResults(runs);
+
+		this->rebuildProgressBars(runs);
+		mCurrentRunKey = "";
+		mSegmentationGroup->setVisible(false);
+		mProcessingInfoGroup->setVisible(true);
+
+		mPreparedImageCache.clear();
+		QList<QueuedRun> queue;
+		foreach (const PlannedRun& run, runs)
+		{
+			QueuedRun queuedRun;
+			queuedRun.iniFileName = run.iniFileName;
+			queuedRun.key = run.key;
+			queuedRun.fastMode = run.fastMode;
+			queuedRun.memoryLimitGB = run.memoryLimitGB;
+
+			ImagePtr& prepared = mPreparedImageCache[run.image->getUid()];
+			if (!prepared)
+			{
+				prepared = this->prepareImageForHeavyFilter(run.image);
+				// prepareImageForHeavyFilter() returns the input image itself,
+				// unchanged, if it was already small enough to need neither
+				// cropping nor resampling - nothing to insert/hide in that case,
+				// and cleanupPreparedImages() knows not to remove it either.
+				if (prepared != run.image)
+				{
+					mServices->patient()->insertData(prepared);
+					// Purely an internal implementation detail (see cleanupPreparedImages()) -
+					// exclude it from volume selectors etc. while the run is in progress.
+					mServices->patient()->makeAvailable(prepared->getUid(), false);
+				}
+			}
+			queuedRun.image = prepared;
+			queue << queuedRun;
+		}
+		mRunner->start(queue);
+		this->updateRunButtonState();
+	}
 }
 
 ImagePtr LiverSegmentationWidget::prepareImageForHeavyFilter(ImagePtr image) const
@@ -531,6 +554,7 @@ void LiverSegmentationWidget::onAllFinished()
 	mSegmentationGroup->setVisible(true);
 	this->cleanupPreparedImages();
 	this->updateRunButtonState();
+	emit segmentationFinished();
 }
 
 void LiverSegmentationWidget::removePreviousResults(const QList<PlannedRun>& runs) const

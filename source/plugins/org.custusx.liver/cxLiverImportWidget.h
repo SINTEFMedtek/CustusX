@@ -28,11 +28,13 @@ namespace cx
 {
 typedef std::shared_ptr<class RegServices> RegServicesPtr;
 class LiverRegistrationRunner;
+class LiverSegmentationWidget;
 
 /**
  * Import of the CT and MR series of a liver exam from DICOM, from folders or USB sticks.
  * The series are read into the Import widget with the series for the liver selected. When the
- * user has pressed Import there, the volumes are registered to the best CT, and segmented.
+ * user has pressed Import there, the liver is segmented in all volumes, the volumes are registered
+ * to the best CT by their livers, and the checked filters are run on the best CT and MR.
  *
  * \ingroup org_custusx_liver
  */
@@ -40,8 +42,7 @@ class org_custusx_liver_EXPORT LiverImportWidget : public BaseWidget
 {
 	Q_OBJECT
 public:
-	typedef std::function<void(ImagePtr volume1, ImagePtr volume2)> SegmentationStarter;
-	LiverImportWidget(VisServicesPtr services, RegServicesPtr regServices, SegmentationStarter startSegmentation, QWidget* parent = 0);
+	LiverImportWidget(VisServicesPtr services, RegServicesPtr regServices, LiverSegmentationWidget* segmentation, std::function<void()> showSegmentation, QWidget* parent = 0);
 	static QString getWidgetName();
 
 	struct Imported
@@ -54,16 +55,25 @@ public:
 
 private slots:
 	void onImportFinished();
+	void onSegmentationFinished();
+	void onRegistrationFinished();
 private:
+	enum Stage {sNONE, sLIVER_SEGMENTATION, sREGISTRATION, sSEGMENTATION};
 	void import(bool fromUSB);
 	void onImported(Imported imported);
-	void startSegmentation();
+	void startRegistration();
+	void startFinalSegmentation();
+	void finish(QString text);
+	bool isBusy() const;
 	void raiseOwnDockWidget();
 	QWidget* getImportWidget() const;
 
 	VisServicesPtr mServices;
 	RegServicesPtr mRegServices;
-	SegmentationStarter mStartSegmentation;
+	LiverSegmentationWidget* mSegmentation;
+	std::function<void()> mShowSegmentation;
+	Stage mStage = sNONE;
+	bool mLiverSegmented = false;
 	LiverRegistrationRunner* mRegistration;
 	QComboBox* mRegistrationType;
 	QCheckBox* mRunSegmentation;

@@ -60,6 +60,7 @@ public:
 				  DataPtr moving,
 				  QString outdir,
 				  QStringList parameterfiles);
+	void setMasks(QString fixedMask, QString movingMask); ///< Mask image files for the next registrations, or empty for no mask
 	bool runTransformix(ImagePtr deformImage);
 	virtual void execute();
 	virtual bool isFinished() const;
@@ -137,6 +138,8 @@ private:
 	QString mOutdir;
 	QStringList mParameterfiles;
 	QString mElastiXApplication;
+	QString mFixedMask;
+	QString mMovingMask;
 };
 
 /**Reader class for an Elastix-style parameter file.

@@ -101,6 +101,14 @@ bool ElastixExecuter::setInput(QString application,
 	cmd << "-t0" << wrapStringInQuotes(initFilename);
 	for (int i=0; i<parameterfiles.size(); ++i)
 		cmd << "-p" << wrapStringInQuotes(parameterfiles[i]);
+	if (!mFixedMask.isEmpty())
+	{
+		cmd << "-fMask" << wrapStringInQuotes(mFixedMask);
+	}
+	if (!mMovingMask.isEmpty())
+	{
+		cmd << "-mMask" << wrapStringInQuotes(mMovingMask);
+	}
 
 	QString commandLine = cmd.join(" ");
 	report(QString("Executing registration with command line: [%1]").arg(commandLine));
@@ -109,6 +117,12 @@ bool ElastixExecuter::setInput(QString application,
 	this->setProcessEnvironment(mProcess);
 	mProcess->start(commandLine);
 	return true;
+}
+
+void ElastixExecuter::setMasks(QString fixedMask, QString movingMask)
+{
+	mFixedMask = fixedMask;
+	mMovingMask = movingMask;
 }
 
 void ElastixExecuter::updateProcessName(bool transformix)

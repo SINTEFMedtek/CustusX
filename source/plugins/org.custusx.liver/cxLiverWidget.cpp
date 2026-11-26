@@ -26,10 +26,9 @@ LiverWidget::LiverWidget(VisServicesPtr services, RegServicesPtr regServices, QW
 {
 	mTabWidget = new QTabWidget(this);
 	LiverSegmentationWidget* segmentation = new LiverSegmentationWidget(services);
-	LiverImportWidget* import = new LiverImportWidget(services, regServices, [this, segmentation](ImagePtr volume1, ImagePtr volume2)
+	LiverImportWidget* import = new LiverImportWidget(services, regServices, segmentation, [this, segmentation]()
 	{
 		mTabWidget->setCurrentWidget(segmentation);
-		segmentation->startSegmentation(volume1, volume2);
 	});
 	mTabWidget->addTab(import, "Import");
 	mTabWidget->addTab(segmentation, "Segmentation");
