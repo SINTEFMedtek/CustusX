@@ -143,8 +143,8 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mStackedWidgetImageParameters = new QStackedWidget;
 	mTableWidget = new QTableWidget();
 	mTableWidget->setRowCount(0);
-	mTableWidget->setColumnCount(8);
-	mTableHeader<<"Import"<<"Series num"<<"#"<<"Name"<<"Type"<<"Slice spacing"<<"Space"<<"Folder";
+	mTableWidget->setColumnCount(9);
+	mTableHeader<<"Import"<<"Series num"<<"#"<<"Name"<<"Type"<<"Slice spacing"<<"Space"<<"Folder"<<"Details";
 	mTableWidget->setHorizontalHeaderLabels(mTableHeader);
 	mTableWidget->setColumnHidden(mSourceColumn, true);
 	mTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -244,6 +244,7 @@ void ImportDataTypeWidget::addDataRow(unsigned index)
 		{
 			mTableWidget->setItem(newRowIndex, mSourceColumn, new SortableItem(mSources[data->getUid()]));
 		}
+		mTableWidget->setItem(newRowIndex, mDetailsColumn, new SortableItem(ImportDataTypeWidget::getDetails(data)));
 	}
 	if (data)
 	{
@@ -623,7 +624,12 @@ void ImportDataTypeWidget::setModality(ImagePtr image, IMAGE_MODALITY modalitySu
 		else
 			mModalityAdapter->setValue(enum2string(modalitySuggestion));
 	}
-	mImageTypeAdapter->setValue(enum2string(subtype));
+	bool hasType = (image->getImageType() != istUNKNOWN) && (image->getImageType() != istEMPTY) && (image->getImageType() != istCOUNT);
+	bool suggestionFits = (modalitySuggestion == imUNKNOWN) || (image->getModality() == modalitySuggestion);
+	if ((subtype != istUNKNOWN) && !hasType && suggestionFits)
+	{
+		mImageTypeAdapter->setValue(enum2string(subtype));
+	}
 	updateImageType();
 }
 
@@ -747,7 +753,8 @@ void ImportDataTypeWidget::importAllData()
 	std::vector<DataPtr> rows = hasHierarchy ? mImportHierarchy : mRowData;
 	std::vector<bool> selection = hasHierarchy ? std::vector<bool>(rows.size(), true) : this->getRowSelection();
 	// The types may have been changed since the rows were added
-	std::vector<int> parents = ImportSeriesSelection::findParents(ImportSeriesSelection::createInfos(rows), selection);
+	std::vector<ImportSeriesInfo> infos = ImportSeriesSelection::createInfos(rows);
+	std::vector<int> parents = ImportSeriesSelection::findParents(infos, selection);
 	std::vector<QString> uids;
 	for (const DataPtr& data : rows)
 	{
@@ -767,10 +774,24 @@ void ImportDataTypeWidget::importAllData()
 			int row = (found == uids.end()) ? -1 : int(found - uids.begin());
 			QString parent = (row < 0) ? chosenParent : ImportSeriesSelection::resolveParent(row, chosenParent, uids, parents);
 			mData[i]->get_rMd_History()->setParentSpace(parent);
+			if (row >= 0)
+			{
+				ImportDataTypeWidget::setPetCtType(mData[i], infos[row]);
+			}
 
 			mServices->patient()->insertData(mData[i]);
 			mServices->view()->autoShowData(mData[i]);
 		}
+	}
+}
+
+void ImportDataTypeWidget::setPetCtType(DataPtr data, const ImportSeriesInfo& info)
+{
+	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+	bool hasType = image && (image->getImageType() != istUNKNOWN) && (image->getImageType() != istEMPTY);
+	if (image && !hasType && info.isPetCT)
+	{
+		image->setImageType(istPET_CT);
 	}
 }
 
@@ -1081,9 +1102,14 @@ QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 	QTableWidget* simpleTableWidget = new QTableWidget();
 	simpleTableWidget->setRowCount(0);
 	int sourceColumn = mCheckBoxPETCTColumn+1;
-	simpleTableWidget->setColumnCount(this->hasSources() ? sourceColumn+1 : sourceColumn);
+	simpleTableWidget->setColumnCount(this->getSimpleTableDetailsColumn()+1);
 	QStringList tableHeader;
-	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<"CT"<<"PET"<<"PET CT"<<"Folder";
+	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<"CT"<<"PET"<<"PET CT";
+	if (this->hasSources())
+	{
+		tableHeader<<"Folder";
+	}
+	tableHeader<<"Details";
 	simpleTableWidget->setHorizontalHeaderLabels(tableHeader);
 	simpleTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	simpleTableWidget->verticalHeader()->setVisible(false);
@@ -1123,6 +1149,7 @@ void ImportDataTypeWidget::addSimpleTableRow(QTableWidget* simpleTableWidget, in
 	{
 		simpleTableWidget->setItem(i, mCheckBoxPETCTColumn+1, new SortableItem(mSources[mRowData[rowDataIndex]->getUid()]));
 	}
+	simpleTableWidget->setItem(i, this->getSimpleTableDetailsColumn(), new SortableItem(ImportDataTypeWidget::getDetails(mRowData[rowDataIndex])));
 	simpleTableWidget->setMinimumWidth(getQTableWidgetSize(simpleTableWidget).width());
 }
 
@@ -1176,6 +1203,31 @@ std::vector<DataPtr> ImportDataTypeWidget::getRowDatas() const
 int ImportDataTypeWidget::getRowDataCount() const
 {
 	return int(mRowData.size());
+}
+
+int ImportDataTypeWidget::getSimpleTableDetailsColumn() const
+{
+	return mCheckBoxPETCTColumn + (this->hasSources() ? 2 : 1);
+}
+
+QString ImportDataTypeWidget::getDetails(DataPtr data)
+{
+	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+	QStringList parts;
+	if (image)
+	{
+		IMAGE_SUBTYPE type = image->getImageType();
+		if ((type != istUNKNOWN) && (type != istEMPTY) && (type != istCOUNT))
+		{
+			parts << enum2string(type);
+		}
+		QString summary = image->getDicomImageInfo().getSummary();
+		if (!summary.isEmpty())
+		{
+			parts << summary;
+		}
+	}
+	return parts.join(", ");
 }
 
 bool ImportDataTypeWidget::hasSources() const

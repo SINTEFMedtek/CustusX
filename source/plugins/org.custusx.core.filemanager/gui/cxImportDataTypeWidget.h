@@ -56,6 +56,9 @@ public:
 	void setShowSources(bool show); ///< Show the Folder column also before any source is set
 	void addSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex);
 	int getRowDataCount() const;
+	int getSimpleTableDetailsColumn() const;
+	static QString getDetails(DataPtr data); ///< Image type and DICOM details, for the lists
+	static void setPetCtType(DataPtr data, const ImportSeriesInfo& info); ///< A CT in the frame of reference of a PET, without a type, is a PET CT
 	DataPtr getRowData(int rowDataIndex) const;
 	std::vector<DataPtr> getRowDatas() const; ///< The data shown in the rows, in the order they were added
 	int getSimpleTableDataIndex(QTableWidget* simpleTableWidget, int row) const; ///< Index for getRowData, also after sorting
@@ -182,6 +185,7 @@ private:
 	int mSliceSpacingColumn = 5;
 	int mSpaceColumn = 6;
 	int mSourceColumn = 7;
+	int mDetailsColumn = 8;
 	std::map<QString, QString> mSources;
 	bool mShowSources = false;
 	bool hasSources() const;

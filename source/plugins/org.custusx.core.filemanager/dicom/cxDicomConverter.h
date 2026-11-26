@@ -35,6 +35,7 @@ typedef std::shared_ptr<class DicomImageReader> DicomImageReaderPtr;
 class org_custusx_core_filemanager_EXPORT DicomConverter
 {
 public:
+	static IMAGE_SUBTYPE getImageSubtype(IMAGE_MODALITY modality, DicomImageInfo info); ///< PET, or MR T1/T2/FLAIR from the timing. The CT types are set at import
 	DicomConverter();
 	virtual ~DicomConverter();
 

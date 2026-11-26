@@ -18,8 +18,16 @@ A DICOM folder often contains many series. All series are listed, and the **Impo
 in each row decides which of them are imported.
 
 * The largest series for each modality and frame of reference is selected automatically.
-  Series with fewer than 10 slices, like localizer or overview images, are not selected.
+  Original series are preferred to derived series, like reformats and MIPs. Series with fewer
+  than 10 slices, like localizer or overview images, are not selected.
   Hold the mouse over a row to see why it was selected or not.
+* The **Details** column shows what the DICOM files tell about each series: derived or not, body
+  part, contrast, CT reconstruction kernel, slice thickness and PET tracer. These details are saved
+  with the patient. No information that identifies the patient is read.
+* The image type is set from DICOM: PET for PET series, T1, T2 or FLAIR for MR series from their
+  timing, and PET CT for a CT in the frame of reference of a PET. The thorax CT is chosen by the
+  import actions used by Fraxinus, preferring a chest series and, within that exam, the series with
+  the sharpest kernel, which is best for the airways.
 * Use the **Recommended**, **All** and **None** buttons to change the selection quickly.
 * Click a row to see a preview of that series below the list, starting at the middle slice.
   Change slice with the slider, the mouse wheel over the image, or the left and right arrow keys

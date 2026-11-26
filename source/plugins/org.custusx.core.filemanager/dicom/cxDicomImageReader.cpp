@@ -110,6 +110,37 @@ DicomImageReader::WindowLevel DicomImageReader::getWindowLevel() const
 	return retval;
 }
 
+DicomImageInfo DicomImageReader::getDicomImageInfo() const
+{
+	DicomImageInfo retval;
+	QString imageType = this->getOptionalString(DCM_ImageType);
+	retval.imageType = imageType.isEmpty() ? QStringList() : imageType.split("\\");
+	retval.bodyPart = this->getOptionalString(DCM_BodyPartExamined);
+	retval.contrastAgent = this->getOptionalString(DCM_ContrastBolusAgent);
+	retval.kernel = this->getOptionalString(DCM_ConvolutionKernel);
+	retval.sliceThickness = this->getOptionalDouble(DCM_SliceThickness);
+	retval.repetitionTime = this->getOptionalDouble(DCM_RepetitionTime);
+	retval.echoTime = this->getOptionalDouble(DCM_EchoTime);
+	retval.inversionTime = this->getOptionalDouble(DCM_InversionTime);
+	retval.scanningSequence = this->getOptionalString(DCM_ScanningSequence);
+	retval.radiopharmaceutical = this->getOptionalString(DCM_Radiopharmaceutical);
+	return retval;
+}
+
+QString DicomImageReader::getOptionalString(const DcmTagKey& tag) const
+{
+	OFString value;
+	OFCondition condition = mDataset->findAndGetOFStringArray(tag, value, OFTrue);
+	return condition.good() ? QString(value.c_str()).trimmed() : QString();
+}
+
+double DicomImageReader::getOptionalDouble(const DcmTagKey& tag) const
+{
+	double retval = 0;
+	OFCondition condition = mDataset->findAndGetFloat64(tag, retval, 0, OFTrue);
+	return condition.good() ? retval : 0;
+}
+
 bool DicomImageReader::isLocalizerImage() const
 {
 	//DICOM standard PS3.3 section C.7.6.1.1.2 Image Type

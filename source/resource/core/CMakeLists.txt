@@ -165,6 +165,7 @@ cx_add_class(cxResource_SOURCE
   Data/cxGPUImageBuffer
   Data/cxImageDefaultTFGenerator
   Data/cxImageParameters
+  Data/cxDicomImageInfo
   Data/cxFrameForest
   Data/cxDataFactory
   Data/cxErrorObserver

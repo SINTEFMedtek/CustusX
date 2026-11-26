@@ -171,7 +171,9 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	QString modalityString = reader->item()->GetElementAsString(DCM_Modality);
 	image->setModality(convertToModality(modalityString));
 
-	image->setImageType(istEMPTY);//Setting image subtype to empty for now. DCM_ImageType (value 3, and 4) may possibly be used. Also series name often got this kind of information.
+	DicomImageInfo info = reader->getDicomImageInfo();
+	image->setDicomImageInfo(info);
+	image->setImageType(DicomConverter::getImageSubtype(image->getModality(), info));
 
 	DicomImageReader::WindowLevel windowLevel = reader->getWindowLevel();
 	image->setInitialWindowLevel(windowLevel.width, windowLevel.center);
@@ -182,6 +184,20 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	this->countIssues(mWarningCounts, reader->getWarnings());
 	this->countIssues(mNoteCounts, reader->getNotes());
 	return image;
+}
+
+IMAGE_SUBTYPE DicomConverter::getImageSubtype(IMAGE_MODALITY modality, DicomImageInfo info)
+{
+	IMAGE_SUBTYPE retval = istEMPTY;
+	if (modality == imPET)
+	{
+		retval = istPET;
+	}
+	else if (modality == imMR)
+	{
+		retval = info.guessMRSubtype();
+	}
+	return retval;
 }
 
 void DicomConverter::countIssue(std::map<QString, int>& counts, QString issue)

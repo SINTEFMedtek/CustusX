@@ -9,12 +9,15 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "catch.hpp"
+#include <QDomDocument>
+#include <QDomElement>
 #include <vtkImageData.h>
 #include "cxImportSeriesSelection.h"
 #include "cxImportPreview.h"
 #include "cxDicomConverter.h"
 #include "cxDicomImageReader.h"
 #include "cxImage.h"
+#include "cxDicomImageInfo.h"
 #include "cxtestUtilities.h"
 
 namespace
@@ -361,6 +364,171 @@ TEST_CASE("DicomImageReader: distance between frames", "[unit][org.custusx.core.
 	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 2) == Approx(5));
 	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 0) == Approx(0));
 	CHECK(cx::DicomImageReader::distanceBetweenFrames(x, y, z, 3) == Approx(0));
+}
+
+
+TEST_CASE("ImportSeriesSelection: an original series is recommended before a larger derived one", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 300));
+	series.push_back(createSeries("CT", "for1", 400));
+	series[1].isDerived = true;
+
+	std::vector<cx::ImportSeriesChoice> choices = cx::ImportSeriesSelection::recommend(series);
+	CHECK(choices[0].selected);
+	CHECK_FALSE(choices[1].selected);
+	CHECK(choices[1].reason.contains("Derived"));
+}
+
+TEST_CASE("ImportSeriesSelection: the thorax CT is the sharp kernel series of a chest exam", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "abdomen", 300));
+	series.push_back(createSeries("CT", "chest", 300));
+	series.push_back(createSeries("CT", "chest", 300));
+	series[0].isAbdomen = true;
+	series[1].isChest = true;
+	series[2].isChest = true;
+	series[2].hasSharpKernel = true;
+
+	cx::ImportCtPetChoice choice = cx::ImportSeriesSelection::chooseCtAndPet(series);
+	CHECK(choice.thoraxCt == 2);
+}
+
+TEST_CASE("ImportSeriesSelection: without body parts, two CT exams are not guessed between", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "exam1", 300));
+	series.push_back(createSeries("CT", "exam2", 300));
+
+	CHECK(cx::ImportSeriesSelection::chooseCtAndPet(series).thoraxCt == -1);
+}
+
+TEST_CASE("ImportSeriesSelection: the liver CT is an original abdomen CT with contrast, and the liver MR a T1 with contrast", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "chest", 400));
+	series.push_back(createSeries("CT", "abdomen", 300));
+	series.push_back(createSeries("CT", "abdomen", 300));
+	series.push_back(createSeries("CT", "abdomen", 500));
+	series.push_back(createSeries("MR", "mr", 100));
+	series.push_back(createSeries("MR", "mr", 80));
+	series[0].isChest = true;
+	series[1].isAbdomen = true;
+	series[2].isAbdomen = true;
+	series[2].hasContrast = true;
+	series[3].isAbdomen = true;
+	series[3].hasContrast = true;
+	series[3].isDerived = true;
+	series[5].isMRT1 = true;
+	series[5].hasContrast = true;
+
+	cx::ImportLiverChoice choice = cx::ImportSeriesSelection::chooseLiverSeries(series);
+	CHECK(choice.ct == 2);
+	CHECK(choice.mr == 5);
+}
+
+TEST_CASE("ImportSeriesSelection: no liver series without CT or MR", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("PET", "pet", 300));
+	cx::ImportLiverChoice choice = cx::ImportSeriesSelection::chooseLiverSeries(series);
+	CHECK(choice.ct == -1);
+	CHECK(choice.mr == -1);
+}
+
+TEST_CASE("DicomImageInfo: derived, localizer, contrast, kernel and body part", "[unit][org.custusx.core.filemanager]")
+{
+	cx::DicomImageInfo info;
+	CHECK(info.isEmpty());
+	info.imageType = QStringList() << "ORIGINAL" << "PRIMARY" << "AXIAL";
+	CHECK_FALSE(info.isDerived());
+	info.imageType = QStringList() << "DERIVED" << "SECONDARY" << "MPR";
+	CHECK(info.isDerived());
+	info.imageType = QStringList() << "ORIGINAL" << "PRIMARY" << "LOCALIZER";
+	CHECK(info.isLocalizer());
+
+	info.contrastAgent = "NONE";
+	CHECK_FALSE(info.hasContrast());
+	info.contrastAgent = "Omnipaque 350";
+	CHECK(info.hasContrast());
+
+	info.kernel = "B70f";
+	CHECK(info.hasSharpKernel());
+	info.kernel = "B31f";
+	CHECK_FALSE(info.hasSharpKernel());
+	info.kernel = "LUNG";
+	CHECK(info.hasSharpKernel());
+	info.kernel = "STANDARD";
+	CHECK_FALSE(info.hasSharpKernel());
+
+	info.bodyPart = "CHEST";
+	CHECK(info.isChest());
+	CHECK_FALSE(info.isAbdomen());
+	info.bodyPart = "ABDOMEN";
+	CHECK(info.isAbdomen());
+}
+
+TEST_CASE("DicomImageInfo: MR T1, T2 and FLAIR from the timing", "[unit][org.custusx.core.filemanager]")
+{
+	cx::DicomImageInfo info;
+	CHECK(info.guessMRSubtype() == cx::istEMPTY);
+	info.repetitionTime = 500;
+	info.echoTime = 15;
+	CHECK(info.guessMRSubtype() == cx::istMRT1);
+	info.repetitionTime = 4000;
+	info.echoTime = 100;
+	CHECK(info.guessMRSubtype() == cx::istMRT2);
+	info.repetitionTime = 9000;
+	info.echoTime = 120;
+	info.inversionTime = 2500;
+	CHECK(info.guessMRSubtype() == cx::istMRFLAIR);
+	info.repetitionTime = 2300;
+	info.echoTime = 3;
+	info.inversionTime = 900;
+	CHECK(info.guessMRSubtype() == cx::istMRT1);
+}
+
+TEST_CASE("DicomImageInfo: saved with the image", "[unit][org.custusx.core.filemanager]")
+{
+	cx::DicomImageInfo info;
+	info.imageType = QStringList() << "ORIGINAL" << "PRIMARY";
+	info.bodyPart = "CHEST";
+	info.contrastAgent = "Omnipaque";
+	info.kernel = "B70f";
+	info.sliceThickness = 1.25;
+	info.repetitionTime = 500;
+	info.echoTime = 15;
+	info.inversionTime = 0;
+	info.scanningSequence = "SE";
+	info.radiopharmaceutical = "FDG";
+
+	QDomDocument doc;
+	QDomElement node = doc.createElement("data");
+	doc.appendChild(node);
+	info.addXml(node);
+	cx::DicomImageInfo read;
+	read.parseXml(node);
+	CHECK(read.imageType == info.imageType);
+	CHECK(read.bodyPart == "CHEST");
+	CHECK(read.contrastAgent == "Omnipaque");
+	CHECK(read.kernel == "B70f");
+	CHECK(read.sliceThickness == Approx(1.25));
+	CHECK(read.repetitionTime == Approx(500));
+	CHECK(read.echoTime == Approx(15));
+	CHECK(read.scanningSequence == "SE");
+	CHECK(read.radiopharmaceutical == "FDG");
+	CHECK(read.getSummary() == info.getSummary());
+}
+
+TEST_CASE("DicomConverter: the image type from DICOM", "[unit][org.custusx.core.filemanager]")
+{
+	cx::DicomImageInfo info;
+	CHECK(cx::DicomConverter::getImageSubtype(cx::imPET, info) == cx::istPET);
+	CHECK(cx::DicomConverter::getImageSubtype(cx::imCT, info) == cx::istEMPTY);
+	info.repetitionTime = 500;
+	info.echoTime = 15;
+	CHECK(cx::DicomConverter::getImageSubtype(cx::imMR, info) == cx::istMRT1);
 }
 
 } // namespace cxtest

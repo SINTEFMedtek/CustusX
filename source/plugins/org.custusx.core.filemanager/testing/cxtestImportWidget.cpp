@@ -490,6 +490,8 @@ TEST_CASE("ImportWidget: a high-res CT in another folder becomes the parent of t
 	CHECK(highResCt->getParentSpace() == "");
 	CHECK(petCt->getParentSpace() == highResCt->getUid());
 	CHECK(pet->getParentSpace() == petCt->getUid());
+	CHECK(petCt->getImageType() == cx::istPET_CT);
+	CHECK(highResCt->getImageType() != cx::istPET_CT);
 }
 
 TEST_CASE("ImportDataTypeWidget: the arrow keys in the table change the preview slice", "[unit][org.custusx.core.filemanager]")
@@ -650,7 +652,7 @@ TEST_CASE("ImportWidget: the series of several folders read for the Fraxinus imp
 	CHECK(stack->count() == 1);
 	CHECK(widget->getDatas().size() == 2);
 	std::unique_ptr<QTableWidget> table(widget->getSimpleTableWidget());
-	REQUIRE(table->columnCount() == widget->mCheckBoxPETCTColumn + 2);
+	REQUIRE(table->columnCount() == widget->mCheckBoxPETCTColumn + 3);
 	CHECK(table->item(0, widget->mCheckBoxPETCTColumn + 1)->text() == "DICOM");
 }
 
@@ -694,7 +696,7 @@ TEST_CASE("ImportWidget: the Fraxinus dialog shows the DICOM series while they a
 	REQUIRE(stack->count() == 1);
 	cx::ImportDataTypeWidget* widget = qobject_cast<cx::ImportDataTypeWidget*>(stack->widget(0));
 	REQUIRE(widget);
-	CHECK(columns == widget->mCheckBoxPETCTColumn + 2);
+	CHECK(columns == widget->mCheckBoxPETCTColumn + 3);
 	CHECK(widget->getDataSelectedForImport().empty());
 	CHECK_FALSE(importWidget->isLoading());
 }
@@ -762,4 +764,22 @@ TEST_CASE("ImportWidget: the Fraxinus dialog closes by itself when the automatic
 	cx::ImagePtr image = std::dynamic_pointer_cast<cx::Image>(widget->getDataSelectedForImport()[0]);
 	REQUIRE(image);
 	CHECK(image->getImageType() == cx::istTHORAX_CT);
+	INFO(image->getDicomImageInfo().getSummary().toStdString());
+	CHECK(image->getDicomImageInfo().imageType.contains("ORIGINAL"));
+}
+
+TEST_CASE("ImportDataTypeWidget: the type suggested by an import action doesn't replace a type from DICOM", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr pet = createSeries("1.2.840.10.1", "PET", cx::imPET, 40, "petframe");
+	pet->setImageType(cx::istPET);
+	cx::ImagePtr ct = createSeries("1.2.840.10.2", "CT", cx::imCT, 40, "ctframe");
+	ct->setImageType(cx::istEMPTY);
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(pet);
+	datas.push_back(ct);
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<cx::ImportDataTypeWidget> widget(new cx::ImportDataTypeWidget(variables.mImportwidget, variables.mVisServices, datas, variables.mParentCandidates, "", cx::imCT, cx::istTHORAX_CT));
+
+	CHECK(pet->getImageType() == cx::istPET);
+	CHECK(ct->getImageType() == cx::istTHORAX_CT);
 }

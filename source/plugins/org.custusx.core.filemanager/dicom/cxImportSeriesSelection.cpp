@@ -30,6 +30,13 @@ ImportSeriesInfo ImportSeriesSelection::createInfo(DataPtr data)
 		retval.modality = enum2string(image->getModality());
 		retval.isPetCT = (image->getImageType() == istPET_CT);
 		retval.frameOfReferenceUid = image->getDicomFrameOfReferenceUid();
+		DicomImageInfo info = image->getDicomImageInfo();
+		retval.isDerived = info.isDerived();
+		retval.hasContrast = info.hasContrast();
+		retval.isChest = info.isChest();
+		retval.isAbdomen = info.isAbdomen();
+		retval.hasSharpKernel = info.hasSharpKernel();
+		retval.isMRT1 = (image->getImageType() == istMRT1);
 		retval.slices = dims[2];
 		retval.voxels = double(dims[0]) * double(dims[1]) * double(dims[2]);
 	}
@@ -79,13 +86,16 @@ std::vector<ImportSeriesChoice> ImportSeriesSelection::recommend(const std::vect
 		std::map<QString, std::vector<int> > groups = groupImages(series, candidates, true);
 		for (std::map<QString, std::vector<int> >::iterator iter = groups.begin(); iter != groups.end(); ++iter)
 		{
-			int largest = findLargest(series, iter->second);
+			int largest = findLargestOriginal(series, iter->second);
 			for (int index : iter->second)
 			{
+				bool derivedNotChosen = series[index].isDerived && !series[largest].isDerived;
 				retval[index].selected = (index == largest);
 				retval[index].reason = (index == largest)
 						? QString("Largest %1 series").arg(series[index].modality)
-						: QString("A larger %1 series in the same frame of reference exists").arg(series[index].modality);
+						: (derivedNotChosen
+						   ? QString("Derived, like a reformat or MIP. An original %1 series exists").arg(series[index].modality)
+						   : QString("A larger %1 series in the same frame of reference exists").arg(series[index].modality));
 			}
 		}
 	}
@@ -150,8 +160,81 @@ ImportCtPetChoice ImportSeriesSelection::chooseCtAndPet(const std::vector<Import
 			others.push_back(ct);
 		}
 	}
-	retval.thoraxCt = (others.size() == 1) ? others.front() : -1;
+	retval.thoraxCt = findThoraxCt(series, others, cts);
 	return retval;
+}
+
+int ImportSeriesSelection::findThoraxCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& candidates, const std::vector<int>& cts)
+{
+	std::vector<int> chest;
+	for (int index : candidates)
+	{
+		if (series[index].isChest)
+		{
+			chest.push_back(index);
+		}
+	}
+	int chosen = (candidates.size() == 1) ? candidates.front() : ((chest.size() == 1) ? chest.front() : -1);
+	std::vector<int> sameFrame;
+	for (int ct : cts)
+	{
+		bool same = (ct == chosen) || (!series[ct].frameOfReferenceUid.isEmpty() && (chosen >= 0) && (series[ct].frameOfReferenceUid == series[chosen].frameOfReferenceUid));
+		if (same && !series[ct].isPetCT && !series[ct].isDerived)
+		{
+			sameFrame.push_back(ct);
+		}
+	}
+	int retval = chosen;
+	if (!sameFrame.empty())
+	{
+		retval = findBest(series, sameFrame, [](const ImportSeriesInfo& info) { return info.hasSharpKernel ? 1 : 0; });
+	}
+	return retval;
+}
+
+ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<ImportSeriesInfo>& series)
+{
+	std::vector<int> cts;
+	std::vector<int> mrs;
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		bool candidate = series[i].isImage && (series[i].slices >= mMinimumSlices) && !series[i].isDerived;
+		if (candidate && (series[i].modality == enum2string(imCT)) && !series[i].isPetCT)
+		{
+			cts.push_back(i);
+		}
+		if (candidate && (series[i].modality == enum2string(imMR)))
+		{
+			mrs.push_back(i);
+		}
+	}
+	ImportLiverChoice retval;
+	retval.ct = findBest(series, cts, [](const ImportSeriesInfo& info)
+	{
+		return (info.isAbdomen ? 4 : 0) + (info.hasContrast ? 2 : 0) + (info.hasSharpKernel ? 0 : 1);
+	});
+	retval.mr = findBest(series, mrs, [](const ImportSeriesInfo& info)
+	{
+		return (info.hasContrast ? 4 : 0) + (info.isMRT1 ? 2 : 0) + (info.isAbdomen ? 1 : 0);
+	});
+	return retval;
+}
+
+int ImportSeriesSelection::findBest(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices, std::function<int(const ImportSeriesInfo&)> score)
+{
+	int retval = -1;
+	for (int index : indices)
+	{
+		bool better = (retval < 0) || (score(series[index]) > score(series[retval]))
+				|| ((score(series[index]) == score(series[retval])) && (series[index].voxels > series[retval].voxels));
+		retval = better ? index : retval;
+	}
+	return retval;
+}
+
+int ImportSeriesSelection::findLargestOriginal(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices)
+{
+	return findBest(series, indices, [](const ImportSeriesInfo& info) { return info.isDerived ? 0 : 1; });
 }
 
 int ImportSeriesSelection::findPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet)
