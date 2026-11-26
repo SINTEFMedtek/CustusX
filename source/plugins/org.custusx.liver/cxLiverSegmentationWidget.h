@@ -84,6 +84,8 @@ public:
 	// rather than every checked filter running twice against it).
 	static QList<ImagePtr> selectedImagesDeduplicated(ImagePtr image1, ImagePtr image2);
 
+	void startSegmentation(ImagePtr volume1, ImagePtr volume2); ///< Volume 1 becomes the active volume. Liver and Pancreas, and Liver Lesions, are run if no filter is checked
+
 private slots:
 	void runOrStopButtonClicked();
 	void selectAll(bool checked);

@@ -27,7 +27,11 @@ if(BUILD_TESTING)
       cxtestResource
       cxResource
       cxResourceFilter
-      cxResourceWidgets)
+      cxResourceWidgets
+      cxtest_org_custusx_core_patientmodel
+      org_custusx_registration
+      org_custusx_registration_method_commandline
+      org_custusx_core_filemanager)
     cx_add_tests_to_catch(cxtest_org_custusx_liver)
 
 endif(BUILD_TESTING)

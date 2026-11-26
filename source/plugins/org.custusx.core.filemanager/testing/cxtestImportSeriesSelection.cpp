@@ -428,6 +428,35 @@ TEST_CASE("ImportSeriesSelection: the liver CT is an original abdomen CT with co
 	CHECK(choice.mr == 5);
 }
 
+TEST_CASE("ImportSeriesSelection: for the liver, the best CT and MR of each exam are recommended", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "ct1", 300));
+	series.push_back(createSeries("CT", "ct1", 300));
+	series.push_back(createSeries("CT", "ct2", 200));
+	series.push_back(createSeries("MR", "mr1", 100));
+	series.push_back(createSeries("MR", "mr1", 100));
+	series.push_back(createSeries("MR", "mr2", 50));
+	series.push_back(createSeries("PET", "pet", 300));
+	series.push_back(createSeries("CT", "ct1", 2));
+	series[1].hasContrast = true;
+	series[4].isMRT1 = true;
+
+	cx::ImportLiverChoice choice = cx::ImportSeriesSelection::chooseLiverSeries(series);
+	CHECK(choice.ct == 1);
+	CHECK(choice.mr == 4);
+	CHECK(choice.all.size() == 4);
+
+	std::vector<cx::ImportSeriesChoice> recommended = cx::ImportSeriesSelection::recommendForLiver(series);
+	std::vector<bool> expected = {false, true, true, false, true, true, false, false};
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		INFO(QString("series %1: %2").arg(i).arg(recommended[i].reason).toStdString());
+		CHECK(recommended[i].selected == expected[i]);
+	}
+	CHECK(recommended[6].reason.contains("Only CT and MR"));
+}
+
 TEST_CASE("ImportSeriesSelection: no liver series without CT or MR", "[unit][org.custusx.core.filemanager]")
 {
 	std::vector<cx::ImportSeriesInfo> series;

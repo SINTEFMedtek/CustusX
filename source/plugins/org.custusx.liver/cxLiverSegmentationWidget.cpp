@@ -35,6 +35,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLiverSegmentationRunner.h"
 #include "cxVisServices.h"
 #include "cxPatientModelService.h"
+#include "cxActiveData.h"
 #include "cxImage.h"
 #include "cxMesh.h"
 #include "cxRegistrationTransform.h"
@@ -159,6 +160,8 @@ QGroupBox* LiverSegmentationWidget::buildSegmentationGroup()
 	mCheckBoxLiverVessels = new QCheckBox(filterLabel(fkLiverVessels));
 	mCheckBoxLiverLesions = new QCheckBox(filterLabel(fkLiverLesions));
 	mCheckBoxLiverSegments = new QCheckBox(filterLabel(fkLiverSegments));
+	mCheckBoxLiverPancreas->setChecked(true);
+	mCheckBoxLiverLesions->setChecked(true);
 	mCheckBoxSelectAll = new QCheckBox("Select all");
 	connect(mCheckBoxSelectAll, &QCheckBox::toggled, this, &LiverSegmentationWidget::selectAll);
 
@@ -309,6 +312,22 @@ QList<LiverSegmentationWidget::PlannedRun> LiverSegmentationWidget::buildPlanned
 		}
 	}
 	return runs;
+}
+
+void LiverSegmentationWidget::startSegmentation(ImagePtr volume1, ImagePtr volume2)
+{
+	if (!mRunner->isRunning() && volume1)
+	{
+		mServices->patient()->getActiveData()->setActive(volume1);
+		mImageSelector2->setValue(volume2 ? volume2->getUid() : QString());
+		bool anyChecked = mCheckBoxLiverPancreas->isChecked() || mCheckBoxLiverVessels->isChecked() || mCheckBoxLiverLesions->isChecked() || mCheckBoxLiverSegments->isChecked();
+		if (!anyChecked)
+		{
+			mCheckBoxLiverPancreas->setChecked(true);
+			mCheckBoxLiverLesions->setChecked(true);
+		}
+		this->runOrStopButtonClicked();
+	}
 }
 
 void LiverSegmentationWidget::runOrStopButtonClicked()

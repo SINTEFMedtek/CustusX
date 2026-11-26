@@ -14,9 +14,23 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLiverSegmentationWidget.h"
 #include "cxLiverVisibilityWidget.h"
 #include "cxLiverWidget.h"
+#include "cxLiverImportWidget.h"
+#include "cxRegServices.h"
+#include "cxtestSessionStorageTestFixture.h"
+#include "cxPatientModelService.h"
+#include "cxFileManagerService.h"
+#include "cxFileManagerServiceProxy.h"
+#include <QApplication>
+#include <QThread>
+#include <vtkImageData.h>
+#include "cxLiverRegistrationRunner.h"
+#include "cxtestUtilities.h"
 #include "cxVisServices.h"
 #include "cxtestVisServices.h"
 #include "cxImage.h"
+#include "cxDataLocations.h"
+#include <QFileInfo>
+#include <algorithm>
 #include "cxMesh.h"
 #include "cxRegistrationTransform.h"
 #include <vtkImageData.h>
@@ -29,6 +43,7 @@ TEST_CASE("LiverPlugin: Construct widgets with null services", "[unit][plugins][
 	cx::LiverSegmentationWidget segmentationWidget(services);
 	cx::LiverVisibilityWidget visibilityWidget(services);
 	cx::LiverWidget liverWidget(services);
+	cx::LiverImportWidget importWidget(services, cx::RegServicesPtr(), cx::LiverImportWidget::SegmentationStarter());
 
 	CHECK(true);
 }
@@ -277,4 +292,119 @@ TEST_CASE("LiverPlugin: findMeshForSourceImage() does not match a mesh belonging
 	TestLiverVisibilityWidget widget(services);
 
 	CHECK_FALSE(widget.testFindMeshForSourceImage(cx::otLIVER, fullVolume));
+}
+
+TEST_CASE("LiverImportWidget: the new CT and MR volumes, and the best of each, are found after an import", "[unit][plugins][org.custusx.liver]")
+{
+	cx::ImagePtr oldCt = cxtest::Utilities::create3DImage(Eigen::Array3i(5,5,50), 100);
+	oldCt->setModality(cx::imCT);
+	cx::ImagePtr smallCt = cxtest::Utilities::create3DImage(Eigen::Array3i(5,5,10), 100);
+	smallCt->setModality(cx::imCT);
+	cx::ImagePtr largeCt = cxtest::Utilities::create3DImage(Eigen::Array3i(5,5,20), 100);
+	largeCt->setModality(cx::imCT);
+	cx::ImagePtr mr = cxtest::Utilities::create3DImage(Eigen::Array3i(5,5,10), 100);
+	mr->setModality(cx::imMR);
+	cx::ImagePtr pet = cxtest::Utilities::create3DImage(Eigen::Array3i(5,5,30), 100);
+	pet->setModality(cx::imPET);
+
+	std::map<QString, cx::DataPtr> before;
+	before[oldCt->getUid()] = oldCt;
+	std::map<QString, cx::DataPtr> after = before;
+	after[smallCt->getUid()] = smallCt;
+	after[largeCt->getUid()] = largeCt;
+	after[mr->getUid()] = mr;
+	after[pet->getUid()] = pet;
+
+	cx::LiverImportWidget::Imported imported = cx::LiverImportWidget::findImported(before, after);
+	CHECK(imported.ct == largeCt);
+	CHECK(imported.mr == mr);
+	CHECK(imported.volumes.size() == 3);
+
+	cx::LiverImportWidget::Imported nothing = cx::LiverImportWidget::findImported(after, after);
+	CHECK_FALSE(nothing.ct);
+	CHECK_FALSE(nothing.mr);
+}
+
+TEST_CASE("LiverRegistrationRunner: only the top volume of each other frame of reference is registered", "[unit][plugins][org.custusx.liver]")
+{
+	cx::ImagePtr fixed = cxtest::Utilities::create3DImage();
+	fixed->setDicomFrameOfReferenceUid("ct1");
+	cx::ImagePtr sameFrame = cxtest::Utilities::create3DImage();
+	sameFrame->setDicomFrameOfReferenceUid("ct1");
+	sameFrame->get_rMd_History()->setParentSpace(fixed->getUid());
+	cx::ImagePtr mrTop = cxtest::Utilities::create3DImage();
+	mrTop->setDicomFrameOfReferenceUid("mr1");
+	mrTop->get_rMd_History()->setParentSpace(fixed->getUid());
+	cx::ImagePtr mrChild = cxtest::Utilities::create3DImage();
+	mrChild->setDicomFrameOfReferenceUid("mr1");
+	mrChild->get_rMd_History()->setParentSpace(mrTop->getUid());
+	cx::ImagePtr otherMr = cxtest::Utilities::create3DImage();
+	otherMr->setDicomFrameOfReferenceUid("mr2");
+	otherMr->get_rMd_History()->setParentSpace(mrTop->getUid());
+	cx::ImagePtr noFrame = cxtest::Utilities::create3DImage();
+
+	std::vector<cx::ImagePtr> volumes = {fixed, sameFrame, mrTop, mrChild, otherMr, noFrame};
+	std::vector<cx::ImagePtr> registered = cx::LiverRegistrationRunner::findVolumesToRegister(fixed, volumes);
+	REQUIRE(registered.size() == 3);
+	CHECK(std::find(registered.begin(), registered.end(), mrTop) != registered.end());
+	CHECK(std::find(registered.begin(), registered.end(), otherMr) != registered.end());
+	CHECK(std::find(registered.begin(), registered.end(), noFrame) != registered.end());
+}
+
+TEST_CASE("LiverRegistrationRunner: rigid, and rigid then B-spline parameter files exist", "[unit][plugins][org.custusx.liver]")
+{
+	CHECK(cx::LiverRegistrationRunner::getParameterFiles(false).size() == 1);
+	CHECK(cx::LiverRegistrationRunner::getParameterFiles(true).size() == 2);
+	for (QString file : cx::LiverRegistrationRunner::getParameterFiles(true))
+	{
+		INFO(file.toStdString());
+		CHECK_FALSE(cx::DataLocations::findConfigFilePath(QFileInfo(file).fileName(), "org.custusx.registration.method.commandline/elastix/par").isEmpty());
+	}
+}
+
+TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back with Elastix", "[integration][plugins][org.custusx.liver]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::RegServicesPtr services = cx::RegServices::create(fixture.mContext);
+	cx::LiverRegistrationRunner runner(services);
+	if (runner.findElastix().isEmpty())
+	{
+		WARN("Elastix not found, the registration is not tested");
+	}
+	else
+	{
+		cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+		std::vector<cx::DataPtr> read = fileManager->read(cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import");
+		REQUIRE(read.size() == 1);
+		cx::ImagePtr fixed = std::dynamic_pointer_cast<cx::Image>(read[0]);
+		REQUIRE(fixed);
+		fixed->setDicomFrameOfReferenceUid("ct1");
+		vtkImageDataPtr copyData = vtkImageDataPtr::New();
+		copyData->DeepCopy(fixed->getBaseVtkImageData());
+		cx::ImagePtr moving(new cx::Image("moved_ct", copyData, "Moved CT"));
+		moving->setModality(cx::imCT);
+		moving->setDicomFrameOfReferenceUid("ct2");
+		cx::Transform3D shift = cx::createTransformTranslate(cx::Vector3D(5, 0, 0));
+		moving->get_rMd_History()->setRegistration(shift * fixed->get_rMd());
+		services->patient()->insertData(fixed);
+		services->patient()->insertData(moving);
+		fixture.saveSession();
+
+		bool finished = false;
+		QObject::connect(&runner, &cx::LiverRegistrationRunner::finished, [&finished]() { finished = true; });
+		runner.start(fixed, {fixed, moving}, false);
+		for (int i = 0; (i < 6000) && !finished; ++i)
+		{
+			qApp->processEvents();
+			QThread::msleep(50);
+		}
+		REQUIRE(finished);
+		cx::Vector3D movedOrigin = moving->get_rMd().coord(cx::Vector3D(0, 0, 0));
+		cx::Vector3D fixedOrigin = fixed->get_rMd().coord(cx::Vector3D(0, 0, 0));
+		INFO("Distance after registration: " + std::to_string((movedOrigin - fixedOrigin).norm()));
+		CHECK((movedOrigin - fixedOrigin).norm() < 1.0);
+		CHECK(moving->getParentSpace() == fixed->getUid());
+	}
 }

@@ -11,6 +11,8 @@ set(PLUGIN_SRCS
 	cxLiverSegmentationWidget.cpp
 	cxLiverVisibilityWidget.cpp
 	cxLiverWidget.cpp
+	cxLiverImportWidget.cpp
+	cxLiverRegistrationRunner.cpp
 )
 
 set(PLUGIN_MOC_SRCS
@@ -20,6 +22,8 @@ set(PLUGIN_MOC_SRCS
 	cxLiverSegmentationWidget.h
 	cxLiverVisibilityWidget.h
 	cxLiverWidget.h
+	cxLiverImportWidget.h
+	cxLiverRegistrationRunner.h
 )
 
 set(PLUGIN_UI_FORMS
@@ -37,6 +41,9 @@ set(PLUGIN_target_libraries
 	cxResourceVisualization
 	cxGUIExtenderService
 	cxPluginUtilities
+	org_custusx_core_filemanager
+	org_custusx_registration
+	org_custusx_registration_method_commandline
 	Qt5::Widgets
 	)
 

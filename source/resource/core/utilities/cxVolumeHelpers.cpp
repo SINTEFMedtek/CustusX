@@ -240,6 +240,19 @@ std::map<std::string, std::string> getDisplayFriendlyInfo(ImagePtr image)
 	retval["Coordinate system"] = image->getCoordinateSystem().toString().toStdString();
 	retval["Image type"] = enum2string(image->getImageType()).toStdString();
 	retval["Organ type"] = enum2string(image->getOrganType()).toStdString();
+	DicomImageInfo dicom = image->getDicomImageInfo();
+	if (!dicom.isEmpty())
+	{
+		retval["DICOM image type"] = dicom.imageType.join("\\").toStdString();
+		retval["DICOM body part"] = dicom.bodyPart.toStdString();
+		retval["DICOM contrast agent"] = dicom.contrastAgent.toStdString();
+		retval["DICOM kernel"] = dicom.kernel.toStdString();
+		retval["DICOM slice thickness (mm)"] = string_cast(dicom.sliceThickness);
+		retval["DICOM MR TR/TE/TI (ms)"] = QString("%1/%2/%3").arg(dicom.repetitionTime).arg(dicom.echoTime).arg(dicom.inversionTime).toStdString();
+		retval["DICOM MR scanning sequence"] = dicom.scanningSequence.toStdString();
+		retval["DICOM PET tracer"] = dicom.radiopharmaceutical.toStdString();
+		retval["DICOM summary"] = dicom.getSummary().toStdString();
+	}
 	retval["Scalar minimum"] = string_cast(image->getMin());
 	retval["Scalar maximum"] = string_cast(image->getMax());
 	retval["Range (max - min)"] = string_cast(image->getRange());

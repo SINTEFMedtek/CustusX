@@ -71,16 +71,17 @@ namespace cx
  */
 
 
-SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWidget* parent) :
+SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWidget* parent, ImportProfile profile) :
+	QDialog(parent),
 	mImportDataTypeWidget(widget),
-	QDialog(parent)
+	mProfile(profile)
 {
 	this->setAttribute(Qt::WA_DeleteOnClose);
 
 	this->setWindowTitle("Select data for import: Mark the correct type in the data lines");
 	QVBoxLayout* layout = new QVBoxLayout(this);
 
-	mSimpleTableWidget = mImportDataTypeWidget->getSimpleTableWidget();
+	mSimpleTableWidget = mImportDataTypeWidget->getSimpleTableWidget(mProfile.getRoleNames());
 	mPatientLabel = new QLabel(this);
 	mPatientLabel->hide();
 	mSelectionLabel = new QLabel(this);
@@ -150,33 +151,31 @@ void SimpleImportDataDialog::resizeToScreen(int contentHeight)
 
 void SimpleImportDataDialog::cellChangedSlot(int row, int column)
 {
-	bool isMarkColumn = (column == mImportDataTypeWidget->mCheckBoxCTColumn) || (column == mImportDataTypeWidget->mCheckBoxPETColumn) || (column == mImportDataTypeWidget->mCheckBoxPETCTColumn);
-	mUserMarked = mUserMarked || (isMarkColumn && !mSettingMarks);
-	if(column == mImportDataTypeWidget->mCheckBoxCTColumn)
+	int role = this->getRole(column);
+	mUserMarked = mUserMarked || ((role >= 0) && !mSettingMarks);
+	QTableWidgetItem* item = mSimpleTableWidget->item(row, column);
+	if ((role >= 0) && item && (item->checkState() == Qt::Checked))
 	{
-		if(mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxCTColumn)->checkState() == Qt::Checked)
+		for (int other = 0; other < int(mProfile.getRoles().size()); ++other)
 		{
-			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETColumn)->setCheckState(Qt::Unchecked);
-			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETCTColumn)->setCheckState(Qt::Unchecked);
-		}
-	}
-	else if(column == mImportDataTypeWidget->mCheckBoxPETColumn)
-	{
-		if(mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETColumn)->checkState() == Qt::Checked)
-		{
-			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxCTColumn)->setCheckState(Qt::Unchecked);
-			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETCTColumn)->setCheckState(Qt::Unchecked);
-		}
-	}
-	else if(column == mImportDataTypeWidget->mCheckBoxPETCTColumn)
-	{
-		if(mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETCTColumn)->checkState() == Qt::Checked)
-		{
-			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxCTColumn)->setCheckState(Qt::Unchecked);
-			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETColumn)->setCheckState(Qt::Unchecked);
+			QTableWidgetItem* otherItem = mSimpleTableWidget->item(row, mImportDataTypeWidget->getSimpleTableRoleColumn(other));
+			if ((other != role) && otherItem)
+			{
+				otherItem->setCheckState(Qt::Unchecked);
+			}
 		}
 	}
 	this->updateSelectionText();
+}
+
+int SimpleImportDataDialog::getRole(int column) const
+{
+	int retval = -1;
+	for (int role = 0; role < int(mProfile.getRoles().size()); ++role)
+	{
+		retval = (mImportDataTypeWidget->getSimpleTableRoleColumn(role) == column) ? role : retval;
+	}
+	return retval;
 }
 
 void SimpleImportDataDialog::startLoading()
@@ -243,9 +242,11 @@ void SimpleImportDataDialog::setPatientText(QString text)
 void SimpleImportDataDialog::updateSelectionText()
 {
 	QStringList parts;
-	parts << this->getMarkedText("CT", mImportDataTypeWidget->mCheckBoxCTColumn);
-	parts << this->getMarkedText("PET", mImportDataTypeWidget->mCheckBoxPETColumn);
-	parts << this->getMarkedText("PET CT", mImportDataTypeWidget->mCheckBoxPETCTColumn);
+	std::vector<ImportRole> roles = mProfile.getRoles();
+	for (int role = 0; role < int(roles.size()); ++role)
+	{
+		parts << this->getMarkedText(roles[role].name, mImportDataTypeWidget->getSimpleTableRoleColumn(role));
+	}
 	mSelectionLabel->setText("<b>Marked for import:</b> " + parts.join(" &nbsp; "));
 }
 
@@ -269,10 +270,11 @@ QString SimpleImportDataDialog::getMarkedText(QString type, int column) const
 void SimpleImportDataDialog::checkSuggestedTypes()
 {
 	mSettingMarks = true;
-	ImportCtPetChoice choice = ImportSeriesSelection::chooseCtAndPet(ImportSeriesSelection::createInfos(mImportDataTypeWidget->getRowDatas()));
-	this->mark(choice.thoraxCt, mImportDataTypeWidget->mCheckBoxCTColumn);
-	this->mark(choice.pet, mImportDataTypeWidget->mCheckBoxPETColumn);
-	this->mark(choice.petCt, mImportDataTypeWidget->mCheckBoxPETCTColumn);
+	std::vector<int> choice = mProfile.choose(ImportSeriesSelection::createInfos(mImportDataTypeWidget->getRowDatas()));
+	for (int role = 0; role < int(choice.size()); ++role)
+	{
+		this->mark(choice[role], mImportDataTypeWidget->getSimpleTableRoleColumn(role));
+	}
 	mSettingMarks = false;
 }
 
@@ -344,35 +346,22 @@ std::vector<DataPtr> SimpleImportDataDialog::getSelectedData()
 bool SimpleImportDataDialog::isSelectedAndSetType(DataPtr data, int row)
 {
 	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
-	if(!image)
-		return false;
-
-	int filenameColumn = 1;
-
-	IMAGE_MODALITY modality = imUNKNOWN;
-	IMAGE_SUBTYPE subtype = istUNKNOWN;
-	if(mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxCTColumn)->checkState() == Qt::Checked)
+	std::vector<ImportRole> roles = mProfile.getRoles();
+	int marked = -1;
+	for (int role = int(roles.size()) - 1; role >= 0; --role)
 	{
-		modality = imCT;
-		subtype = istTHORAX_CT;
+		QTableWidgetItem* item = mSimpleTableWidget->item(row, mImportDataTypeWidget->getSimpleTableRoleColumn(role));
+		marked = (item && (item->checkState() == Qt::Checked)) ? role : marked;
 	}
-	else if(mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETColumn)->checkState() == Qt::Checked)
+	if (image && (marked >= 0))
 	{
-		modality = imPET;
-		subtype = istPET;
+		image->setModality(roles[marked].modality);
+		if (roles[marked].subtype != istUNKNOWN)
+		{
+			image->setImageType(roles[marked].subtype);
+		}
 	}
-	else if(mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETCTColumn)->checkState() == Qt::Checked)
-	{
-		modality = imCT;
-		subtype = istPET_CT;
-	}
-	else
-		return false;
-
-//	CX_LOG_DEBUG() << "Setting image " << image->getName() << " modality to: "  << enum2string(modality) << " subtype to: " << enum2string(subtype);
-	image->setModality(modality);
-	image->setImageType(subtype);
-	return true;
+	return image && (marked >= 0);
 }
 
 void SimpleImportDataDialog::importClicked()
@@ -467,6 +456,12 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	connect(addFilesForImportWithDialogActionPETCT, &QAction::triggered, this, [=](){this->addFilesForImportWithDialogTriggerend(imCT, istPET_CT);});
 	connect(addFilesForImportWithDialogActionPET, &QAction::triggered, this, [=](){this->addFilesForImportWithDialogTriggerend(imPET);});
 	connect(addFilesForImportFromUSBActionCTThorax, &QAction::triggered, this, [=](){this->addFilesForImportWithDialogTriggerend(imCT, istTHORAX_CT, true);});
+	QAction* liverFolderAction = new QAction("LiverImportFromFolder", this);
+	QAction* liverUSBAction = new QAction("LiverImportFromUSB", this);
+	this->addAction(liverFolderAction);
+	this->addAction(liverUSBAction);
+	connect(liverFolderAction, &QAction::triggered, this, [=](){this->addLiverFiles(false);});
+	connect(liverUSBAction, &QAction::triggered, this, [=](){this->addLiverFiles(true);});
 
 	QAction* importButtonClickedAction = new QAction("ImportButtonClickedAction", this);
 	this->addAction(importButtonClickedAction);
@@ -501,7 +496,7 @@ int ImportWidget::insertDataIntoTable(QString fullfilename, std::vector<DataPtr>
 	return newRowIndex;
 }
 
-void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB)
+void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, ImportProfile profile)
 {
 	QStringList filenames;
 	if(this->isReadingDicom())
@@ -513,7 +508,7 @@ void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modality
 
 	if(this->areAllDicom(filenames))
 	{
-		this->readDicomWithDialog(filenames, modalitySuggestion, subtype);
+		this->readDicomWithDialog(filenames, modalitySuggestion, subtype, profile);
 	}
 	else if(!filenames.empty())
 	{
@@ -524,7 +519,7 @@ void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modality
 		{
 			if(!this->tryAutoAssignModalitiesForCT(widget))
 			{
-				SimpleImportDataDialog* dialog = new SimpleImportDataDialog(widget, this);
+				SimpleImportDataDialog* dialog = new SimpleImportDataDialog(widget, this, profile);
 				dialog->setPatientText(this->getPatientCtPetText());
 				dialog->exec();
 			}
@@ -542,7 +537,7 @@ bool ImportWidget::areAllDicom(QStringList filenames) const
 	return retval;
 }
 
-void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype)
+void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile)
 {
 	QStringList names;
 	for(const QString& folder : folders)
@@ -554,7 +549,7 @@ void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modal
 	mOneListWidget = widget;
 	mPendingDicomFolders = folders;
 
-	SimpleImportDataDialog* dialog = new SimpleImportDataDialog(widget, this);
+	SimpleImportDataDialog* dialog = new SimpleImportDataDialog(widget, this, profile);
 	dialog->setPatientText(this->getPatientCtPetText());
 	connect(this, &ImportWidget::loadingProgress, dialog, &SimpleImportDataDialog::showProgress);
 	connect(this, &ImportWidget::loadingFinished, dialog, [this, dialog, widget]()
@@ -574,6 +569,47 @@ void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modal
 	dialog->startLoading();
 	QTimer::singleShot(0, this, [this]() { this->startNextDicomFolder(false); });
 	dialog->exec();
+}
+
+void ImportWidget::addLiverFiles(bool fromUSB)
+{
+	QStringList filenames;
+	if(this->isReadingDicom())
+		filenames.clear();
+	else if(fromUSB)
+		filenames = this->getUSBPathsOrWarn();
+	else
+		filenames = this->openFileBrowserForSelectingFiles();
+
+	if(this->areAllDicom(filenames))
+	{
+		this->readLiverFolders(filenames);
+	}
+	else if(!filenames.empty())
+	{
+		bool dicomInBackground = false;
+		bool oneList = true;
+		ImportDataTypeWidget* widget = this->addFiles(filenames, imUNKNOWN, istUNKNOWN, fromUSB, dicomInBackground, oneList);
+		if (widget)
+		{
+			widget->setLiverRecommendations(true);
+		}
+	}
+}
+
+void ImportWidget::readLiverFolders(QStringList folders)
+{
+	QStringList names;
+	for(const QString& folder : folders)
+	{
+		names << QFileInfo(QDir::cleanPath(folder)).fileName();
+	}
+	ImportDataTypeWidget* widget = this->addImportList(names.join(", "), std::vector<DataPtr>(), imUNKNOWN, istUNKNOWN);
+	widget->setShowSources(folders.size() > 1);
+	widget->setLiverRecommendations(true);
+	mOneListWidget = widget;
+	mPendingDicomFolders = folders;
+	this->startNextDicomFolder(false);
 }
 
 QString ImportWidget::getPatientCtPetText() const

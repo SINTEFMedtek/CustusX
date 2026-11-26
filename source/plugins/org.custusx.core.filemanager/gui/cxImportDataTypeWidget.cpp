@@ -162,9 +162,6 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mTableWidget->horizontalHeader()->setToolTip("Click a heading to sort the rows");
 	connect(mTableWidget->horizontalHeader(), &QHeaderView::sectionClicked, this, &ImportDataTypeWidget::sortByColumn);
 
-	mCheckBoxWidgetCT = this->createCheckbox("CT");
-	mCheckBoxWidgetPET = this->createCheckbox("PET");
-	mCheckBoxWidgetPETCT = this->createCheckbox("PET CT");
 
 	for(unsigned i=0; i<mData.size(); ++i)
 	{
@@ -274,7 +271,7 @@ void ImportDataTypeWidget::addData(DataPtr data)
 void ImportDataTypeWidget::updateRecommendations()
 {
 	mRowInfos = ImportSeriesSelection::createInfos(mRowData);
-	mRecommended = ImportSeriesSelection::recommend(mRowInfos);
+	mRecommended = mLiverRecommendations ? ImportSeriesSelection::recommendForLiver(mRowInfos) : ImportSeriesSelection::recommend(mRowInfos);
 	if (mUserChangedSelection && !mRowData.empty())
 	{
 		std::vector<bool> selected = this->getRowSelection();
@@ -515,6 +512,12 @@ void ImportDataTypeWidget::setShowSources(bool show)
 {
 	mShowSources = show;
 	mTableWidget->setColumnHidden(mSourceColumn, !this->hasSources());
+}
+
+void ImportDataTypeWidget::setLiverRecommendations(bool liver)
+{
+	mLiverRecommendations = liver;
+	this->updateRecommendations();
 }
 
 void ImportDataTypeWidget::focusTable()
@@ -1097,14 +1100,14 @@ QString ImportDataTypeWidget::getItemText(int row, int column) const
 	return item ? item->text() : QString();
 }
 
-QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
+QTableWidget* ImportDataTypeWidget::getSimpleTableWidget(QStringList roleNames)
 {
+	mSimpleTableRoleNames = roleNames;
 	QTableWidget* simpleTableWidget = new QTableWidget();
 	simpleTableWidget->setRowCount(0);
-	int sourceColumn = mCheckBoxPETCTColumn+1;
 	simpleTableWidget->setColumnCount(this->getSimpleTableDetailsColumn()+1);
 	QStringList tableHeader;
-	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<"CT"<<"PET"<<"PET CT";
+	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<mSimpleTableRoleNames;
 	if (this->hasSources())
 	{
 		tableHeader<<"Folder";
@@ -1142,12 +1145,13 @@ void ImportDataTypeWidget::addSimpleTableRow(QTableWidget* simpleTableWidget, in
 	simpleTableWidget->setItem(i, 2, this->copySortableItem(row, mNumSlicesColumn));
 	simpleTableWidget->setItem(i, 3, this->copySortableItem(row, mSliceSpacingColumn));
 	simpleTableWidget->setItem(i, 4, new SortableItem(modality));
-	simpleTableWidget->setItem(i, mCheckBoxCTColumn, this->copyCheckbox(mCheckBoxWidgetCT));
-	simpleTableWidget->setItem(i, mCheckBoxPETColumn, this->copyCheckbox(mCheckBoxWidgetPET));
-	simpleTableWidget->setItem(i, mCheckBoxPETCTColumn, this->copyCheckbox(mCheckBoxWidgetPETCT));
+	for (int role = 0; role < mSimpleTableRoleNames.size(); ++role)
+	{
+		simpleTableWidget->setItem(i, this->getSimpleTableRoleColumn(role), this->createRoleCheckbox(mSimpleTableRoleNames[role]));
+	}
 	if (this->hasSources())
 	{
-		simpleTableWidget->setItem(i, mCheckBoxPETCTColumn+1, new SortableItem(mSources[mRowData[rowDataIndex]->getUid()]));
+		simpleTableWidget->setItem(i, this->getSimpleTableRoleColumn(mSimpleTableRoleNames.size()), new SortableItem(mSources[mRowData[rowDataIndex]->getUid()]));
 	}
 	simpleTableWidget->setItem(i, this->getSimpleTableDetailsColumn(), new SortableItem(ImportDataTypeWidget::getDetails(mRowData[rowDataIndex])));
 	simpleTableWidget->setMinimumWidth(getQTableWidgetSize(simpleTableWidget).width());
@@ -1164,12 +1168,17 @@ QTableWidgetItem* ImportDataTypeWidget::copySortableItem(int row, int column) co
 	return retval;
 }
 
-QTableWidgetItem* ImportDataTypeWidget::copyCheckbox(QTableWidgetItem* prototype) const
+QTableWidgetItem* ImportDataTypeWidget::createRoleCheckbox(QString text) const
 {
-	SortableItem* retval = new SortableItem(prototype->text());
-	retval->setFlags(prototype->flags());
-	retval->setCheckState(prototype->checkState());
+	SortableItem* retval = new SortableItem(text);
+	retval->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+	retval->setCheckState(Qt::Unchecked);
 	return retval;
+}
+
+int ImportDataTypeWidget::getSimpleTableRoleColumn(int role) const
+{
+	return mCheckBoxCTColumn + role;
 }
 
 int ImportDataTypeWidget::getSimpleTableDataIndex(QTableWidget* simpleTableWidget, int row) const
@@ -1207,7 +1216,7 @@ int ImportDataTypeWidget::getRowDataCount() const
 
 int ImportDataTypeWidget::getSimpleTableDetailsColumn() const
 {
-	return mCheckBoxPETCTColumn + (this->hasSources() ? 2 : 1);
+	return this->getSimpleTableRoleColumn(mSimpleTableRoleNames.size()) + (this->hasSources() ? 1 : 0);
 }
 
 QString ImportDataTypeWidget::getDetails(DataPtr data)

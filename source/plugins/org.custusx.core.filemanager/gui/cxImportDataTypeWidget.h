@@ -46,7 +46,7 @@ public:
 	static int findRowIndexContainingButton(QPushButton *button, QTableWidget *tableWidget);
 
 	//Functions used by SimpleImportDataDialog
-	QTableWidget* getSimpleTableWidget();
+	QTableWidget* getSimpleTableWidget(QStringList roleNames = QStringList() << "CT" << "PET" << "PET CT"); ///< Check box columns for the roles
 	std::vector<DataPtr> getDatas() {return mData;};
 	void setData(std::vector<DataPtr> datas); ///< Also marks exactly these data for import
 	void addData(DataPtr data); ///< Adds a row, for series that are read after the widget is shown
@@ -57,12 +57,14 @@ public:
 	void addSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex);
 	int getRowDataCount() const;
 	int getSimpleTableDetailsColumn() const;
+	int getSimpleTableRoleColumn(int role) const; ///< The check box column for a role of the import profile
 	static QString getDetails(DataPtr data); ///< Image type and DICOM details, for the lists
 	static void setPetCtType(DataPtr data, const ImportSeriesInfo& info); ///< A CT in the frame of reference of a PET, without a type, is a PET CT
 	DataPtr getRowData(int rowDataIndex) const;
 	std::vector<DataPtr> getRowDatas() const; ///< The data shown in the rows, in the order they were added
 	int getSimpleTableDataIndex(QTableWidget* simpleTableWidget, int row) const; ///< Index for getRowData, also after sorting
 	int findSimpleTableRow(QTableWidget* simpleTableWidget, int rowDataIndex) const;
+	void setLiverRecommendations(bool liver); ///< Recommend the best CT and MR of each frame of reference for the liver
 	void focusTable(); ///< So the arrow keys select series and slices right away
 	std::vector<DataPtr> getDataSelectedForImport() const;
 	bool isParentChosenByUser() const; ///< Its data then keeps its own hierarchy under the chosen parent
@@ -188,13 +190,12 @@ private:
 	int mDetailsColumn = 8;
 	std::map<QString, QString> mSources;
 	bool mShowSources = false;
+	bool mLiverRecommendations = false;
 	bool hasSources() const;
 	QTableWidgetItem* copySortableItem(int row, int column) const;
-	QTableWidgetItem* copyCheckbox(QTableWidgetItem* prototype) const;
+	QTableWidgetItem* createRoleCheckbox(QString text) const;
 
-	QTableWidgetItem *mCheckBoxWidgetCT;
-	QTableWidgetItem *mCheckBoxWidgetPET;
-	QTableWidgetItem *mCheckBoxWidgetPETCT;
+	QStringList mSimpleTableRoleNames;
 };
 
 }

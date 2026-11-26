@@ -1,9 +1,39 @@
 Liver Surgery Preparation Plugin {#org_custusx_liver}
 ===================
 
-The liver plugin provides widgets for running TotalSegmentator-based liver
-segmentation filters and toggling the resulting structures on and off in
-the 2D/3D views.
+The liver plugin provides widgets for importing a liver exam from DICOM,
+running TotalSegmentator-based liver segmentation filters, and toggling the
+resulting structures on and off in the 2D/3D views.
+
+\addindex liver_import_widget
+
+Liver Import Widget {#org_custusx_liver_import_widget}
+===========================================================
+Imports the CT and MR series of a liver exam from DICOM, from one or more folders
+(**Import from folder...**) or from all connected USB sticks (**Import from USB**), and then
+registers and segments them.
+
+The series are read into the Import widget, where they are shown while they are read, with a
+preview and the DICOM details. The best CT and the best MR of each exam (frame of reference)
+are selected: original series, preferably of the abdomen and with contrast, and for MR
+preferably T1. Derived series, like reformats and MIPs, and overview images are not selected.
+Check the selection, select more series if you want, and press **Import** in the Import widget.
+
+**Registration** registers each imported exam to the best CT, with Elastix:
+
+* **No registration** - the volumes keep the position from DICOM.
+* **Rigid** - a rigid registration with mutual information, which works for CT to CT, MR to CT
+  and MR to MR.
+* **Rigid and deformable** - a rigid registration followed by a B-spline registration. The
+  deformable registration adds a deformed copy of each registered volume.
+
+Series in the same exam share the DICOM frame of reference and are aligned already. Only the
+top volume of each other exam is registered, and the other series of that exam follow it. The
+registration is only available when Elastix is installed, or its executable is set in the Elastix
+registration widget.
+
+With **Run segmentation after import** checked, the Segmentation tab then starts the checked
+segmentation filters with the best CT as Volume 1 and the best MR as Volume 2.
 
 \addindex liver_segmentation_widget
 

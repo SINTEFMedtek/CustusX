@@ -15,6 +15,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QDialog>
 #include "cxBaseWidget.h"
 #include "cxFileManagerService.h"
+#include "cxImportSeriesSelection.h"
 #include "org_custusx_core_filemanager_Export.h"
 
 class QTableWidget;
@@ -40,7 +41,7 @@ class org_custusx_core_filemanager_EXPORT SimpleImportDataDialog : public QDialo
 {
 	Q_OBJECT
 public:
-	SimpleImportDataDialog(ImportDataTypeWidget *widget, QWidget* parent=NULL);
+	SimpleImportDataDialog(ImportDataTypeWidget *widget, QWidget* parent=NULL, ImportProfile profile = ImportProfile::ctPet());
 	virtual ~SimpleImportDataDialog(){};
 	void setPatientText(QString text); ///< The data the patient already has
 	void startLoading(); ///< Import is disabled until finishLoading
@@ -59,6 +60,7 @@ private slots:
 	void cellChangedSlot(int row, int column);
 private:
 	ImportDataTypeWidget* mImportDataTypeWidget;
+	ImportProfile mProfile;
 	QTableWidget* mSimpleTableWidget;
 	ImportPreviewWidget* mPreview;
 	QLabel* mSelectionLabel;
@@ -76,6 +78,7 @@ private:
 	void checkSuggestedTypes();
 	void showPreview(int row);
 	void mark(int rowDataIndex, int column);
+	int getRole(int column) const; ///< The role of a check box column, or -1
 	void sortByColumn(int column);
 	void sort();
 	void updateSelectionText();
@@ -96,7 +99,8 @@ public:
 	static QList<QUrl> addSidebarPaths(QList<QUrl> urls, QStringList paths); ///< Appends the paths not already in urls
 	ImportDataTypeWidget* addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false, bool oneList = false); ///< oneList: the series of all files in one list
 	bool isLoading() const; ///< True while DICOM series are read in the background
-	void readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype); ///< The series are shown in the dialog while they are read
+	void readLiverFolders(QStringList folders); ///< Into one list in this widget, in the background, with the series for the liver recommended
+	void readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile = ImportProfile::ctPet()); ///< The series are shown in the dialog while they are read
 	static std::vector<QString> findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported); ///< Imported data whose parent is missing or a descendant. parents: uid to parent uid for all data
 	static QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
 
@@ -108,7 +112,7 @@ signals:
 	void loadingFinished(); ///< All DICOM folders are read
 
 private slots:
-	void addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false);
+	void addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, ImportProfile profile = ImportProfile::ctPet());
 	void importButtonClicked();
 	void cancelButtonClicked();
 	ImportDataTypeWidget *addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false, bool oneList = false);
@@ -124,6 +128,7 @@ private:
 	QString generateFileTypeFilter() const;
 
 	bool tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget);
+	void addLiverFiles(bool fromUSB);
 	QString getPatientCtPetText() const;
 	void setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen);
 	QString generateUid(QString filename) const;

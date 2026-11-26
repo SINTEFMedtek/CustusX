@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImportSeriesSelection.h"
 
 #include <set>
+#include <algorithm>
 #include <vtkImageData.h>
 #include "cxImage.h"
 #include "cxDefinitionStrings.h"
@@ -208,15 +209,61 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 			mrs.push_back(i);
 		}
 	}
-	ImportLiverChoice retval;
-	retval.ct = findBest(series, cts, [](const ImportSeriesInfo& info)
+	std::function<int(const ImportSeriesInfo&)> ctScore = [](const ImportSeriesInfo& info)
 	{
 		return (info.isAbdomen ? 4 : 0) + (info.hasContrast ? 2 : 0) + (info.hasSharpKernel ? 0 : 1);
-	});
-	retval.mr = findBest(series, mrs, [](const ImportSeriesInfo& info)
+	};
+	std::function<int(const ImportSeriesInfo&)> mrScore = [](const ImportSeriesInfo& info)
 	{
 		return (info.hasContrast ? 4 : 0) + (info.isMRT1 ? 2 : 0) + (info.isAbdomen ? 1 : 0);
-	});
+	};
+	ImportLiverChoice retval;
+	retval.ct = findBest(series, cts, ctScore);
+	retval.mr = findBest(series, mrs, mrScore);
+	retval.all = findBestPerFrame(series, cts, ctScore);
+	std::vector<int> bestMrs = findBestPerFrame(series, mrs, mrScore);
+	retval.all.insert(retval.all.end(), bestMrs.begin(), bestMrs.end());
+	return retval;
+}
+
+std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const std::vector<ImportSeriesInfo>& series)
+{
+	ImportLiverChoice choice = chooseLiverSeries(series);
+	std::vector<ImportSeriesChoice> general = recommend(series);
+	std::vector<ImportSeriesChoice> retval(series.size());
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		bool chosen = std::find(choice.all.begin(), choice.all.end(), int(i)) != choice.all.end();
+		bool isCtOrMr = (series[i].modality == enum2string(imCT)) || (series[i].modality == enum2string(imMR));
+		retval[i].selected = chosen;
+		if (chosen)
+		{
+			retval[i].reason = (int(i) == choice.ct) || (int(i) == choice.mr)
+					? QString("The best %1 for the liver").arg(series[i].modality)
+					: QString("The best %1 of its exam (frame of reference) for the liver").arg(series[i].modality);
+		}
+		else
+		{
+			retval[i].reason = !isCtOrMr ? QString("Only CT and MR are used for the liver")
+										 : (general[i].selected ? QString("A better %1 for the liver exists in the same exam").arg(series[i].modality) : general[i].reason);
+		}
+	}
+	return retval;
+}
+
+std::vector<int> ImportSeriesSelection::findBestPerFrame(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices, std::function<int(const ImportSeriesInfo&)> score)
+{
+	std::vector<bool> include(series.size(), false);
+	for (int index : indices)
+	{
+		include[index] = true;
+	}
+	std::vector<int> retval;
+	std::map<QString, std::vector<int> > frames = groupImages(series, include, false);
+	for (std::map<QString, std::vector<int> >::iterator iter = frames.begin(); iter != frames.end(); ++iter)
+	{
+		retval.push_back(findBest(series, iter->second, score));
+	}
 	return retval;
 }
 
@@ -369,6 +416,41 @@ int ImportSeriesSelection::countImages(const std::vector<ImportSeriesInfo>& seri
 		}
 	}
 	return retval;
+}
+
+ImportProfile::ImportProfile(std::vector<ImportRole> roles) :
+	mRoles(roles)
+{
+}
+
+ImportProfile ImportProfile::ctPet()
+{
+	std::vector<ImportRole> roles;
+	roles.push_back({"CT", imCT, istTHORAX_CT});
+	roles.push_back({"PET", imPET, istPET});
+	roles.push_back({"PET CT", imCT, istPET_CT});
+	return ImportProfile(roles);
+}
+
+std::vector<ImportRole> ImportProfile::getRoles() const
+{
+	return mRoles;
+}
+
+QStringList ImportProfile::getRoleNames() const
+{
+	QStringList retval;
+	for (const ImportRole& role : mRoles)
+	{
+		retval << role.name;
+	}
+	return retval;
+}
+
+std::vector<int> ImportProfile::choose(const std::vector<ImportSeriesInfo>& series) const
+{
+	ImportCtPetChoice choice = ImportSeriesSelection::chooseCtAndPet(series);
+	return {choice.thoraxCt, choice.pet, choice.petCt};
 }
 
 } // namespace cx

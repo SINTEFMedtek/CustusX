@@ -783,3 +783,27 @@ TEST_CASE("ImportDataTypeWidget: the type suggested by an import action doesn't 
 	CHECK(pet->getImageType() == cx::istPET);
 	CHECK(ct->getImageType() == cx::istTHORAX_CT);
 }
+
+TEST_CASE("ImportWidget: liver folders are read into the import list with the CT recommended", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import";
+
+	importWidget->readLiverFolders(QStringList() << folder);
+	for (int i = 0; (i < 1000) && importWidget->isLoading(); ++i)
+	{
+		qApp->processEvents();
+	}
+	REQUIRE_FALSE(importWidget->isLoading());
+	CHECK_FALSE(importWidget->findChild<cx::SimpleImportDataDialog*>());
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack->count() == 1);
+	cx::ImportDataTypeWidget* widget = qobject_cast<cx::ImportDataTypeWidget*>(stack->widget(0));
+	REQUIRE(widget);
+	REQUIRE(widget->getDataSelectedForImport().size() == 1);
+	CHECK(std::dynamic_pointer_cast<cx::Image>(widget->getDataSelectedForImport()[0])->getModality() == cx::imCT);
+}

@@ -223,6 +223,18 @@ void MainWindowActions::createPatientActions()
 										 "Add CT files to be imported",
 										 [=](){this->importDataSlot("AddFilesForImportFromUSBCT");});
 
+	this->createAction("LiverImportFromFolder", "Add liver CT/MR files for import",
+										 QIcon(),
+										 QKeySequence(),
+										 "Read DICOM folders into the import list, with the CT and MR series for the liver selected",
+										 [=](){this->importDataSlot("LiverImportFromFolder");});
+
+	this->createAction("LiverImportFromUSB", "Add liver CT/MR files for import from USB",
+										 QIcon(),
+										 QKeySequence(),
+										 "Read the USB sticks into the import list, with the CT and MR series for the liver selected",
+										 [=](){this->importDataSlot("LiverImportFromUSB");});
+
 	this->createAction("AddFilesForImportWithDialogPET", "Add PET files for import (Dialog)",
 										 QIcon(),
 										 QKeySequence(),

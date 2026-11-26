@@ -20,6 +20,11 @@ class QTabWidget;
 
 namespace cx
 {
+typedef std::shared_ptr<class RegServices> RegServicesPtr;
+}
+
+namespace cx
+{
 
 /**
  * Top-level liver surgery preparation widget, hosting the segmentation and
@@ -31,7 +36,7 @@ class org_custusx_liver_EXPORT LiverWidget : public BaseWidget
 {
 	Q_OBJECT
 public:
-	explicit LiverWidget(VisServicesPtr services, QWidget* parent = 0);
+	explicit LiverWidget(VisServicesPtr services, RegServicesPtr regServices = RegServicesPtr(), QWidget* parent = 0); ///< Without regServices, there is no registration after import
 	virtual ~LiverWidget();
 
 	static QString getWidgetName();

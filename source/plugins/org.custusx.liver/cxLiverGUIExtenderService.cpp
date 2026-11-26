@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "ctkPluginContext.h"
 #include "cxLiverWidget.h"
 #include "cxVisServices.h"
+#include "cxRegServices.h"
 
 namespace cx
 {
@@ -27,9 +28,10 @@ std::vector<GUIExtenderService::CategorizedWidget> LiverGUIExtenderService::crea
 	std::vector<CategorizedWidget> retval;
 
 	VisServicesPtr services = VisServices::create(mContext);
+	RegServicesPtr regServices = RegServices::create(mContext);
 
 	retval.push_back(GUIExtenderService::CategorizedWidget(
-			new LiverWidget(services),
+			new LiverWidget(services, regServices),
 			"Liver"));
 
 	return retval;

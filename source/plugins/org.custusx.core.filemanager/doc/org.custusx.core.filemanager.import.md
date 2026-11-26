@@ -42,6 +42,10 @@ has come. **Import** and **Add more files...** are available again when all seri
 is being read, **Cancel** removes all files from the import list. Drag the line below the list of
 files and folders to make it smaller or larger.
 
+The liver widget's Import tab reads DICOM folders into this widget with the best CT and the best
+MR of each exam selected for the liver. The Details are shown also after the import, in the
+volume information of each image.
+
 The import actions used by Fraxinus open a dialog for choosing the thorax CT, and for a PET/CT exam
 the PET and the CT of the PET/CT exam. All selected folders, or all USB sticks, are read into one
 list, with a Folder column when there are several. The DICOM series are added to the list while they
