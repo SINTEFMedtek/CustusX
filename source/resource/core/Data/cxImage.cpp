@@ -109,6 +109,7 @@ Image::Image(const QString& uid, const vtkImageDataPtr& data, const QString& nam
 {
 	mInitialWindowWidth = -1;
 	mInitialWindowLevel = -1;
+	mImageType = istEMPTY;
 
 	mInterpolationType = VTK_LINEAR_INTERPOLATION;
 	mUseCropping = false;
