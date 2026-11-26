@@ -28,6 +28,11 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxViewGroupData.h"
 #include "cxVisServices.h"
 #include <QFont>
+#include <QTimer>
+#include <vtkRenderer.h>
+#include "cxNavigation.h"
+#include "cxView.h"
+#include "cxBrowserShortcuts.h"
 #include <QLabel>
 #include "cxMesh.h"
 #include "cxMeshInfoWidget.h"
@@ -212,10 +217,31 @@ QVariant DataTreeNode::getViewGroupVisibility(int index) const
 
 void DataTreeNode::setViewGroupVisibility(int index, bool value)
 {
+	ViewGroupDataPtr group = this->getServices()->view()->getGroup(index);
+	bool wasEmpty = group->getData().empty();
 	if (value)
-		this->getServices()->view()->getGroup(index)->setProperties(mData->getUid(), DataViewProperties::createDefault());
+		group->setProperties(mData->getUid(), DataViewProperties::createDefault());
 	else
-		this->getServices()->view()->getGroup(index)->setProperties(mData->getUid(), DataViewProperties());
+		group->setProperties(mData->getUid(), DataViewProperties());
+	if (BrowserShortcuts::shouldFocusViewGroup(value, wasEmpty))
+	{
+		this->focusViewGroup(index);
+	}
+}
+
+void DataTreeNode::focusViewGroup(int index)
+{
+	ViewServicePtr view = this->getServices()->view();
+	view->getNavigation(index)->centerToDataInViewGroup(view->getGroup(index));
+	QTimer::singleShot(0, [view, index]()
+	{
+		ViewPtr view3D = view->get3DView(index, 0);
+		if (view3D && view3D->getRenderer())
+		{
+			view3D->getRenderer()->ResetCamera();
+			view3D->setModified();
+		}
+	});
 }
 
 std::shared_ptr<QWidget> DataTreeNode::createPropertiesWidget() const

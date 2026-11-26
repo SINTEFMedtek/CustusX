@@ -35,7 +35,8 @@ properties are shown below the tree instead. Images have an **Erase** tab under 
 
 The columns V0, V1, ... show whether an item is visible in that view group. The active view group
 is shown in bold, and clicking a column header makes that view group active. Clicking in a view also
-changes the active view group.
+changes the active view group. Showing data in an empty view group centers the 2D views on it and
+fits the 3D view to it. When the view group already shows data, the zoom and position are kept.
 
 Click the color square of a mesh or metric to change its color.
 

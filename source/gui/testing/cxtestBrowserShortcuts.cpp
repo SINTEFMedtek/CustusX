@@ -315,3 +315,10 @@ TEST_CASE("BrowserShortcuts: nodes are expanded by default unless the user colla
 	CHECK(cx::BrowserShortcuts::shouldExpand(false, true, false));
 	CHECK_FALSE(cx::BrowserShortcuts::shouldExpand(false, false, false));
 }
+
+TEST_CASE("BrowserShortcuts: the views are centered on data shown in an empty view group only", "[unit][gui]")
+{
+	CHECK(cx::BrowserShortcuts::shouldFocusViewGroup(true, true));
+	CHECK_FALSE(cx::BrowserShortcuts::shouldFocusViewGroup(true, false));
+	CHECK_FALSE(cx::BrowserShortcuts::shouldFocusViewGroup(false, true));
+}

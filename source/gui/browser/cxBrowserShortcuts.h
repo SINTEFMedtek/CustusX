@@ -35,6 +35,7 @@ public:
 	static bool visibilityAfterToggle(const std::vector<QVariant>& checkStates); ///< Show all if any item is hidden, else hide all
 	static bool hasVisibility(const std::vector<QVariant>& checkStates); ///< True if any item can be shown in a view group
 	static Qt::Orientation splitterOrientationForSize(QSize size); ///< Properties below the tree when taller than wide
+	static bool shouldFocusViewGroup(bool shown, bool groupWasEmpty); ///< Center and fit the views when data is shown in an empty view group, else keep the user's zoom
 	static bool shouldExpand(bool defaultExpanded, bool userExpanded, bool userCollapsed); ///< The user's choice wins over the default
 	static int typeOrder(QString dataType); ///< Images first, then streams, meshes, metrics and the rest
 	static bool isSortedBefore(QString typeA, QString nameA, QString typeB, QString nameB);
