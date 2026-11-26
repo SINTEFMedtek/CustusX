@@ -49,11 +49,12 @@ public:
 	static vtkImageDataPtr createMask(ImagePtr image, MeshPtr liver, double dilation); ///< 1 inside the liver grown by dilation (mm), in the image's own voxel grid
 	static bool writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile); ///< With the header of the image file, so the mask is in the same space
 
-	void start(ImagePtr fixed, std::vector<ImagePtr> volumes, bool deformable);
+	void start(ImagePtr fixed, std::vector<ImagePtr> moving, bool deformable); ///< Registers each moving volume, with the volumes below it
 	bool isRunning() const;
 
 signals:
 	void progress(QString text);
+	void volumeRegistered(QString summary); ///< A short result for each volume
 	void finished();
 
 private:
@@ -72,6 +73,7 @@ private:
 	bool mDeformable = false;
 	bool mRunning = false;
 	bool mElastixRunning = false;
+	ImagePtr mElastixMoving;
 	QStringList mPreviousParameterFiles;
 };
 

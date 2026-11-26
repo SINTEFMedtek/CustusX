@@ -18,6 +18,8 @@ preview and the DICOM details. The best CT and the best MR of each exam (frame o
 are selected: original series, preferably of the abdomen and with contrast, and for MR
 preferably T1. Derived series, like reformats and MIPs, and overview images are not selected.
 Check the selection, select more series if you want, and press **Import** in the Import widget.
+With **Fully automated** checked, the selected series are imported as soon as all are read, and
+the registration and segmentation follow without waiting for the user.
 
 **Registration** registers the imported volumes to the best CT by their livers. First the liver is
 segmented in every volume that is registered, and in the best CT. Then:
@@ -40,6 +42,20 @@ With **Run segmentation after import** checked, the Segmentation tab then runs t
 segmentation filters on the best CT and the best MR. Liver and Pancreas is not run again on volumes
 where the liver was segmented for the registration. Stopping the segmentation stops the import's
 registration and segmentation too.
+
+\addindex liver_registration_widget
+
+Liver Registration Widget {#org_custusx_liver_registration_widget}
+===========================================================
+Registers liver volumes to a fixed volume by their segmented livers, also after the import, for
+instance to run a deformable registration after a rigid one when the livers still don't match.
+Select the fixed volume, check the volumes to register, choose the registration and press
+**Register**. The liver is segmented first in the volumes where it is missing. The registration
+options are the same as on the Import tab. A short result for each volume is shown below, like
+the mean distance between the liver surfaces after the rigid registration.
+
+The output of the segmentation scripts is written to the log at debug level only. If a script
+fails, the end of its error output is shown with the error.
 
 \addindex liver_segmentation_widget
 

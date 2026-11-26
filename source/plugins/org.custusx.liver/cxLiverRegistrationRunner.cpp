@@ -228,10 +228,17 @@ bool LiverRegistrationRunner::writeMask(QString imageFile, vtkImageDataPtr mask,
 	return ok;
 }
 
-void LiverRegistrationRunner::start(ImagePtr fixed, std::vector<ImagePtr> volumes, bool deformable)
+void LiverRegistrationRunner::start(ImagePtr fixed, std::vector<ImagePtr> moving, bool deformable)
 {
 	mFixed = fixed;
-	mQueue = findVolumesToRegister(fixed, volumes);
+	mQueue.clear();
+	for (const ImagePtr& volume : moving)
+	{
+		if (volume && fixed && (volume->getUid() != fixed->getUid()))
+		{
+			mQueue.push_back(volume);
+		}
+	}
 	mTotal = int(mQueue.size());
 	mDeformable = deformable;
 	mRunning = true;
@@ -305,11 +312,15 @@ bool LiverRegistrationRunner::registerLiverSurfaces(ImagePtr moving)
 		mServices->registration()->setFixedData(mFixed);
 		mServices->registration()->setMovingData(moving);
 		mServices->registration()->addImage2ImageRegistration(delta, "Liver surfaces (ICP)");
-		report(QString("Registered the liver of %1 to the liver of %2, mean surface distance %3 mm").arg(moving->getName(), mFixed->getName()).arg(meanDistance, 0, 'f', 1));
+		QString summary = QString("%1: liver surfaces registered, mean distance %2 mm").arg(moving->getName()).arg(meanDistance, 0, 'f', 1);
+		report("Liver registration: " + summary);
+		emit volumeRegistered(summary);
 	}
 	else
 	{
-		reportWarning(QString("Liver registration: %1 is not registered, as the liver is not segmented in %2").arg(moving->getName(), fixedLiver ? moving->getName() : mFixed->getName()));
+		QString summary = QString("%1: not registered, the liver is not segmented in %2").arg(moving->getName(), fixedLiver ? moving->getName() : mFixed->getName());
+		reportWarning("Liver registration: " + summary);
+		emit volumeRegistered(summary);
 	}
 	return retval;
 }
@@ -330,6 +341,8 @@ bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 		mServices->registration()->setFixedData(mFixed);
 		mServices->registration()->setMovingData(moving);
 		mElastixRunning = true;
+		mElastixMoving = moving;
+		emit progress(QString("Deformable registration of %1 with Elastix").arg(moving->getName()));
 		mElastixManager->execute();
 	}
 	else
@@ -345,6 +358,7 @@ void LiverRegistrationRunner::onElastixFinished()
 	{
 		mElastixRunning = false;
 		mElastixManager->getExecuter()->setMasks(QString(), QString());
+		emit volumeRegistered(QString("%1: Elastix registration inside the liver finished, see the deformed copy").arg(mElastixMoving ? mElastixMoving->getName() : QString()));
 		this->runNext();
 	}
 }

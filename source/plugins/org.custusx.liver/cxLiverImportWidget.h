@@ -26,8 +26,7 @@ class QLabel;
 
 namespace cx
 {
-typedef std::shared_ptr<class RegServices> RegServicesPtr;
-class LiverRegistrationRunner;
+class LiverRegistrationWidget;
 class LiverSegmentationWidget;
 
 /**
@@ -42,7 +41,7 @@ class org_custusx_liver_EXPORT LiverImportWidget : public BaseWidget
 {
 	Q_OBJECT
 public:
-	LiverImportWidget(VisServicesPtr services, RegServicesPtr regServices, LiverSegmentationWidget* segmentation, std::function<void()> showSegmentation, QWidget* parent = 0);
+	LiverImportWidget(VisServicesPtr services, LiverSegmentationWidget* segmentation, LiverRegistrationWidget* registration, std::function<void()> showSegmentation, QWidget* parent = 0);
 	static QString getWidgetName();
 
 	struct Imported
@@ -58,10 +57,9 @@ private slots:
 	void onSegmentationFinished();
 	void onRegistrationFinished();
 private:
-	enum Stage {sNONE, sLIVER_SEGMENTATION, sREGISTRATION, sSEGMENTATION};
+	enum Stage {sNONE, sREGISTRATION, sSEGMENTATION};
 	void import(bool fromUSB);
 	void onImported(Imported imported);
-	void startRegistration();
 	void startFinalSegmentation();
 	void finish(QString text);
 	bool isBusy() const;
@@ -69,13 +67,12 @@ private:
 	QWidget* getImportWidget() const;
 
 	VisServicesPtr mServices;
-	RegServicesPtr mRegServices;
 	LiverSegmentationWidget* mSegmentation;
 	std::function<void()> mShowSegmentation;
 	Stage mStage = sNONE;
-	bool mLiverSegmented = false;
-	LiverRegistrationRunner* mRegistration;
+	LiverRegistrationWidget* mRegistration;
 	QComboBox* mRegistrationType;
+	QCheckBox* mFullyAutomated;
 	QCheckBox* mRunSegmentation;
 	QLabel* mStatus;
 	std::map<QString, DataPtr> mDataBefore;

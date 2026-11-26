@@ -11,6 +11,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxLiverSegmentationRunner.h"
 
+#include <QFileInfo>
+
 #include <QApplication>
 
 #include "cxGenericScriptFilter.h"
@@ -63,6 +65,7 @@ GenericScriptFilterPtr LiverSegmentationRunner::createFilter(const QueuedRun& ru
 	filter->setParameterFilePath(DataLocations::getFilterScriptsPath() + run.iniFileName);
 	if (!input.empty())
 		input[0]->setValue(run.image->getUid());
+	filter->setScriptOutputAsDebug(true);
 	if (run.fastMode)
 		filter->setExtraCommandLineArguments("--fast");
 	if (run.memoryLimitGB > 0)
@@ -78,6 +81,8 @@ void LiverSegmentationRunner::runNext()
 		return;
 	}
 	QueuedRun run = mQueue.takeFirst();
+	mCurrentDescription = QString("%1 on %2").arg(QFileInfo(run.iniFileName).completeBaseName(), run.image->getName());
+	report("Liver segmentation started: " + mCurrentDescription);
 	mCurrentFilter = this->createFilter(run);
 
 	mCurrentThread.reset(new FilterTimedAlgorithm(mCurrentFilter));
@@ -111,6 +116,7 @@ void LiverSegmentationRunner::onFilterFinished()
 	disconnect(mCurrentFilter.get(), &GenericScriptFilter::meshGenerationProgress, this, &LiverSegmentationRunner::progressChanged);
 	mCurrentThread.reset();
 	mCurrentFilter.reset();
+	report("Liver segmentation done: " + mCurrentDescription);
 
 	this->runNext();
 }

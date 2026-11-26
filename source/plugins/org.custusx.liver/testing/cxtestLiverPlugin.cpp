@@ -29,6 +29,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QThread>
 #include <vtkImageData.h>
 #include "cxLiverRegistrationRunner.h"
+#include "cxLiverRegistrationWidget.h"
 #include "cxtestUtilities.h"
 #include "cxVisServices.h"
 #include "cxtestVisServices.h"
@@ -48,7 +49,8 @@ TEST_CASE("LiverPlugin: Construct widgets with null services", "[unit][plugins][
 	cx::LiverSegmentationWidget segmentationWidget(services);
 	cx::LiverVisibilityWidget visibilityWidget(services);
 	cx::LiverWidget liverWidget(services);
-	cx::LiverImportWidget importWidget(services, cx::RegServicesPtr(), nullptr, std::function<void()>());
+	cx::LiverRegistrationWidget registrationWidget(services, cx::RegServicesPtr(), nullptr);
+	cx::LiverImportWidget importWidget(services, nullptr, &registrationWidget, std::function<void()>());
 
 	CHECK(true);
 }
@@ -501,7 +503,7 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 
 		bool finished = false;
 		QObject::connect(&runner, &cx::LiverRegistrationRunner::finished, [&finished]() { finished = true; });
-		runner.start(fixed, {fixed, moving}, true);
+		runner.start(fixed, {moving}, true);
 		for (int i = 0; (i < 6000) && !finished; ++i)
 		{
 			qApp->processEvents();
@@ -521,4 +523,18 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 		}
 		CHECK(hasDeformedCopy);
 	}
+}
+
+TEST_CASE("LiverRegistrationWidget: original CT and MR volumes can be registered, not deformed copies", "[unit][plugins][org.custusx.liver]")
+{
+	cx::ImagePtr ct = createVolume("ct", cx::imCT, "ct1");
+	cx::ImagePtr mr = createVolume("mr", cx::imMR, "mr1");
+	cx::ImagePtr pet = createVolume("pet", cx::imPET, "pet1");
+	cx::ImagePtr deformed(new cx::Image("mr_nl1", vtkImageDataPtr()));
+	deformed->setModality(cx::imMR);
+	CHECK(cx::LiverRegistrationWidget::isRegistrationCandidate(ct));
+	CHECK(cx::LiverRegistrationWidget::isRegistrationCandidate(mr));
+	CHECK_FALSE(cx::LiverRegistrationWidget::isRegistrationCandidate(pet));
+	CHECK_FALSE(cx::LiverRegistrationWidget::isRegistrationCandidate(deformed));
+	CHECK_FALSE(cx::LiverRegistrationWidget::isRegistrationCandidate(cx::DataPtr()));
 }

@@ -229,6 +229,18 @@ void MainWindowActions::createPatientActions()
 										 "Read DICOM folders into the import list, with the CT and MR series for the liver selected",
 										 [=](){this->importDataSlot("LiverImportFromFolder");});
 
+	this->createAction("LiverAutoImportFromFolder", "Import liver CT/MR files automatically",
+										 QIcon(),
+										 QKeySequence(),
+										 "Read DICOM folders, and import the CT and MR series for the liver when all are read",
+										 [=](){this->importDataSlot("LiverAutoImportFromFolder");});
+
+	this->createAction("LiverAutoImportFromUSB", "Import liver CT/MR files from USB automatically",
+										 QIcon(),
+										 QKeySequence(),
+										 "Read the USB sticks, and import the CT and MR series for the liver when all are read",
+										 [=](){this->importDataSlot("LiverAutoImportFromUSB");});
+
 	this->createAction("LiverImportFromUSB", "Add liver CT/MR files for import from USB",
 										 QIcon(),
 										 QKeySequence(),

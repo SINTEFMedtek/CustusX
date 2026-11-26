@@ -88,6 +88,7 @@ private:
 	QList<QueuedRun> mQueue;
 	GenericScriptFilterPtr mCurrentFilter;
 	FilterTimedAlgorithmPtr mCurrentThread;
+	QString mCurrentDescription;
 };
 typedef std::shared_ptr<LiverSegmentationRunner> LiverSegmentationRunnerPtr;
 

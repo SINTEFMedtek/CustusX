@@ -460,8 +460,14 @@ ImportWidget::ImportWidget(cx::FileManagerServicePtr filemanager, cx::VisService
 	QAction* liverUSBAction = new QAction("LiverImportFromUSB", this);
 	this->addAction(liverFolderAction);
 	this->addAction(liverUSBAction);
-	connect(liverFolderAction, &QAction::triggered, this, [=](){this->addLiverFiles(false);});
-	connect(liverUSBAction, &QAction::triggered, this, [=](){this->addLiverFiles(true);});
+	connect(liverFolderAction, &QAction::triggered, this, [=](){this->addLiverFiles(false, false);});
+	connect(liverUSBAction, &QAction::triggered, this, [=](){this->addLiverFiles(true, false);});
+	QAction* liverAutoFolderAction = new QAction("LiverAutoImportFromFolder", this);
+	QAction* liverAutoUSBAction = new QAction("LiverAutoImportFromUSB", this);
+	this->addAction(liverAutoFolderAction);
+	this->addAction(liverAutoUSBAction);
+	connect(liverAutoFolderAction, &QAction::triggered, this, [=](){this->addLiverFiles(false, true);});
+	connect(liverAutoUSBAction, &QAction::triggered, this, [=](){this->addLiverFiles(true, true);});
 
 	QAction* importButtonClickedAction = new QAction("ImportButtonClickedAction", this);
 	this->addAction(importButtonClickedAction);
@@ -571,7 +577,7 @@ void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modal
 	dialog->exec();
 }
 
-void ImportWidget::addLiverFiles(bool fromUSB)
+void ImportWidget::addLiverFiles(bool fromUSB, bool importWhenRead)
 {
 	QStringList filenames;
 	if(this->isReadingDicom())
@@ -583,7 +589,7 @@ void ImportWidget::addLiverFiles(bool fromUSB)
 
 	if(this->areAllDicom(filenames))
 	{
-		this->readLiverFolders(filenames);
+		this->readLiverFolders(filenames, importWhenRead);
 	}
 	else if(!filenames.empty())
 	{
@@ -594,11 +600,16 @@ void ImportWidget::addLiverFiles(bool fromUSB)
 		{
 			widget->setLiverRecommendations(true);
 		}
+		if (widget && importWhenRead)
+		{
+			this->importButtonClicked();
+		}
 	}
 }
 
-void ImportWidget::readLiverFolders(QStringList folders)
+void ImportWidget::readLiverFolders(QStringList folders, bool importWhenRead)
 {
+	mImportWhenRead = importWhenRead;
 	QStringList names;
 	for(const QString& folder : folders)
 	{
@@ -864,6 +875,12 @@ void ImportWidget::finishDicomFolder()
 		this->setLoading(false);
 		this->generateParentCandidates();
 		emit loadingFinished();
+		bool importNow = mImportWhenRead && !mCancelLoading;
+		mImportWhenRead = false;
+		if (importNow)
+		{
+			QTimer::singleShot(0, this, &ImportWidget::importButtonClicked);
+		}
 	}
 	else
 	{

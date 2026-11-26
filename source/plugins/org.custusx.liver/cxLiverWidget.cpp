@@ -17,6 +17,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLiverSegmentationWidget.h"
 #include "cxLiverVisibilityWidget.h"
 #include "cxLiverImportWidget.h"
+#include "cxLiverRegistrationWidget.h"
 
 namespace cx
 {
@@ -26,11 +27,13 @@ LiverWidget::LiverWidget(VisServicesPtr services, RegServicesPtr regServices, QW
 {
 	mTabWidget = new QTabWidget(this);
 	LiverSegmentationWidget* segmentation = new LiverSegmentationWidget(services);
-	LiverImportWidget* import = new LiverImportWidget(services, regServices, segmentation, [this, segmentation]()
+	LiverRegistrationWidget* registration = new LiverRegistrationWidget(services, regServices, segmentation);
+	LiverImportWidget* import = new LiverImportWidget(services, segmentation, registration, [this, segmentation]()
 	{
 		mTabWidget->setCurrentWidget(segmentation);
 	});
 	mTabWidget->addTab(import, "Import");
+	mTabWidget->addTab(registration, "Registration");
 	mTabWidget->addTab(segmentation, "Segmentation");
 	mTabWidget->addTab(new LiverVisibilityWidget(services), "Visibility");
 

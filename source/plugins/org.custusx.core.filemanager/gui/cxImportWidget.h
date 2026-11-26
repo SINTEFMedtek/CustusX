@@ -99,7 +99,7 @@ public:
 	static QList<QUrl> addSidebarPaths(QList<QUrl> urls, QStringList paths); ///< Appends the paths not already in urls
 	ImportDataTypeWidget* addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false, bool oneList = false); ///< oneList: the series of all files in one list
 	bool isLoading() const; ///< True while DICOM series are read in the background
-	void readLiverFolders(QStringList folders); ///< Into one list in this widget, in the background, with the series for the liver recommended
+	void readLiverFolders(QStringList folders, bool importWhenRead = false); ///< Into one list in this widget, in the background, with the series for the liver recommended. importWhenRead: the recommended series are imported when all are read
 	void readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile = ImportProfile::ctPet()); ///< The series are shown in the dialog while they are read
 	static std::vector<QString> findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported); ///< Imported data whose parent is missing or a descendant. parents: uid to parent uid for all data
 	static QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
@@ -128,7 +128,7 @@ private:
 	QString generateFileTypeFilter() const;
 
 	bool tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget);
-	void addLiverFiles(bool fromUSB);
+	void addLiverFiles(bool fromUSB, bool importWhenRead);
 	QString getPatientCtPetText() const;
 	void setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen);
 	QString generateUid(QString filename) const;
@@ -177,6 +177,7 @@ private:
 	QPointer<ImportDataTypeWidget> mLoadingWidget;
 	QPointer<ImportDataTypeWidget> mOneListWidget; ///< All folders are read into this list
 	QString mLoadingSource;
+	bool mImportWhenRead = false;
 	int mSeriesTotal = 0;
 	bool mCancelLoading = false;
 };

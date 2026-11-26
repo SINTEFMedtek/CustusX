@@ -13,6 +13,7 @@ set(PLUGIN_SRCS
 	cxLiverWidget.cpp
 	cxLiverImportWidget.cpp
 	cxLiverRegistrationRunner.cpp
+	cxLiverRegistrationWidget.cpp
 )
 
 set(PLUGIN_MOC_SRCS
@@ -24,6 +25,7 @@ set(PLUGIN_MOC_SRCS
 	cxLiverWidget.h
 	cxLiverImportWidget.h
 	cxLiverRegistrationRunner.h
+	cxLiverRegistrationWidget.h
 )
 
 set(PLUGIN_UI_FORMS

@@ -807,3 +807,25 @@ TEST_CASE("ImportWidget: liver folders are read into the import list with the CT
 	REQUIRE(widget->getDataSelectedForImport().size() == 1);
 	CHECK(std::dynamic_pointer_cast<cx::Image>(widget->getDataSelectedForImport()[0])->getModality() == cx::imCT);
 }
+
+TEST_CASE("ImportWidget: liver folders can be imported automatically when all series are read", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import";
+	bool finished = false;
+	QObject::connect(importWidget.get(), &cx::ImportWidget::finishedImporting, [&finished]() { finished = true; });
+	size_t before = fixture.mServices->patient()->getDatas().size();
+
+	bool importWhenRead = true;
+	importWidget->readLiverFolders(QStringList() << folder, importWhenRead);
+	for (int i = 0; (i < 2000) && !finished; ++i)
+	{
+		qApp->processEvents();
+	}
+	REQUIRE(finished);
+	CHECK(fixture.mServices->patient()->getDatas().size() == before + 1);
+}
