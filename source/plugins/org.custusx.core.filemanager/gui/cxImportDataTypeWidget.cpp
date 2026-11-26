@@ -143,9 +143,10 @@ ImportDataTypeWidget::ImportDataTypeWidget(ImportWidget *parent, VisServicesPtr 
 	mStackedWidgetImageParameters = new QStackedWidget;
 	mTableWidget = new QTableWidget();
 	mTableWidget->setRowCount(0);
-	mTableWidget->setColumnCount(7);
-	mTableHeader<<"Import"<<"Series num"<<"#"<<"Name"<<"Type"<<"Slice spacing"<<"Space";
+	mTableWidget->setColumnCount(8);
+	mTableHeader<<"Import"<<"Series num"<<"#"<<"Name"<<"Type"<<"Slice spacing"<<"Space"<<"Folder";
 	mTableWidget->setHorizontalHeaderLabels(mTableHeader);
+	mTableWidget->setColumnHidden(mSourceColumn, true);
 	mTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mTableWidget->verticalHeader()->setVisible(false);
 	mTableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -481,6 +482,22 @@ bool ImportDataTypeWidget::eventFilter(QObject* watched, QEvent* event)
 		}
 	}
 	return retval || BaseWidget::eventFilter(watched, event);
+}
+
+void ImportDataTypeWidget::setSources(std::map<QString, QString> sources)
+{
+	mSources = sources;
+	mSettingSelection = true;
+	for (int row = 0; row < mTableWidget->rowCount(); ++row)
+	{
+		int index = this->getRowDataIndex(row);
+		if (index >= 0)
+		{
+			mTableWidget->setItem(row, mSourceColumn, new SortableItem(mSources[mRowData[index]->getUid()]));
+		}
+	}
+	mSettingSelection = false;
+	mTableWidget->setColumnHidden(mSourceColumn, mSources.empty());
 }
 
 void ImportDataTypeWidget::focusTable()
@@ -1047,9 +1064,10 @@ QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 {
 	QTableWidget* simpleTableWidget = new QTableWidget();
 	simpleTableWidget->setRowCount(0);
-	simpleTableWidget->setColumnCount(mCheckBoxPETCTColumn+1);
+	int sourceColumn = mCheckBoxPETCTColumn+1;
+	simpleTableWidget->setColumnCount(mSources.empty() ? sourceColumn : sourceColumn+1);
 	QStringList tableHeader;
-	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<"CT"<<"PET"<<"PET CT";
+	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<"CT"<<"PET"<<"PET CT"<<"Folder";
 	simpleTableWidget->setHorizontalHeaderLabels(tableHeader);
 	simpleTableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	simpleTableWidget->verticalHeader()->setVisible(false);
@@ -1080,8 +1098,13 @@ QTableWidget* ImportDataTypeWidget::getSimpleTableWidget()
 		simpleTableWidget->setItem(i, mCheckBoxCTColumn, new QTableWidgetItem(*mCheckBoxWidgetCT));
 		simpleTableWidget->setItem(i, mCheckBoxPETColumn, new QTableWidgetItem(*mCheckBoxWidgetPET));
 		simpleTableWidget->setItem(i, mCheckBoxPETCTColumn, new QTableWidgetItem(*mCheckBoxWidgetPETCT));
+		if (!mSources.empty())
+		{
+			simpleTableWidget->setItem(i, sourceColumn, new QTableWidgetItem(mSources[mRowData[i]->getUid()]));
+		}
 	}
-	simpleTableWidget->setMinimumSize(getQTableWidgetSize(simpleTableWidget));
+	simpleTableWidget->setMinimumWidth(getQTableWidgetSize(simpleTableWidget).width());
+	simpleTableWidget->setMinimumHeight(getQTableWidgetSize(simpleTableWidget, 3).height());
 
 	return simpleTableWidget;
 }

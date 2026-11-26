@@ -482,8 +482,9 @@ std::vector<ImagePtr> DICOMReader::importAllSeries(QStringList seriesUids)
 	std::vector<ImagePtr> retval;
 	for(int i = 0; (i < seriesUids.size()) && !progress.wasCanceled(); ++i)
 	{
+		progress.setLabelText(QString("Converting DICOM series %1 of %2...").arg(i + 1).arg(seriesUids.size()));
 		progress.setValue(i);
-		ImagePtr convertedImage = this->readSeries(seriesUids[i]);
+		ImagePtr convertedImage = this->readSeries(seriesUids[i], []() { qApp->processEvents(); });
 		if (convertedImage)
 		{
 			retval.push_back(convertedImage);

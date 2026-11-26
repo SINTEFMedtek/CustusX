@@ -23,6 +23,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImportPreview.h"
 #include <QKeyEvent>
 #include <QSlider>
+#include <QLabel>
 #include <QComboBox>
 #include <QPushButton>
 #include "cxVisServices.h"
@@ -596,4 +597,58 @@ TEST_CASE("ImportWidget: a parent chosen by the user is kept for the data in tha
 
 	CHECK(mr->getParentSpace() == existing->getUid());
 	CHECK(ct->getParentSpace() != mr->getUid());
+}
+
+TEST_CASE("SimpleImportDataDialog: shows the marked series, and the arrow keys change the previewed series", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr ct = createSeries("1.2.840.10.1", "Thorax CT", cx::imCT, 40, "ctframe");
+	cx::ImagePtr small = createSeries("1.2.840.10.2", "Other MR", cx::imMR, 20, "otherframe");
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(ct);
+	datas.push_back(small);
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+	std::unique_ptr<cx::SimpleImportDataDialog> dialog(new cx::SimpleImportDataDialog(widget.get()));
+	dialog->setAttribute(Qt::WA_DeleteOnClose, false);
+
+	QString marked;
+	for (QLabel* label : dialog->findChildren<QLabel*>())
+	{
+		marked = label->text().contains("Marked for import") ? label->text() : marked;
+	}
+	INFO(marked.toStdString());
+	CHECK(marked.contains("CT: Thorax CT"));
+	CHECK(marked.contains("PET: <i>none</i>"));
+
+	QTableWidget* table = dialog->findChild<QTableWidget*>();
+	cx::ImportPreviewWidget* preview = dialog->findChild<cx::ImportPreviewWidget*>();
+	REQUIRE(table);
+	REQUIRE(preview);
+	CHECK(table->minimumHeight() < cx::ImportDataTypeWidget::getQTableWidgetSize(table).height() + 1);
+	CHECK(preview->findChild<QSlider*>()->maximum() == 39);
+	table->setCurrentCell(1, 0);
+	CHECK(preview->findChild<QSlider*>()->maximum() == 19);
+}
+
+TEST_CASE("ImportWidget: the series of several folders read for the Fraxinus import actions are in one list", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/Phantoms/Kaisa/DICOM/";
+	bool fromUSB = false;
+	bool dicomInBackground = false;
+	bool oneList = true;
+	cx::ImportDataTypeWidget* widget = importWidget->addFiles(QStringList() << folder << folder, cx::imUNKNOWN, cx::istUNKNOWN, fromUSB, dicomInBackground, oneList);
+
+	REQUIRE(widget);
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack);
+	CHECK(stack->count() == 1);
+	CHECK(widget->getDatas().size() == 2);
+	std::unique_ptr<QTableWidget> table(widget->getSimpleTableWidget());
+	REQUIRE(table->columnCount() == widget->mCheckBoxPETCTColumn + 2);
+	CHECK(table->item(0, widget->mCheckBoxPETCTColumn + 1)->text() == "DICOM");
 }

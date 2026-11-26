@@ -51,6 +51,7 @@ public:
 	void setData(std::vector<DataPtr> datas); ///< Also marks exactly these data for import
 	void addData(DataPtr data); ///< Adds a row, for series that are read after the widget is shown
 	bool isSelectedForImport(DataPtr data) const;
+	void setSources(std::map<QString, QString> sources); ///< Data uid to the folder it was read from. Shown in a Folder column
 	void focusTable(); ///< So the arrow keys select series and slices right away
 	std::vector<DataPtr> getDataSelectedForImport() const;
 	bool isParentChosenByUser() const; ///< Its data then keeps its own hierarchy under the chosen parent
@@ -169,6 +170,8 @@ private:
 	int mTypeColumn = 4;
 	int mSliceSpacingColumn = 5;
 	int mSpaceColumn = 6;
+	int mSourceColumn = 7;
+	std::map<QString, QString> mSources;
 
 	QTableWidgetItem *mCheckBoxWidgetCT;
 	QTableWidgetItem *mCheckBoxWidgetPET;

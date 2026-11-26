@@ -42,6 +42,7 @@ class org_custusx_core_filemanager_EXPORT SimpleImportDataDialog : public QDialo
 public:
 	SimpleImportDataDialog(ImportDataTypeWidget *widget, QWidget* parent=NULL);
 	virtual ~SimpleImportDataDialog(){};
+	void setPatientText(QString text); ///< The data the patient already has
 protected:
 	bool eventFilter(QObject* watched, QEvent* event) override; ///< Left and right arrow keys in the table change the preview slice
 private slots:
@@ -52,10 +53,15 @@ private:
 	ImportDataTypeWidget* mImportDataTypeWidget;
 	QTableWidget* mSimpleTableWidget;
 	ImportPreviewWidget* mPreview;
+	QLabel* mSelectionLabel;
+	QLabel* mPatientLabel;
 
 	std::vector<DataPtr> getSelectedData();
 	void checkSuggestedTypes();
 	void showPreview(int row);
+	void updateSelectionText();
+	QString getMarkedText(QString type, int column) const;
+	void resizeToScreen(int contentHeight); ///< Room for the list and a large preview, within the screen
 	bool isSelectedAndSetType(DataPtr data, int row);
 };
 
@@ -69,7 +75,7 @@ public:
 	// Pure/stateless - public so it can be unit tested directly.
 	static bool shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM);
 	static QList<QUrl> addSidebarPaths(QList<QUrl> urls, QStringList paths); ///< Appends the paths not already in urls
-	ImportDataTypeWidget* addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false);
+	ImportDataTypeWidget* addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false, bool oneList = false); ///< oneList: the series of all files in one list
 	bool isLoading() const; ///< True while DICOM series are read in the background
 	static std::vector<QString> findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported); ///< Imported data whose parent is missing or a descendant. parents: uid to parent uid for all data
 	static QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
@@ -83,7 +89,7 @@ private slots:
 	void addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false);
 	void importButtonClicked();
 	void cancelButtonClicked();
-	ImportDataTypeWidget *addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false);
+	ImportDataTypeWidget *addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion = imUNKNOWN, IMAGE_SUBTYPE subtype = istUNKNOWN, bool fromUSB = false, bool dicomInBackground = false, bool oneList = false);
 	void readNextSeries();
 	void removeWidget(QWidget *widget);
 	void removeRowFromTableAndRemoveFilenameFromImportList();
@@ -96,6 +102,7 @@ private:
 	QString generateFileTypeFilter() const;
 
 	bool tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget);
+	QString getPatientCtPetText() const;
 	void setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen);
 	QString generateUid(QString filename) const;
 	void generateParentCandidates();
@@ -108,6 +115,7 @@ private:
 	void showProgressDialog(QProgressDialog &progress);
 	QStringList getUSBPaths(); ///< Mounted USB storage, without any message
 	QStringList getUSBPathsOrWarn(); ///< For the USB import action: a message if there is none
+	ImportDataTypeWidget* addImportList(QString filename, std::vector<DataPtr> data, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype);
 	void startNextDicomFolder(bool show); ///< show: select the folder and put the focus in its series list
 	void finishDicomFolder();
 	void setLoading(bool loading);

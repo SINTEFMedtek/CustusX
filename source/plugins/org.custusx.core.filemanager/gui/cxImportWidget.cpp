@@ -14,6 +14,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <set>
 #include <QDir>
 #include <QKeyEvent>
+#include <QGuiApplication>
+#include <QScreen>
 #include <memory>
 
 #include <QTreeWidgetItem>
@@ -79,6 +81,12 @@ SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWi
 	QVBoxLayout* layout = new QVBoxLayout(this);
 
 	mSimpleTableWidget = mImportDataTypeWidget->getSimpleTableWidget();
+	mPatientLabel = new QLabel(this);
+	mPatientLabel->hide();
+	mSelectionLabel = new QLabel(this);
+	mSelectionLabel->setWordWrap(true);
+	layout->addWidget(mPatientLabel);
+	layout->addWidget(mSelectionLabel);
 
 	connect(mSimpleTableWidget, &QTableWidget::cellChanged, this, &SimpleImportDataDialog::cellChangedSlot);
 
@@ -91,9 +99,16 @@ SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWi
 	splitter->addWidget(mSimpleTableWidget);
 	splitter->addWidget(mPreview);
 	layout->addWidget(splitter, 1);
-	connect(mSimpleTableWidget, &QTableWidget::cellClicked, this, [=](int row, int) { this->showPreview(row); });
+	int tableHeight = ImportDataTypeWidget::getQTableWidgetSize(mSimpleTableWidget, 6).height();
+	int previewHeight = 500;
+	splitter->setSizes(QList<int>() << tableHeight << previewHeight);
+	splitter->setStretchFactor(0, 0);
+	splitter->setStretchFactor(1, 1);
+	this->resizeToScreen(tableHeight + previewHeight);
+	connect(mSimpleTableWidget, &QTableWidget::currentCellChanged, this, [=](int row) { this->showPreview(row); });
 	this->checkSuggestedTypes();
-	this->showPreview(0);
+	this->updateSelectionText();
+	mSimpleTableWidget->setCurrentCell(0, 0);
 
 	QPushButton* importButton = new QPushButton("Import", this);
 	QPushButton* cancelButton = new QPushButton("Cancel", this);
@@ -104,7 +119,23 @@ SimpleImportDataDialog::SimpleImportDataDialog(ImportDataTypeWidget* widget, QWi
 
 	connect(importButton, &QPushButton::clicked, this, &SimpleImportDataDialog::importClicked);
 	connect(cancelButton, &QPushButton::clicked, this, &SimpleImportDataDialog::cancelClicked);
-	cancelButton->setFocus();
+	importButton->setAutoDefault(false);
+	cancelButton->setAutoDefault(false);
+	mSimpleTableWidget->setFocus();
+}
+
+void SimpleImportDataDialog::resizeToScreen(int contentHeight)
+{
+	QSize size = this->sizeHint();
+	size.setHeight(std::max(size.height(), contentHeight + 100));
+	QScreen* screen = QGuiApplication::primaryScreen();
+	if (screen)
+	{
+		QRect available = screen->availableGeometry();
+		size.setHeight(std::min(size.height(), int(available.height() * 0.9)));
+		size.setWidth(std::min(size.width(), available.width()));
+	}
+	this->resize(size);
 }
 
 void SimpleImportDataDialog::cellChangedSlot(int row, int column)
@@ -133,6 +164,39 @@ void SimpleImportDataDialog::cellChangedSlot(int row, int column)
 			mSimpleTableWidget->item(row, mImportDataTypeWidget->mCheckBoxPETColumn)->setCheckState(Qt::Unchecked);
 		}
 	}
+	this->updateSelectionText();
+}
+
+void SimpleImportDataDialog::setPatientText(QString text)
+{
+	mPatientLabel->setText(text);
+	mPatientLabel->setVisible(!text.isEmpty());
+}
+
+void SimpleImportDataDialog::updateSelectionText()
+{
+	QStringList parts;
+	parts << this->getMarkedText("CT", mImportDataTypeWidget->mCheckBoxCTColumn);
+	parts << this->getMarkedText("PET", mImportDataTypeWidget->mCheckBoxPETColumn);
+	parts << this->getMarkedText("PET CT", mImportDataTypeWidget->mCheckBoxPETCTColumn);
+	mSelectionLabel->setText("<b>Marked for import:</b> " + parts.join(" &nbsp; "));
+}
+
+QString SimpleImportDataDialog::getMarkedText(QString type, int column) const
+{
+	QStringList names;
+	for (int row = 0; row < mSimpleTableWidget->rowCount(); ++row)
+	{
+		QTableWidgetItem* item = mSimpleTableWidget->item(row, column);
+		QTableWidgetItem* name = mSimpleTableWidget->item(row, 1);
+		if (item && name && (item->checkState() == Qt::Checked))
+		{
+			names << name->text().toHtmlEscaped();
+		}
+	}
+	QString marked = names.isEmpty() ? QString("<i>none</i>") : names.join(", ");
+	QString warning = (names.size() > 1) ? QString(" <span style='color:#d07000'>(more than one)</span>") : QString();
+	return QString("%1: %2%3").arg(type, marked, warning);
 }
 
 void SimpleImportDataDialog::checkSuggestedTypes()
@@ -348,15 +412,37 @@ int ImportWidget::insertDataIntoTable(QString fullfilename, std::vector<DataPtr>
 
 void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB)
 {
-	ImportDataTypeWidget* widget = this->addMoreFilesButtonClicked(modalitySuggestion, subtype, fromUSB);
+	bool dicomInBackground = false;
+	bool oneList = true;
+	ImportDataTypeWidget* widget = this->addMoreFilesButtonClicked(modalitySuggestion, subtype, fromUSB, dicomInBackground, oneList);
 	if(widget && widget->getDatas().size() > 0)
 	{
 		if(!this->tryAutoAssignModalitiesForCT(widget))
 		{
 			SimpleImportDataDialog* dialog = new SimpleImportDataDialog(widget, this);
+			dialog->setPatientText(this->getPatientCtPetText());
 			dialog->exec();
 		}
 	}
+}
+
+QString ImportWidget::getPatientCtPetText() const
+{
+	PatientModelServicePtr patient = mVisServices->patient();
+	QStringList existing;
+	if (patient->getImage(imCT, istTHORAX_CT))
+	{
+		existing << "thorax CT";
+	}
+	if (patient->getImage(imPET, istPET))
+	{
+		existing << "PET";
+	}
+	if (patient->getImage(imCT, istPET_CT))
+	{
+		existing << "PET CT";
+	}
+	return existing.isEmpty() ? QString() : QString("The patient already has: %1").arg(existing.join(", "));
 }
 
 bool ImportWidget::tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget)
@@ -406,7 +492,7 @@ bool ImportWidget::shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM)
 	return fromUSB && !addedDICOM;
 }
 
-ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground)
+ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground, bool oneList)
 {
 	QStringList filenames;
 	if(this->isReadingDicom())
@@ -419,15 +505,16 @@ ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY mod
 	ImportDataTypeWidget *widget = NULL;
 	if(!filenames.empty())
 	{
-		widget = this->addFiles(filenames, modalitySuggestion, subtype, fromUSB, dicomInBackground);
+		widget = this->addFiles(filenames, modalitySuggestion, subtype, fromUSB, dicomInBackground, oneList);
 	}
 	return widget;
 }
 
-ImportDataTypeWidget* ImportWidget::addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground)
+ImportDataTypeWidget* ImportWidget::addFiles(QStringList filenames, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground, bool oneList)
 {
-	ImportDataTypeWidget *widget = NULL;
 	bool addedDICOM = false;
+	QStringList readFiles;
+	std::vector<std::vector<DataPtr> > readData;
 
 	for(int i = 0; i < filenames.size(); ++i)
 	{
@@ -441,7 +528,7 @@ ImportDataTypeWidget* ImportWidget::addFiles(QStringList filenames, IMAGE_MODALI
 		}
 		if(fileType == "DICOMReader")
 		{
-			if(addedDICOM)
+			if(addedDICOM && !oneList)
 			{
 				CX_LOG_WARNING() << "Several DICOM files or folders were selected. Each is read separately, so a series may be listed more than once.";
 			}
@@ -453,12 +540,35 @@ ImportDataTypeWidget* ImportWidget::addFiles(QStringList filenames, IMAGE_MODALI
 		std::vector<DataPtr> newData = mFileManager->read(filename);
 		if(newData.size() > 0)
 		{
-			//TODO: Make sure we get no circular parent hierarchies
-			int index = this->insertDataIntoTable(filename, newData);
-			widget = new ImportDataTypeWidget(this, mVisServices, newData, mParentCandidates, filename, modalitySuggestion, subtype);
-			mStackedWidget->insertWidget(index, widget);
-			this->showRow(index);
-			mNotImportedData.insert(mNotImportedData.end(), newData.begin(), newData.end());//Update mNotImportedData with new data
+			readFiles << filename;
+			readData.push_back(newData);
+		}
+	}
+
+	ImportDataTypeWidget *widget = NULL;
+	if(oneList && (readFiles.size() > 1))
+	{
+		QStringList names;
+		std::vector<DataPtr> allData;
+		std::map<QString, QString> sources;
+		for(int i = 0; i < readFiles.size(); ++i)
+		{
+			QString name = QFileInfo(QDir::cleanPath(readFiles[i])).fileName();
+			names << name;
+			allData.insert(allData.end(), readData[i].begin(), readData[i].end());
+			for(const DataPtr& data : readData[i])
+			{
+				sources[data->getUid()] = name;
+			}
+		}
+		widget = this->addImportList(names.join(", "), allData, modalitySuggestion, subtype);
+		widget->setSources(sources);
+	}
+	else
+	{
+		for(int i = 0; i < readFiles.size(); ++i)
+		{
+			widget = this->addImportList(readFiles[i], readData[i], modalitySuggestion, subtype);
 		}
 	}
 
@@ -471,6 +581,16 @@ ImportDataTypeWidget* ImportWidget::addFiles(QStringList filenames, IMAGE_MODALI
 		this->startNextDicomFolder(true);
 	}
 	return widget;
+}
+
+ImportDataTypeWidget* ImportWidget::addImportList(QString filename, std::vector<DataPtr> data, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype)
+{
+	int index = this->insertDataIntoTable(filename, data);
+	ImportDataTypeWidget* retval = new ImportDataTypeWidget(this, mVisServices, data, mParentCandidates, filename, modalitySuggestion, subtype);
+	mStackedWidget->insertWidget(index, retval);
+	this->showRow(index);
+	mNotImportedData.insert(mNotImportedData.end(), data.begin(), data.end());
+	return retval;
 }
 
 void ImportWidget::startNextDicomFolder(bool show)
