@@ -243,16 +243,55 @@ ViewGroupDataPtr LiverVisibilityWidget::getActiveGroup() const
 	return mServices->view()->getGroup(index >= 0 ? index : 0);
 }
 
-bool LiverVisibilityWidget::isShown(QString uid) const
+std::vector<ViewGroupDataPtr> LiverVisibilityWidget::getGroupsShowing(QString uid) const
 {
-	ViewGroupDataPtr group = this->getActiveGroup();
-	std::vector<DataPtr> shown = group ? group->getData() : std::vector<DataPtr>();
-	bool retval = false;
-	for (const DataPtr& data : shown)
+	std::vector<ViewGroupDataPtr> retval;
+	for (unsigned i = 0; i < mServices->view()->groupCount(); ++i)
 	{
-		retval = retval || (data && (data->getUid() == uid));
+		ViewGroupDataPtr group = mServices->view()->getGroup(i);
+		std::vector<DataPtr> shown = group ? group->getData() : std::vector<DataPtr>();
+		bool found = false;
+		for (const DataPtr& data : shown)
+		{
+			found = found || (data && (data->getUid() == uid));
+		}
+		if (found)
+		{
+			retval.push_back(group);
+		}
 	}
 	return retval;
+}
+
+bool LiverVisibilityWidget::isShown(QString uid) const
+{
+	return !this->getGroupsShowing(uid).empty();
+}
+
+void LiverVisibilityWidget::setItemShown(QTreeWidgetItem* item, bool show)
+{
+	QString uid = item->data(0, Qt::UserRole).toString();
+	QTreeWidgetItem* top = item;
+	while (top->parent())
+	{
+		top = top->parent();
+	}
+	std::vector<ViewGroupDataPtr> groups = (top != item) ? this->getGroupsShowing(top->data(0, Qt::UserRole).toString()) : std::vector<ViewGroupDataPtr>();
+	if (groups.empty() && this->getActiveGroup())
+	{
+		groups.push_back(this->getActiveGroup());
+	}
+	for (const ViewGroupDataPtr& group : (show ? groups : this->getGroupsShowing(uid)))
+	{
+		if (show)
+		{
+			group->addData(uid);
+		}
+		else
+		{
+			group->removeData(uid);
+		}
+	}
 }
 
 void LiverVisibilityWidget::connectToActiveGroup()
@@ -399,40 +438,31 @@ bool LiverVisibilityWidget::isOverviewStructure(MeshPtr mesh)
 
 void LiverVisibilityWidget::onItemChanged(QTreeWidgetItem* item)
 {
-	ViewGroupDataPtr group = this->getActiveGroup();
 	QString uid = item->data(0, Qt::UserRole).toString();
 	bool show = item->checkState(0) == Qt::Checked;
 	bool isGroup = item->data(0, Qt::UserRole + 2).toBool();
 	if (!mUpdating && isGroup)
 	{
-		std::vector<DataPtr> children;
+		mUpdating = true;
 		for (int i = 0; i < item->childCount(); ++i)
 		{
-			DataPtr child = mServices->patient()->getData(item->child(i)->data(0, Qt::UserRole).toString());
-			if (child)
+			bool childShown = this->isShown(item->child(i)->data(0, Qt::UserRole).toString());
+			if (childShown != (item->checkState(0) != Qt::Unchecked))
 			{
-				children.push_back(child);
+				this->setItemShown(item->child(i), item->checkState(0) != Qt::Unchecked);
 			}
 		}
-		setShown(group, children, item->checkState(0) != Qt::Unchecked);
+		mUpdating = false;
 		this->updateChecks();
 	}
-	else if (!mUpdating && group && (show != this->isShown(uid)))
+	else if (!mUpdating && (show != this->isShown(uid)))
 	{
-		if (show)
-		{
-			group->addData(uid);
-		}
-		else
-		{
-			group->removeData(uid);
-		}
+		this->setItemShown(item, show);
 	}
 }
 
 void LiverVisibilityWidget::setVersion(const LiverExamEntry& entry, bool deformed)
 {
-	ViewGroupDataPtr group = this->getActiveGroup();
 	std::vector<DataPtr> current;
 	current.push_back(entry.volume);
 	current.insert(current.end(), entry.meshes.begin(), entry.meshes.end());
@@ -444,8 +474,8 @@ void LiverVisibilityWidget::setVersion(const LiverExamEntry& entry, bool deforme
 	for (const DataPtr& data : current)
 	{
 		DataPtr counterpart = findCounterpart(data, entry, deformed);
-		bool swap = group && counterpart && (counterpart != data) && this->isShown(data->getUid());
-		if (swap)
+		std::vector<ViewGroupDataPtr> groups = (counterpart && (counterpart != data)) ? this->getGroupsShowing(data->getUid()) : std::vector<ViewGroupDataPtr>();
+		for (const ViewGroupDataPtr& group : groups)
 		{
 			group->removeData(data->getUid());
 			group->addData(counterpart->getUid());
@@ -482,9 +512,40 @@ std::vector<LiverExamEntry> LiverVisibilityWidget::getSelectedEntries() const
 	std::vector<LiverExamEntry> retval;
 	for (const LiverExamEntry& entry : mExam)
 	{
-		if (selected.empty() || selected.count(entry.volume->getUid()))
+		if (selected.count(entry.volume->getUid()))
 		{
 			retval.push_back(entry);
+		}
+	}
+	return selected.empty() ? chooseDefaultEntries(mExam) : retval;
+}
+
+std::vector<LiverExamEntry> LiverVisibilityWidget::chooseDefaultEntries(const std::vector<LiverExamEntry>& exam)
+{
+	std::map<QString, int> children;
+	for (const LiverExamEntry& entry : exam)
+	{
+		children[entry.volume->getParentSpace()] += 1;
+	}
+	int main = -1;
+	for (unsigned i = 0; i < exam.size(); ++i)
+	{
+		bool isCt = exam[i].volume->getModality() == imCT;
+		bool more = (main < 0) || (children[exam[i].volume->getUid()] > children[exam[main].volume->getUid()]);
+		main = (isCt && more) ? int(i) : main;
+	}
+	std::vector<LiverExamEntry> retval;
+	if (main >= 0)
+	{
+		retval.push_back(exam[main]);
+	}
+	QString mainFrame = (main >= 0) ? exam[main].volume->getDicomFrameOfReferenceUid() : QString();
+	for (unsigned i = 0; i < exam.size(); ++i)
+	{
+		bool sameExam = (exam[i].volume->getModality() == imCT) && !mainFrame.isEmpty() && (exam[i].volume->getDicomFrameOfReferenceUid() == mainFrame);
+		if ((int(i) != main) && !sameExam)
+		{
+			retval.push_back(exam[i]);
 		}
 	}
 	return retval;

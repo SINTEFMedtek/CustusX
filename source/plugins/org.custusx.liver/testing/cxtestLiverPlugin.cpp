@@ -303,6 +303,14 @@ TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmen
 	cx::MeshPtr segment = createMockMesh(patient, "mr_segment", segmentTypes.first(), mr);
 	CHECK(cx::LiverVisibilityWidget::isLiverSegment(segment));
 	CHECK_FALSE(cx::LiverVisibilityWidget::isOverviewStructure(segment));
+	ct->setDicomFrameOfReferenceUid("ctExam");
+	crop->setDicomFrameOfReferenceUid("ctExam");
+	mr->get_rMd_History()->setParentSpace(ct->getUid());
+	exam = cx::LiverVisibilityWidget::buildExam(patient->getDatas());
+	std::vector<cx::LiverExamEntry> chosen = cx::LiverVisibilityWidget::chooseDefaultEntries(exam);
+	REQUIRE(chosen.size() == 2);
+	CHECK(chosen[0].volume == ct);
+	CHECK(chosen[1].volume == mr);
 	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver", "MR") == "Liver");
 	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver nl", "MR") == "Liver nl");
 	CHECK(cx::LiverVisibilityWidget::getShortName("CT_Liver", "MR") == "CT_Liver");
