@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 #include "cxTreeRepository.h"
 #include <algorithm>
+#include <set>
 #include "cxBrowserShortcuts.h"
 #include <memory>
 #include "cxPatientModelService.h"
@@ -241,13 +242,16 @@ void TreeRepository::rebuild()
 std::vector<DataPtr> TreeRepository::getSortedData(const std::map<QString, DataPtr>& source) const
 {
 	std::vector<DataPtr> retval;
+	std::set<QString> parents;
 	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
 	{
 		retval.push_back(iter->second);
+		parents.insert(iter->second->getParentSpace());
 	}
-	std::stable_sort(retval.begin(), retval.end(), [](const DataPtr& a, const DataPtr& b)
+	std::stable_sort(retval.begin(), retval.end(), [&parents](const DataPtr& a, const DataPtr& b)
 	{
-		return BrowserShortcuts::isSortedBefore(a->getType(), a->getName(), b->getType(), b->getName());
+		return BrowserShortcuts::isSortedBefore(parents.count(a->getUid()) > 0, a->getType(), a->getName(),
+												parents.count(b->getUid()) > 0, b->getType(), b->getName());
 	});
 	return retval;
 }

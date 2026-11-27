@@ -17,7 +17,7 @@ Browser Widget {#browsing_widgets_browser}
 
 Lists the patient's data, the tools, the view groups and a few tools for working with them in one tree:
 
-- **Reference space** holds the data, sorted by type (images, streams, meshes, metrics) and then by name.
+- **Reference space** holds the data. Under each item, the data without children of their own come first, then the data with children, each sorted by type (images, streams, meshes, metrics) and then by name.
   Data with a parent frame are shown under their parent, so you see which data move together in
   registrations. A live stream is shown under its probe. A parent frame that no longer exists is shown
   as *Missing parent*. **Patient reference** holds the tracked tools.

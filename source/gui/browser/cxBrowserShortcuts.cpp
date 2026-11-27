@@ -88,6 +88,20 @@ bool BrowserShortcuts::isSortedBefore(QString typeA, QString nameA, QString type
 	return retval;
 }
 
+bool BrowserShortcuts::isSortedBefore(bool hasChildrenA, QString typeA, QString nameA, bool hasChildrenB, QString typeB, QString nameB)
+{
+	bool retval = false;
+	if (hasChildrenA != hasChildrenB)
+	{
+		retval = !hasChildrenA;
+	}
+	else
+	{
+		retval = isSortedBefore(typeA, nameA, typeB, nameB);
+	}
+	return retval;
+}
+
 bool BrowserShortcuts::isInSubtree(QString uid, QString root, const std::map<QString, QString>& parentOf)
 {
 	bool retval = false;

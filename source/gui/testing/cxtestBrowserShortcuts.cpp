@@ -89,6 +89,14 @@ TEST_CASE("BrowserShortcuts: data are sorted by type, then name", "[unit][gui]")
 	CHECK_FALSE(cx::BrowserShortcuts::isSortedBefore("image", "b", "image", "a"));
 }
 
+TEST_CASE("BrowserShortcuts: data without children are sorted before data with children", "[unit][gui]")
+{
+	CHECK(cx::BrowserShortcuts::isSortedBefore(false, "mesh", "z", true, "image", "a"));
+	CHECK_FALSE(cx::BrowserShortcuts::isSortedBefore(true, "image", "a", false, "mesh", "z"));
+	CHECK(cx::BrowserShortcuts::isSortedBefore(true, "image", "a", true, "image", "b"));
+	CHECK(cx::BrowserShortcuts::isSortedBefore(false, "image", "z", false, "mesh", "a"));
+}
+
 TEST_CASE("BrowserShortcuts: a parent must not be in the subtree of its child", "[unit][gui]")
 {
 	std::map<QString, QString> parentOf;
