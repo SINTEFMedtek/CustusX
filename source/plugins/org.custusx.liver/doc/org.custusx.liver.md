@@ -55,7 +55,17 @@ Select the fixed volume, check the volumes to register, choose the registration 
 options are the same as on the Import tab. A short result for each volume is shown below: the mean
 distance between the liver surfaces before and after the surface registration, and for the
 deformable registration how far Elastix moved the liver rigidly and the name of the deformed copy.
-The Liver widget shows the Registration and Segmentation tabs while they are working.
+The Liver widget shows the Registration and Segmentation tabs while they are working. A progress
+bar shows how many volumes are registered, and moves continuously while Elastix runs.
+
+If you use Elastix in your work, please cite:
+
+* S. Klein, M. Staring, K. Murphy, M.A. Viergever, J.P.W. Pluim, "elastix: a toolbox for intensity
+  based medical image registration", IEEE Transactions on Medical Imaging, vol. 29, no. 1,
+  pp. 196-205, January 2010. https://doi.org/10.1109/TMI.2009.2035616
+* D.P. Shamonin, E.E. Bron, B.P.F. Lelieveldt, M. Smits, S. Klein, M. Staring, "Fast Parallel Image
+  Registration on CPU and GPU for Diagnostic Classification of Alzheimer's Disease", Frontiers in
+  Neuroinformatics, vol. 7, no. 50, pp. 1-15, January 2014. https://doi.org/10.3389/fninf.2013.00050
 
 The output of the segmentation scripts is written to the log at debug level only. If a script
 fails, the end of its error output is shown with the error.
@@ -89,6 +99,10 @@ Advanced options (toggle with the icon below the filter list):
 * **TotalSegmentator memory limit** - caps how much memory the
   TotalSegmentator process itself is allowed to use before it is stopped.
   "Automatic" (0) sets this to 60% of the machine's own total physical RAM.
+
+The segmentation uses TotalSegmentator. If you use it in your work, please cite
+https://pubs.rsna.org/doi/10.1148/ryai.230024 (J. Wasserthal et al., "TotalSegmentator: Robust
+Segmentation of 104 Anatomic Structures in CT Images", Radiology: Artificial Intelligence, 2023).
 
 \addindex liver_visibility_widget
 

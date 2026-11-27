@@ -16,6 +16,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QGridLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
@@ -65,6 +66,9 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	mRegisterButton = new QPushButton("Register");
 	mRegisterButton->setEnabled(this->isAvailable());
 	mStatus = new QLabel();
+	mProgress = new QProgressBar();
+	mProgress->setVisible(false);
+	mProgress->setFormat("%v of %m volumes");
 	mStatus->setWordWrap(true);
 	mResults = new QLabel();
 	mResults->setWordWrap(true);
@@ -72,6 +76,12 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 
 	connect(mRegisterButton, &QPushButton::clicked, this, &LiverRegistrationWidget::registerClicked);
 	connect(mRunner, &LiverRegistrationRunner::progress, mStatus, &QLabel::setText);
+	connect(mRunner, &LiverRegistrationRunner::stepChanged, this, [this](int done, int total)
+	{
+		mProgress->setRange(0, total);
+		mProgress->setValue(done);
+		mProgress->setVisible(true);
+	});
 	connect(mRunner, &LiverRegistrationRunner::volumeRegistered, this, [this](QString summary)
 	{
 		mResultLines << summary;
@@ -98,6 +108,7 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	layout->addLayout(typeLayout);
 	layout->addWidget(mRegisterButton);
 	layout->addWidget(mStatus);
+	layout->addWidget(mProgress);
 	layout->addWidget(mResults);
 	this->updateVolumeList();
 }
@@ -250,6 +261,7 @@ void LiverRegistrationWidget::onRegistrationFinished()
 void LiverRegistrationWidget::setBusy(bool busy, QString status)
 {
 	mBusy = busy;
+	mProgress->setVisible(busy && mRunner->isRunning());
 	mRegisterButton->setEnabled(!busy && this->isAvailable());
 	mStatus->setText(status);
 }

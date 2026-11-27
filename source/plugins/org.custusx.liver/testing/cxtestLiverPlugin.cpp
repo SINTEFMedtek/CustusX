@@ -464,7 +464,7 @@ TEST_CASE("LiverRegistrationRunner: a mask is written with the header of its ima
 	QDir(folder).removeRecursively();
 }
 
-TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by its liver, also deformably", "[integration][plugins][org.custusx.liver]")
+TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by its liver, also deformably and twice", "[integration][plugins][org.custusx.liver]")
 {
 	cxtest::SessionStorageTestFixture fixture;
 	fixture.createSessions();
@@ -526,6 +526,17 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 			hasDeformedCopy = hasDeformedCopy || iter->first.startsWith("moved_ct_nl");
 		}
 		CHECK(hasDeformedCopy);
+
+		finished = false;
+		runner.start(fixed, {moving}, true);
+		for (int i = 0; (i < 6000) && !finished; ++i)
+		{
+			qApp->processEvents();
+			QThread::msleep(50);
+		}
+		REQUIRE(finished);
+		CHECK((moving->get_rMd().coord(cx::Vector3D(0, 0, 0)) - fixedOrigin).norm() < 1.0);
+		CHECK(services->patient()->getData("moved_ct_nl2"));
 	}
 }
 

@@ -60,6 +60,7 @@ public:
 signals:
 	void started();
 	void progress(QString text);
+	void stepChanged(int done, int total); ///< Registered volumes of total. total 0 while Elastix runs, as it gives no progress
 	void volumeRegistered(QString summary); ///< A short result for each volume
 	void finished();
 

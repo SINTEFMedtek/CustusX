@@ -337,6 +337,7 @@ void LiverRegistrationRunner::runNext()
 		mQueue.erase(mQueue.begin());
 		int number = mTotal - int(mQueue.size());
 		emit progress(QString("Registering %1 to %2 (%3 of %4)").arg(moving->getName(), mFixed->getName()).arg(number).arg(mTotal));
+		emit stepChanged(number - 1, mTotal);
 		started = this->startJob(moving);
 	}
 	if (!started)
@@ -440,7 +441,8 @@ bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 	mServices->registration()->setMovingData(moving);
 	mLiverCenterBefore_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
 	mElastixRunning = true;
-	emit progress(QString("Deformable registration of %1 with Elastix").arg(moving->getName()));
+	emit progress(QString("Deformable registration of %1 with Elastix (%2 of %3)").arg(moving->getName()).arg(mTotal - int(mQueue.size())).arg(mTotal));
+	emit stepChanged(0, 0);
 	mElastixManager->execute();
 	return true;
 }

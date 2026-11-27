@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 class QComboBox;
 class QLabel;
+class QProgressBar;
 class QListWidget;
 class QPushButton;
 
@@ -73,6 +74,7 @@ private:
 	QComboBox* mType;
 	QPushButton* mRegisterButton;
 	QLabel* mStatus;
+	QProgressBar* mProgress;
 	QLabel* mResults;
 	QStringList mResultLines;
 	ImagePtr mFixed;

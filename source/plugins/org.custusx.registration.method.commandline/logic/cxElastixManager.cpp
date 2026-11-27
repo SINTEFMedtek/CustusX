@@ -208,6 +208,8 @@ void ElastixManager::addNonlinearData()
 		return;
 
 	ImagePtr baseImage = getNonLinearBaseImage();
+	if (!baseImage)
+		return;
 	ImagePtr raw = std::dynamic_pointer_cast<Image>(mServices->file()->load(nonlinearVolumeFilename, nonlinearVolumeFilename));
 
 	if (!raw)
@@ -256,11 +258,11 @@ void ElastixManager::deformAdditionalImage()
 		mRunningTransformix = false;
 		return;
 	}
-	mRunningTransformix = true;
-	ImagePtr deformImage = getNonLinearBaseImage();
+	ImagePtr deformImage = mServices->patient()->getData<Image>(mParameters->getDeformImage());
 	if(!deformImage)
 		return;
 
+	mRunningTransformix = true;
 	mExecuter->runTransformix(deformImage);
 
 }
