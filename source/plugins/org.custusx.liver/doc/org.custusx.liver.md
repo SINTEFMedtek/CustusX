@@ -117,9 +117,17 @@ Shows and hides the volumes of the liver exam and their segmentations in the
 active view group, the group of the last clicked view. Each volume is listed
 with the structures segmented in it. Check a volume or a structure to show it.
 
-**Show all** shows every volume with its segmentations, for instance to
-compare a CT and two MR series in a 3D+ACS layout. **Hide all** hides them
-again.
+**Side by side** shows each volume with its segmentations in its own view
+group: the first volume in the first view group with 2D views, the next in the
+next, and so on, centered in the views. With **Choose layout** checked, it first
+switches to a layout for the number of volumes: 3D ACS x2 for two volumes, with
+the segmentations of both in the 3D view, and ACS x3 for three or more. Select
+volumes in the list (Ctrl or Shift and click) to show only those; with nothing
+selected, all volumes are shown. The Shown in column lists the view groups that
+show each item.
+
+**Show all** shows the selected volumes, or all, with their segmentations in the
+active view group. **Hide all** hides all of them in all view groups.
 
 A volume with a deformed copy from a deformable registration can be switched
 between **Original** and **Deformed** in the Version column. The volume and the

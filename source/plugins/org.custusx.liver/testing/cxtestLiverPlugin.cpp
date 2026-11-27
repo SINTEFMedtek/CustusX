@@ -33,6 +33,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkImageData.h>
 #include "cxLiverRegistrationRunner.h"
 #include "cxLiverMeshDeformer.h"
+#include "cxLayoutData.h"
 #include "cxLiverRegistrationWidget.h"
 #include "cxtestUtilities.h"
 #include "cxVisServices.h"
@@ -298,6 +299,29 @@ TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmen
 	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver nl", "MR") == "Liver nl");
 	CHECK(cx::LiverVisibilityWidget::getShortName("CT_Liver", "MR") == "CT_Liver");
 	CHECK(cx::LiverVisibilityWidget::getShortName("MR", "MR") == "MR");
+}
+
+TEST_CASE("LiverVisibilityWidget: side by side puts each volume in the next view group of the layout", "[unit][plugins][org.custusx.liver]")
+{
+	cx::LayoutData layout;
+	layout.resetUid("test");
+	layout.resize(3, 3);
+	layout.setView(0, cx::View::VIEW_3D, cx::LayoutRegion(0, 0));
+	layout.setView(2, cx::ptCORONAL, cx::LayoutRegion(0, 1));
+	layout.setView(2, cx::ptAXIAL, cx::LayoutRegion(1, 1));
+	layout.setView(1, cx::ptAXIAL, cx::LayoutRegion(0, 2));
+	layout.setView(3, cx::View::VIEW_3D, cx::LayoutRegion(1, 2));
+	layout.setView(3, cx::ptAXIAL, cx::LayoutRegion(2, 2));
+	std::vector<int> groups = cx::LiverVisibilityWidget::getVolumeGroups(layout);
+	CHECK(groups == std::vector<int>({1, 2, 3}));
+	CHECK(cx::LiverVisibilityWidget::getOverviewGroups(layout) == std::vector<int>({0}));
+	CHECK(cx::LiverVisibilityWidget::assignViewGroups(2, groups) == std::vector<int>({1, 2}));
+	CHECK(cx::LiverVisibilityWidget::assignViewGroups(4, groups) == std::vector<int>({1, 2, 3, -1}));
+	CHECK(cx::LiverVisibilityWidget::assignViewGroups(0, groups).empty());
+	CHECK(cx::LiverVisibilityWidget::chooseLayout(1).isEmpty());
+	CHECK(cx::LiverVisibilityWidget::chooseLayout(2) == "LAYOUT_ORTHOGONAL_3DACS_x2");
+	CHECK(cx::LiverVisibilityWidget::chooseLayout(3) == "LAYOUT_ORTHOGONAL_3DACS_x3");
+	CHECK(cx::LiverVisibilityWidget::chooseLayout(5) == "LAYOUT_ORTHOGONAL_3DACS_x3");
 }
 
 TEST_CASE("LiverImportWidget: the new CT and MR volumes, and the best of each, are found after an import", "[unit][plugins][org.custusx.liver]")

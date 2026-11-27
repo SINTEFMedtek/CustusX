@@ -26,6 +26,11 @@ class QTreeWidgetItem;
 
 namespace cx
 {
+class LayoutData;
+}
+
+namespace cx
+{
 
 /**
  * The volumes of a liver exam with their segmentations, and their deformed copies.
@@ -55,6 +60,10 @@ public:
 	static QString getWidgetName();
 
 	static std::vector<LiverExamEntry> buildExam(const std::map<QString, DataPtr>& datas); ///< CT first, then MR and the rest, each by name
+	static std::vector<int> getVolumeGroups(const LayoutData& layout); ///< The view groups of the layout with 2D views, sorted
+	static std::vector<int> getOverviewGroups(const LayoutData& layout); ///< The view groups of the layout with only 3D views
+	static QString chooseLayout(int volumes); ///< A layout for this many volumes side by side, empty to keep the current
+	static std::vector<int> assignViewGroups(int volumes, std::vector<int> groups); ///< The group of each volume, -1 when there are too few groups
 	static QString getShortName(QString name, QString prefix); ///< The name without the volume name in front
 	static DataPtr findCounterpart(DataPtr data, const LiverExamEntry& entry, bool deformed); ///< The same data in the original or deformed version, if any
 
@@ -66,17 +75,23 @@ private:
 	void setVersion(const LiverExamEntry& entry, bool deformed);
 	void showAll(bool show);
 	void showDeformed(bool deformed);
+	void showSideBySide();
+	std::vector<LiverExamEntry> getSelectedEntries() const;
+	std::vector<DataPtr> getVersionData(const LiverExamEntry& entry, bool deformed) const;
+	void focusViewGroup(int index);
+	QString getShownGroups(QString uid) const;
 	QTreeWidgetItem* createItem(DataPtr data, QTreeWidgetItem* parent, QString prefix);
 	ViewGroupDataPtr getActiveGroup() const;
 	bool isShown(QString uid) const;
 
 	VisServicesPtr mServices;
 	QLabel* mViewGroupLabel;
+	QLabel* mMessage;
 	QCheckBox* mDeformedCheck;
+	QCheckBox* mChooseLayout;
 	QTreeWidget* mTree;
 	std::vector<LiverExamEntry> mExam;
 	std::map<QString, bool> mUseDeformed;
-	QPointer<QObject> mConnectedGroup;
 	bool mUpdating = false;
 };
 
