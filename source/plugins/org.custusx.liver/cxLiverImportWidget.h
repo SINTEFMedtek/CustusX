@@ -18,6 +18,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QPointer>
 #include "cxBaseWidget.h"
 #include "cxForwardDeclarations.h"
+#include "cxDefinitions.h"
 
 class QCheckBox;
 class QComboBox;
@@ -47,7 +48,7 @@ public:
 	{
 		ImagePtr ct; ///< The best CT, the fixed volume for registration
 		ImagePtr mr; ///< The best MR
-		std::vector<ImagePtr> volumes; ///< All new CT and MR volumes
+		std::vector<ImagePtr> volumes; ///< All new CT, MR and PET volumes
 	};
 	static Imported findImported(const std::map<QString, DataPtr>& before, const std::map<QString, DataPtr>& after);
 
@@ -65,6 +66,7 @@ private:
 	void startSegmentation();
 	void startRegistration();
 	void finish(QString text, bool done = false);
+	QComboBox* createSeriesCountCombo(IMAGE_MODALITY modality, int defaultCount);
 	bool isBusy() const;
 	void raiseOwnDockWidget();
 	QWidget* getImportWidget() const;

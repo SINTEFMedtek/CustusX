@@ -365,7 +365,7 @@ TEST_CASE("LiverImportWidget: the new CT and MR volumes, and the best of each, a
 	cx::LiverImportWidget::Imported imported = cx::LiverImportWidget::findImported(before, after);
 	CHECK(imported.ct == largeCt);
 	CHECK(imported.mr == mr);
-	CHECK(imported.volumes.size() == 3);
+	CHECK(imported.volumes.size() == 4);
 
 	cx::LiverImportWidget::Imported nothing = cx::LiverImportWidget::findImported(after, after);
 	CHECK_FALSE(nothing.ct);
@@ -539,8 +539,15 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 		fixedLiver->get_rMd_History()->setParentSpace(fixed->getUid());
 		cx::MeshPtr movingLiver = createEllipsoid("moving_liver", center_d, radii, moving->get_rMd());
 		movingLiver->get_rMd_History()->setParentSpace(moving->getUid());
+		vtkImageDataPtr petData = vtkImageDataPtr::New();
+		petData->DeepCopy(fixed->getBaseVtkImageData());
+		cx::ImagePtr pet(new cx::Image("pet", petData, "PET"));
+		pet->setModality(cx::imPET);
+		pet->get_rMd_History()->setRegistration(moving->get_rMd());
+		pet->get_rMd_History()->setParentSpace(moving->getUid());
 		services->patient()->insertData(fixed);
 		services->patient()->insertData(moving);
+		services->patient()->insertData(pet);
 		services->patient()->insertData(fixedLiver);
 		services->patient()->insertData(movingLiver);
 		fixture.saveSession();
@@ -579,6 +586,10 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 		CHECK((moving->get_rMd().coord(cx::Vector3D(0, 0, 0)) - fixedOrigin).norm() < 1.0);
 		CHECK(services->patient()->getData("moved_ct_nl2"));
 		CHECK_FALSE(services->patient()->getData("moved_ct_nl"));
+		CHECK(cx::LiverRegistrationRunner::findChildPet(services->patient(), moving) == pet);
+		std::set<QString> petCopies = cx::LiverRegistrationRunner::findCopies(services->patient(), pet);
+		INFO("PET copies: " + QStringList(QList<QString>(petCopies.begin(), petCopies.end())).join(", ").toStdString());
+		CHECK(petCopies.size() == 1);
 		std::vector<cx::MeshPtr> deformedMeshes = cx::LiverRegistrationRunner::findSegmentations(services->patient(), services->patient()->getData<cx::Image>("moved_ct_nl2"));
 		REQUIRE(deformedMeshes.size() == 1);
 		cx::Vector3D deformedCenter = deformedMeshes[0]->get_rMd().coord(deformedMeshes[0]->boundingBox().center());

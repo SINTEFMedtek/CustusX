@@ -247,9 +247,9 @@ std::vector<int> ImportSeriesSelection::preferUseful(const std::vector<ImportSer
 	return retval.empty() ? indices : retval;
 }
 
-QString ImportSeriesSelection::getLiverSeriesSettingKey()
+QString ImportSeriesSelection::getLiverSeriesSettingKey(IMAGE_MODALITY modality)
 {
-	return "Import/liverSeriesPerModality";
+	return QString("Import/liver%1Series").arg(enum2string(modality));
 }
 
 std::vector<int> ImportSeriesSelection::rankLiverSeries(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices,
@@ -281,10 +281,12 @@ std::vector<int> ImportSeriesSelection::rankLiverSeries(const std::vector<Import
 	return retval;
 }
 
-ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int perModality)
+ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int ctCount, int mrCount)
 {
 	std::vector<int> cts;
 	std::vector<int> mrs;
+	std::vector<int> pets;
+	std::vector<int> allCts;
 	for (unsigned i = 0; i < series.size(); ++i)
 	{
 		bool candidate = series[i].isImage && (series[i].slices >= mMinimumSlices) && !series[i].isDerived;
@@ -295,6 +297,14 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 		if (candidate && (series[i].modality == enum2string(imMR)))
 		{
 			mrs.push_back(i);
+		}
+		if (candidate && (series[i].modality == enum2string(imPET)))
+		{
+			pets.push_back(i);
+		}
+		if (candidate && (series[i].modality == enum2string(imCT)))
+		{
+			allCts.push_back(i);
 		}
 	}
 	std::function<int(const ImportSeriesInfo&)> ctScore = [](const ImportSeriesInfo& info)
@@ -310,23 +320,52 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 	ImportLiverChoice retval;
 	retval.ct = findBest(series, cts, ctScore);
 	retval.mr = findBest(series, mrs, mrScore);
-	retval.all = rankLiverSeries(series, cts, ctScore, perModality);
-	std::vector<int> bestMrs = rankLiverSeries(series, mrs, mrScore, perModality);
+	retval.all = rankLiverSeries(series, cts, ctScore, ctCount);
+	std::vector<int> bestMrs = rankLiverSeries(series, mrs, mrScore, mrCount);
 	retval.all.insert(retval.all.end(), bestMrs.begin(), bestMrs.end());
+	retval.pets = findBestPerFrame(series, pets, [](const ImportSeriesInfo&) { return 0; });
+	for (int pet : retval.pets)
+	{
+		std::vector<int> sameFrame;
+		for (int ct : allCts)
+		{
+			if (!series[pet].frameOfReferenceUid.isEmpty() && (series[ct].frameOfReferenceUid == series[pet].frameOfReferenceUid))
+			{
+				sameFrame.push_back(ct);
+			}
+		}
+		int petCt = findLargest(series, sameFrame);
+		retval.petCts.push_back(petCt);
+		retval.all.push_back(pet);
+		if ((petCt >= 0) && (std::find(retval.all.begin(), retval.all.end(), petCt) == retval.all.end()))
+		{
+			retval.all.push_back(petCt);
+		}
+	}
 	return retval;
 }
 
-std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const std::vector<ImportSeriesInfo>& series, int perModality)
+std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const std::vector<ImportSeriesInfo>& series, int ctCount, int mrCount)
 {
-	ImportLiverChoice choice = chooseLiverSeries(series, perModality);
+	ImportLiverChoice choice = chooseLiverSeries(series, ctCount, mrCount);
 	std::vector<ImportSeriesChoice> general = recommend(series);
 	std::vector<ImportSeriesChoice> retval(series.size());
 	for (unsigned i = 0; i < series.size(); ++i)
 	{
 		bool chosen = std::find(choice.all.begin(), choice.all.end(), int(i)) != choice.all.end();
-		bool isCtOrMr = (series[i].modality == enum2string(imCT)) || (series[i].modality == enum2string(imMR));
+		bool isPet = std::find(choice.pets.begin(), choice.pets.end(), int(i)) != choice.pets.end();
+		bool isPetCt = std::find(choice.petCts.begin(), choice.petCts.end(), int(i)) != choice.petCts.end();
+		bool isUsed = (series[i].modality == enum2string(imCT)) || (series[i].modality == enum2string(imMR)) || (series[i].modality == enum2string(imPET));
 		retval[i].selected = chosen;
-		if (chosen)
+		if (chosen && isPet)
+		{
+			retval[i].reason = "The PET of its exam, registered with its CT or MR";
+		}
+		else if (chosen && isPetCt)
+		{
+			retval[i].reason = "The CT of a PET exam, used to register the PET";
+		}
+		else if (chosen)
 		{
 			retval[i].reason = (int(i) == choice.ct) || (int(i) == choice.mr)
 					? QString("The best %1 for the liver").arg(series[i].modality)
@@ -334,8 +373,8 @@ std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const s
 		}
 		else
 		{
-			retval[i].reason = !isCtOrMr ? QString("Only CT and MR are used for the liver")
-										 : (general[i].selected ? QString("A better %1 for the liver exists in the same exam").arg(series[i].modality) : general[i].reason);
+			retval[i].reason = !isUsed ? QString("Only CT, MR and PET are used for the liver")
+									   : (general[i].selected ? QString("A better %1 for the liver exists").arg(series[i].modality) : general[i].reason);
 		}
 	}
 	return retval;

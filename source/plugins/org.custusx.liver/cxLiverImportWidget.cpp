@@ -75,23 +75,14 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	}
 	mRegistrationType->setToolTip("Each MR series, and each other CT exam, is registered to the best CT: rigidly by the segmented liver "
 								  "surfaces, and then optionally with Elastix inside the livers, which adds a deformed copy of each volume");
-	QComboBox* seriesCount = new QComboBox();
-	seriesCount->addItem("Best of each exam", 0);
-	seriesCount->addItem("Best 2 CT and MR", 2);
-	seriesCount->addItem("Best 3 CT and MR", 3);
-	seriesCount->addItem("All useful", -1);
-	seriesCount->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-	seriesCount->setMinimumContentsLength(8);
-	seriesCount->setToolTip("The series selected in the Import widget: the best CT and MR of each exam (frame of reference), "
-							"the best 2 or 3 CT and MR series, or all useful CT and MR series. Useful series are original "
-							"series with thin slices (CT 3 mm, MR 6 mm), fine pixels and enough coverage (CT 12 cm, MR 10 cm), "
-							"not reformats, MIPs, overview images or the CT of a PET/CT");
-	int savedCount = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(), 0).toInt();
-	seriesCount->setCurrentIndex(std::max(0, seriesCount->findData(savedCount)));
-	connect(seriesCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [seriesCount]()
-	{
-		settings()->setValue(ImportSeriesSelection::getLiverSeriesSettingKey(), seriesCount->currentData().toInt());
-	});
+	QComboBox* ctCount = this->createSeriesCountCombo(imCT, 1);
+	ctCount->setToolTip("The CT series selected in the Import widget: the best one, the best of each exam (frame of reference), "
+						"the best 2 or 3, or all useful. Useful series are original series with thin slices (3 mm), fine pixels "
+						"and enough coverage (12 cm), not reformats, MIPs, overview images or the CT of a PET/CT");
+	QComboBox* mrCount = this->createSeriesCountCombo(imMR, 0);
+	mrCount->setToolTip("The MR series selected in the Import widget: the best one, the best of each exam (frame of reference), "
+						"the best 2 or 3, or all useful. Useful series are original series with slices of at most 6 mm, "
+						"fine pixels and enough coverage (10 cm). Each PET is always selected, with the CT of its exam");
 	mFullyAutomated = new QCheckBox("Fully automated");
 	mFullyAutomated->setChecked(settings()->value("Liver/importFullyAutomated", false).toBool());
 	mFullyAutomated->setToolTip("Import the selected series as soon as all are read, without waiting for Import to be pressed in the Import widget");
@@ -119,7 +110,8 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	}
 
 	QFormLayout* options = new QFormLayout();
-	options->addRow("Series", seriesCount);
+	options->addRow("CT series", ctCount);
+	options->addRow("MR series", mrCount);
 	options->addRow("Registration", mRegistrationType);
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(help);
@@ -130,6 +122,25 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	layout->addWidget(mRunSegmentation);
 	layout->addWidget(mStatus);
 	layout->addStretch();
+}
+
+QComboBox* LiverImportWidget::createSeriesCountCombo(IMAGE_MODALITY modality, int defaultCount)
+{
+	QComboBox* retval = new QComboBox();
+	retval->addItem("Best", 1);
+	retval->addItem("Best of each exam", 0);
+	retval->addItem("Best 2", 2);
+	retval->addItem("Best 3", 3);
+	retval->addItem("All useful", -1);
+	retval->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	retval->setMinimumContentsLength(8);
+	QString key = ImportSeriesSelection::getLiverSeriesSettingKey(modality);
+	retval->setCurrentIndex(std::max(0, retval->findData(settings()->value(key, defaultCount).toInt())));
+	connect(retval, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [retval, key]()
+	{
+		settings()->setValue(key, retval->currentData().toInt());
+	});
+	return retval;
 }
 
 QString LiverImportWidget::getWidgetName()
@@ -270,6 +281,13 @@ void LiverImportWidget::finish(QString text, bool done)
 	{
 		std::vector<ImagePtr> volumes = LiverRegistrationRunner::findVolumesToRegister(fixed, mImported.volumes);
 		volumes.insert(volumes.begin(), fixed);
+		for (const ImagePtr& volume : mImported.volumes)
+		{
+			if ((volume->getModality() == imPET) && (std::find(volumes.begin(), volumes.end(), volume) == volumes.end()))
+			{
+				volumes.push_back(volume);
+			}
+		}
 		emit resultReady(volumes, registered && (mRegistrationType->currentData().toInt() == rtDEFORMABLE));
 	}
 }
@@ -282,7 +300,7 @@ LiverImportWidget::Imported LiverImportWidget::findImported(const std::map<QStri
 	{
 		ImagePtr image = std::dynamic_pointer_cast<Image>(iter->second);
 		bool isNew = image && !before.count(iter->first);
-		if (isNew && ((image->getModality() == imCT) || (image->getModality() == imMR)))
+		if (isNew && ((image->getModality() == imCT) || (image->getModality() == imMR) || (image->getModality() == imPET)))
 		{
 			retval.volumes.push_back(image);
 			newData.push_back(image);

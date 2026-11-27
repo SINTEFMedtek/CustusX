@@ -67,7 +67,7 @@ public:
 	static bool isLiverSegment(MeshPtr mesh); ///< Couinaud segments are grouped in the list
 	static bool isOverviewStructure(MeshPtr mesh); ///< Liver, pancreas and lesions, shown in 3D for side by side
 	void present(std::vector<ImagePtr> volumes, bool deformed); ///< Side by side, with the deformed copies if deformed
-	static std::vector<LiverExamEntry> chooseDefaultEntries(const std::vector<LiverExamEntry>& exam); ///< The CT the others are registered to, and the volumes that are not series of its exam
+	static std::vector<LiverExamEntry> chooseDefaultEntries(const std::vector<LiverExamEntry>& exam); ///< The CT the others are registered to, and the volumes that are not series of its exam or the CT of a PET
 	static QString getShortName(QString name, QString prefix); ///< The name without the volume name in front
 	static DataPtr findCounterpart(DataPtr data, const LiverExamEntry& entry, bool deformed); ///< The same data in the original or deformed version, if any
 

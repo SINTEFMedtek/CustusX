@@ -272,8 +272,9 @@ void ImportDataTypeWidget::addData(DataPtr data)
 void ImportDataTypeWidget::updateRecommendations()
 {
 	mRowInfos = ImportSeriesSelection::createInfos(mRowData);
-	int liverSeries = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(), 0).toInt();
-	mRecommended = mLiverRecommendations ? ImportSeriesSelection::recommendForLiver(mRowInfos, liverSeries) : ImportSeriesSelection::recommend(mRowInfos);
+	int liverCts = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(imCT), 1).toInt();
+	int liverMrs = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(imMR), 0).toInt();
+	mRecommended = mLiverRecommendations ? ImportSeriesSelection::recommendForLiver(mRowInfos, liverCts, liverMrs) : ImportSeriesSelection::recommend(mRowInfos);
 	if (mUserChangedSelection && !mRowData.empty())
 	{
 		std::vector<bool> selected = this->getRowSelection();

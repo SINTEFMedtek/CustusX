@@ -70,7 +70,9 @@ struct org_custusx_core_filemanager_EXPORT ImportLiverChoice
 {
 	int ct = -1; ///< The best CT, the fixed volume for registration and the first for segmentation
 	int mr = -1; ///< The best MR
-	std::vector<int> all; ///< The best CT and the best MR of each frame of reference
+	std::vector<int> pets; ///< The best PET of each frame of reference
+	std::vector<int> petCts; ///< The CT in the frame of reference of each PET, or -1
+	std::vector<int> all; ///< The chosen CT and MR series, the PETs and their CTs
 };
 
 struct org_custusx_core_filemanager_EXPORT ImportRole
@@ -113,12 +115,12 @@ public:
 	static std::vector<ImportSeriesChoice> recommend(const std::vector<ImportSeriesInfo>& series); ///< Largest series per modality and frame of reference
 	static std::vector<int> findParents(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected); ///< Index of the parent series, or -1. See the user manual.
 	static ImportCtPetChoice chooseCtAndPet(const std::vector<ImportSeriesInfo>& series); ///< Among the recommended series. Indices are -1 if not found
-	static std::vector<ImportSeriesChoice> recommendForLiver(const std::vector<ImportSeriesInfo>& series, int perModality = 0); ///< The series of chooseLiverSeries().all
-	static ImportLiverChoice chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int perModality = 0); ///< The best original CT and MR for the liver. Indices are -1 if not found. perModality: 0 the best of each exam, N the N best CTs and MRs, -1 all useful
+	static std::vector<ImportSeriesChoice> recommendForLiver(const std::vector<ImportSeriesInfo>& series, int ctCount = 0, int mrCount = 0); ///< The series of chooseLiverSeries().all
+	static ImportLiverChoice chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int ctCount = 0, int mrCount = 0); ///< The best original CT and MR for the liver, and each PET with its CT. Indices are -1 if not found. Counts: 0 the best of each exam, N the N best, -1 all useful
 	static ImportSeriesRequirements getRequirements(QString modality); ///< CT: 3 mm slices, 1.2 mm pixels, 120 mm coverage. MR: 6 mm, 2 mm, 100 mm
 	static bool isUseful(const ImportSeriesInfo& info); ///< Meets the requirements of its modality. Unknown values pass
 	static std::vector<int> preferUseful(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< The useful series, or all if none are
-	static QString getLiverSeriesSettingKey(); ///< The number of liver series per modality, as perModality
+	static QString getLiverSeriesSettingKey(IMAGE_MODALITY modality); ///< The number of liver CT or MR series to select, as ctCount and mrCount
 	static QString resolveParent(int row, QString chosenParent, const std::vector<QString>& uids, const std::vector<int>& parents); ///< Parent uid for a row, never a cycle
 
 private:

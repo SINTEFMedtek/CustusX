@@ -17,12 +17,14 @@ The series are read into the Import widget, where they are shown while they are 
 preview and the DICOM details. The best CT and the best MR of each exam (frame of reference)
 are selected: original series, preferably of the abdomen and with contrast, and for MR
 preferably T1. Derived series, like reformats and MIPs, and overview images are not selected.
-**Series** chooses how many series are selected: the best CT and MR of each exam, the best 2 or 3
-CT and MR series (the best of each exam first), or all useful CT and MR series. Useful series are
-original series, not reformats, MIPs, overview images or the CT of a PET/CT, with thin enough slices,
-fine enough pixels and enough coverage: for CT at most 3 mm between slices, 1.2 mm pixels and
-120 mm coverage, and for MR 6 mm, 2 mm and 100 mm. If no CT or MR series meets this, the others
-are used.
+**CT series** and **MR series** choose how many series of each are selected: the best one, the
+best of each exam, the best 2 or 3 (the best of each exam first), or all useful series. The default
+is the best CT and the best MR of each exam. Useful series are original series, not reformats, MIPs,
+overview images or the CT of a PET/CT, with thin enough slices, fine enough pixels and enough
+coverage: for CT at most 3 mm between slices, 1.2 mm pixels and 120 mm coverage, and for MR 6 mm,
+2 mm and 100 mm. If no CT or MR series meets this, the others are used. The best PET of each exam
+is always selected, with the CT of its exam. The PET follows that CT, which is registered by its
+liver like the other volumes, and a deformable registration deforms the PET too.
 Check the selection, select more series if you want, and press **Import** in the Import widget.
 With **Fully automated** checked, the selected series are imported as soon as all are read, and
 the registration and segmentation follow without waiting for the user.
@@ -137,7 +139,8 @@ it first switches to a layout for the number of volumes: 3D ACS x2 for two
 volumes, ACS x3 for three and ACS x4 for four or more. Select
 volumes in the list (Ctrl or Shift and click) to show those. With nothing
 selected, it shows the CT that the other volumes are registered to, and the
-volumes that are not series of the same CT exam, like the MR series. The Shown in column lists the view groups that
+volumes that are not series of the same CT exam, like the MR series and the PET,
+but not the CT of a PET exam. The Shown in column lists the view groups that
 show each item.
 
 When an import or a registration on the Registration tab is finished, the

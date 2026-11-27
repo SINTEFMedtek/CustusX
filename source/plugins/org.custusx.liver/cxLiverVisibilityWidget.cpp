@@ -543,7 +543,8 @@ std::vector<LiverExamEntry> LiverVisibilityWidget::chooseDefaultEntries(const st
 	for (unsigned i = 0; i < exam.size(); ++i)
 	{
 		bool sameExam = (exam[i].volume->getModality() == imCT) && !mainFrame.isEmpty() && (exam[i].volume->getDicomFrameOfReferenceUid() == mainFrame);
-		if ((int(i) != main) && !sameExam)
+		bool petCt = exam[i].volume->getImageType() == istPET_CT;
+		if ((int(i) != main) && !sameExam && !petCt)
 		{
 			retval.push_back(exam[i]);
 		}

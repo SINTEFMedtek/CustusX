@@ -100,6 +100,43 @@ std::vector<MeshPtr> LiverRegistrationRunner::findSegmentations(PatientModelServ
 	return retval;
 }
 
+ImagePtr LiverRegistrationRunner::findChildPet(PatientModelServicePtr patient, ImagePtr image)
+{
+	ImagePtr retval;
+	std::map<QString, ImagePtr> images = image ? patient->getDataOfType<Image>() : std::map<QString, ImagePtr>();
+	for (std::map<QString, ImagePtr>::iterator iter = images.begin(); iter != images.end(); ++iter)
+	{
+		bool isPet = (iter->second->getModality() == imPET) && !iter->first.contains("_nl");
+		retval = (!retval && isPet && (iter->second->getParentSpace() == image->getUid())) ? iter->second : retval;
+	}
+	return retval;
+}
+
+std::set<QString> LiverRegistrationRunner::findCopies(PatientModelServicePtr patient, ImagePtr image)
+{
+	std::set<QString> retval;
+	std::map<QString, ImagePtr> images = image ? patient->getDataOfType<Image>() : std::map<QString, ImagePtr>();
+	for (std::map<QString, ImagePtr>::iterator iter = images.begin(); iter != images.end(); ++iter)
+	{
+		if (iter->first.startsWith(image->getUid() + "_nl"))
+		{
+			retval.insert(iter->first);
+		}
+	}
+	return retval;
+}
+
+ImagePtr LiverRegistrationRunner::findNewCopy(PatientModelServicePtr patient, ImagePtr image, const std::set<QString>& before)
+{
+	ImagePtr retval;
+	std::set<QString> now = findCopies(patient, image);
+	for (const QString& uid : now)
+	{
+		retval = before.count(uid) ? retval : patient->getData<Image>(uid);
+	}
+	return retval;
+}
+
 std::vector<QString> LiverRegistrationRunner::findPreviousDeformedCopies(PatientModelServicePtr patient, ImagePtr moving, ImagePtr keep)
 {
 	std::vector<QString> retval;
@@ -531,6 +568,10 @@ bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 		mFixedFile_ddMd = CustomMetaImage::create(patientFolder + "/" + mFixed->getFilename())->readTransform();
 		mMovingFile_ddMd = CustomMetaImage::create(patientFolder + "/" + moving->getFilename())->readTransform();
 		this->getElastixManager()->getExecuter()->setMasks(this->getMaskFile(mFixed), this->getMaskFile(moving));
+		mPet = findChildPet(mServices->patient(), moving);
+		mCopiesBefore = findCopies(mServices->patient(), moving);
+		mPetCopiesBefore = findCopies(mServices->patient(), mPet);
+		mElastixManager->getParameters()->setDeformImage(mPet ? mPet->getUid() : QString());
 		mServices->registration()->setFixedData(mFixed);
 		mServices->registration()->setMovingData(moving);
 		mElastixRunning = true;
@@ -547,14 +588,25 @@ bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 
 void LiverRegistrationRunner::onElastixFinished()
 {
-	if (mElastixRunning)
+	if (mElastixRunning && !mElastixManager->getExecuter()->isRunning())
 	{
 		mElastixRunning = false;
 		mElastixManager->getExecuter()->setMasks(QString(), QString());
-		ImagePtr deformed = mElastixManager->getLastNonlinearImage();
-		bool newCopy = deformed && deformed->getUid().startsWith(mMoving->getUid() + "_nl");
+		ImagePtr deformed = findNewCopy(mServices->patient(), mMoving, mCopiesBefore);
+		bool newCopy = bool(deformed);
+		ImagePtr deformedPet = findNewCopy(mServices->patient(), mPet, mPetCopiesBefore);
+		if (deformedPet)
+		{
+			deformedPet->get_rMd_History()->setParentSpace(mFixed->getUid());
+			std::vector<QString> previous = findPreviousDeformedCopies(mServices->patient(), mPet, deformedPet);
+			for (const QString& uid : previous)
+			{
+				mServices->patient()->removeData(uid);
+			}
+		}
 		QString error = findElastixError(mElastixManager->getExecuter()->getLastOutdir() + "/elastix.log");
-		QString summary = newCopy ? QString("%1: Elastix deformed it inside the liver, in the copy %2").arg(mMoving->getName(), deformed->getName())
+		QString petText = deformedPet ? QString(", and its PET in %1").arg(deformedPet->getName()) : QString();
+		QString summary = newCopy ? QString("%1: Elastix deformed it inside the liver, in the copy %2%3").arg(mMoving->getName(), deformed->getName(), petText)
 								  : QString("%1: Elastix failed%2").arg(mMoving->getName(), error.isEmpty() ? QString() : ": " + error);
 		if (newCopy)
 		{

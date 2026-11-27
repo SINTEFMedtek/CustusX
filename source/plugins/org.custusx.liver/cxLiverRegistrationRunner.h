@@ -15,6 +15,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "org_custusx_liver_Export.h"
 #include <memory>
 #include <vector>
+#include <set>
 #include <QObject>
 #include <QStringList>
 #include <QFutureWatcher>
@@ -59,6 +60,9 @@ public:
 	static bool writeMaskHeader(QString imageFile, QString maskFile); ///< The header of the image file, which holds the image's current position after each patient save
 
 	static std::vector<MeshPtr> findSegmentations(PatientModelServicePtr patient, ImagePtr image); ///< The meshes of the image, not deformed copies
+	static ImagePtr findChildPet(PatientModelServicePtr patient, ImagePtr image); ///< A PET that follows the image, deformed with it
+	static ImagePtr findNewCopy(PatientModelServicePtr patient, ImagePtr image, const std::set<QString>& before); ///< A deformed copy of the image that is not in before
+	static std::set<QString> findCopies(PatientModelServicePtr patient, ImagePtr image);
 	static std::vector<QString> findPreviousDeformedCopies(PatientModelServicePtr patient, ImagePtr moving, ImagePtr keep); ///< Deformed copies of moving and their meshes, except keep
 
 	void setDeformSegmentations(bool on); ///< Also deform the segmentations of each volume into the deformed copy
@@ -137,6 +141,9 @@ private:
 	QFutureWatcher<std::vector<vtkPolyDataPtr> >* mMeshWatcher;
 	std::vector<MeshPtr> mMeshesToDeform;
 	ImagePtr mDeformedVolume;
+	ImagePtr mPet;
+	std::set<QString> mCopiesBefore;
+	std::set<QString> mPetCopiesBefore;
 	QString mFieldFolder;
 };
 
