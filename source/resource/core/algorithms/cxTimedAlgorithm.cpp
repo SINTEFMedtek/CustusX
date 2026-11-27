@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxTimedAlgorithm.h"
+#include "cxBackgroundTasks.h"
 
 #include "cxTypeConversions.h"
 //#include "vtkMetaImageWriter.h"
@@ -29,10 +30,29 @@ TimedBaseAlgorithm::TimedBaseAlgorithm(QString product, int secondsBetweenAnnoun
   mTimer = new QTimer(this);
   connect(mTimer, SIGNAL(timeout()), this, SLOT(timeoutSlot()));
   mTimer->setInterval(secondsBetweenAnnounce*1000);
+  connect(this, &TimedBaseAlgorithm::started, this, &TimedBaseAlgorithm::beginBackgroundTask);
+  connect(this, &TimedBaseAlgorithm::finished, this, &TimedBaseAlgorithm::endBackgroundTask);
 }
 
 TimedBaseAlgorithm::~TimedBaseAlgorithm()
-{}
+{
+	this->endBackgroundTask();
+}
+
+void TimedBaseAlgorithm::beginBackgroundTask()
+{
+	this->endBackgroundTask();
+	mBackgroundTaskId = BackgroundTasks::getInstance()->begin(this->getProduct());
+}
+
+void TimedBaseAlgorithm::endBackgroundTask()
+{
+	if (mBackgroundTaskId)
+	{
+		BackgroundTasks::getInstance()->end(mBackgroundTaskId);
+	}
+	mBackgroundTaskId = 0;
+}
 
 void TimedBaseAlgorithm::startTiming()
 {

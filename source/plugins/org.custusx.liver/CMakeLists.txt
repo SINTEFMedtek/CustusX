@@ -14,6 +14,8 @@ set(PLUGIN_SRCS
 	cxLiverImportWidget.cpp
 	cxLiverRegistrationRunner.cpp
 	cxLiverRegistrationWidget.cpp
+	cxLiverMeshDeformer.cpp
+	cxLiverMeshDeformer.h
 )
 
 set(PLUGIN_MOC_SRCS

@@ -23,12 +23,16 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QApplication>
 #include <QFile>
 #include <QDir>
+#include <functional>
+#include <vtkPoints.h>
+#include <vtkPolyData.h>
 #include <vtkTransformPolyDataFilter.h>
 #include <vtkTransform.h>
 #include <vtkSphereSource.h>
 #include <QThread>
 #include <vtkImageData.h>
 #include "cxLiverRegistrationRunner.h"
+#include "cxLiverMeshDeformer.h"
 #include "cxLiverRegistrationWidget.h"
 #include "cxtestUtilities.h"
 #include "cxVisServices.h"
@@ -150,15 +154,6 @@ public:
 	}
 };
 
-class TestLiverVisibilityWidget : public cx::LiverVisibilityWidget
-{
-public:
-	explicit TestLiverVisibilityWidget(cx::VisServicesPtr services) : cx::LiverVisibilityWidget(services) {}
-	cx::MeshPtr testFindMeshForSourceImage(cx::ORGAN_TYPE organType, cx::ImagePtr sourceImage) const
-	{
-		return findMeshForSourceImage(organType, sourceImage);
-	}
-};
 }
 
 TEST_CASE("LiverPlugin: removePreviousResults() removes only the matching filter's own prior output", "[unit][plugins][org.custusx.liver]")
@@ -264,42 +259,45 @@ TEST_CASE("LiverPlugin: selectedImagesDeduplicated() handles a missing Volume 2"
 	CHECK(images[0]->getUid() == "imageA");
 }
 
-TEST_CASE("LiverPlugin: findMeshForSourceImage() matches only the exact source image", "[unit][plugins][org.custusx.liver]")
+TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmentations and deformed copy", "[unit][plugins][org.custusx.liver]")
 {
 	cxtest::TestVisServicesPtr services = cxtest::TestVisServices::create();
 	cx::PatientModelServicePtr patient = services->patient();
 
-	cx::ImagePtr fullVolume = createMockImage(patient, "fullVolume");
-	cx::ImagePtr manualCrop = createMockImage(patient, "manualCrop");
-	manualCrop->get_rMd_History()->setParentSpace(fullVolume->getUid());
+	cx::ImagePtr ct = createMockImage(patient, "ct", cx::imCT);
+	cx::ImagePtr mr = createMockImage(patient, "mr", cx::imMR);
+	cx::ImagePtr crop = createMockImage(patient, "crop", cx::imCT);
+	crop->get_rMd_History()->setParentSpace(ct->getUid());
+	cx::ImagePtr mrDeformed = createMockImage(patient, "mr_nl", cx::imMR);
+	cx::MeshPtr ctLiver = createMockMesh(patient, "ct_liver", cx::otLIVER, ct);
+	cx::MeshPtr cropLiver = createMockMesh(patient, "crop_liver", cx::otLIVER, crop);
+	cx::MeshPtr mrLiver = createMockMesh(patient, "mr_liver", cx::otLIVER, mr);
+	cx::MeshPtr mrLesions = createMockMesh(patient, "mr_lesions", cx::otLIVER_LESIONS, mr);
+	cx::MeshPtr mrLiverDeformed = createMockMesh(patient, "mr_liver_nl", cx::otLIVER, mrDeformed);
 
-	cx::MeshPtr cropMesh = createMockMesh(patient, "cropMesh", cx::otLIVER, manualCrop);
-	cx::MeshPtr fullVolumeMesh = createMockMesh(patient, "fullVolumeMesh", cx::otLIVER, fullVolume);
+	std::vector<cx::LiverExamEntry> exam = cx::LiverVisibilityWidget::buildExam(patient->getDatas());
+	REQUIRE(exam.size() == 3);
+	CHECK(exam[0].volume == crop);
+	CHECK(exam[1].volume == ct);
+	CHECK(exam[2].volume == mr);
+	REQUIRE(exam[1].meshes.size() == 1);
+	CHECK(exam[1].meshes[0] == ctLiver);
+	CHECK_FALSE(exam[1].deformed);
+	CHECK(exam[0].meshes[0] == cropLiver);
+	CHECK(exam[2].meshes.size() == 2);
+	CHECK(exam[2].deformed == mrDeformed);
+	REQUIRE(exam[2].deformedMeshes.size() == 1);
 
-	TestLiverVisibilityWidget widget(services);
+	CHECK(cx::LiverVisibilityWidget::findCounterpart(mr, exam[2], true) == mrDeformed);
+	CHECK(cx::LiverVisibilityWidget::findCounterpart(mrDeformed, exam[2], false) == mr);
+	CHECK(cx::LiverVisibilityWidget::findCounterpart(mrLiver, exam[2], true) == mrLiverDeformed);
+	CHECK(cx::LiverVisibilityWidget::findCounterpart(mrLiverDeformed, exam[2], false) == mrLiver);
+	CHECK_FALSE(cx::LiverVisibilityWidget::findCounterpart(mrLesions, exam[2], true));
 
-	CHECK(widget.testFindMeshForSourceImage(cx::otLIVER, fullVolume)->getUid() == fullVolumeMesh->getUid());
-	CHECK(widget.testFindMeshForSourceImage(cx::otLIVER, manualCrop)->getUid() == cropMesh->getUid());
-}
-
-TEST_CASE("LiverPlugin: findMeshForSourceImage() does not match a mesh belonging to a different (e.g. cropped) volume", "[unit][plugins][org.custusx.liver]")
-{
-	// Regression test: a mesh segmented from a manual crop of a volume must
-	// not be shown when the crop's own source volume is selected instead -
-	// they are two different, independently selectable volumes, even though
-	// one is a crop of the other.
-	cxtest::TestVisServicesPtr services = cxtest::TestVisServices::create();
-	cx::PatientModelServicePtr patient = services->patient();
-
-	cx::ImagePtr fullVolume = createMockImage(patient, "fullVolume2");
-	cx::ImagePtr manualCrop = createMockImage(patient, "manualCrop2");
-	manualCrop->get_rMd_History()->setParentSpace(fullVolume->getUid());
-
-	createMockMesh(patient, "cropMesh2", cx::otLIVER, manualCrop);
-
-	TestLiverVisibilityWidget widget(services);
-
-	CHECK_FALSE(widget.testFindMeshForSourceImage(cx::otLIVER, fullVolume));
+	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver", "MR") == "Liver");
+	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver nl", "MR") == "Liver nl");
+	CHECK(cx::LiverVisibilityWidget::getShortName("CT_Liver", "MR") == "CT_Liver");
+	CHECK(cx::LiverVisibilityWidget::getShortName("MR", "MR") == "MR");
 }
 
 TEST_CASE("LiverImportWidget: the new CT and MR volumes, and the best of each, are found after an import", "[unit][plugins][org.custusx.liver]")
@@ -508,6 +506,7 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 
 		bool finished = false;
 		QObject::connect(&runner, &cx::LiverRegistrationRunner::finished, [&finished]() { finished = true; });
+		runner.setDeformSegmentations(true);
 		runner.start(fixed, {moving}, true);
 		for (int i = 0; (i < 6000) && !finished; ++i)
 		{
@@ -538,7 +537,93 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 		REQUIRE(finished);
 		CHECK((moving->get_rMd().coord(cx::Vector3D(0, 0, 0)) - fixedOrigin).norm() < 1.0);
 		CHECK(services->patient()->getData("moved_ct_nl2"));
+		CHECK_FALSE(services->patient()->getData("moved_ct_nl"));
+		std::vector<cx::MeshPtr> deformedMeshes = cx::LiverRegistrationRunner::findSegmentations(services->patient(), services->patient()->getData<cx::Image>("moved_ct_nl2"));
+		REQUIRE(deformedMeshes.size() == 1);
+		cx::Vector3D deformedCenter = deformedMeshes[0]->get_rMd().coord(deformedMeshes[0]->boundingBox().center());
+		cx::Vector3D fixedCenter = fixedLiver->get_rMd().coord(fixedLiver->boundingBox().center());
+		INFO("Deformed liver center distance: " + std::to_string((deformedCenter - fixedCenter).norm()));
+		CHECK((deformedCenter - fixedCenter).norm() < 2.0);
+		CHECK_FALSE(QDir(services->patient()->getActivePatientFolder() + "/org.custusx.registration.method.commandline/masks").exists());
 	}
+}
+
+namespace
+{
+QString writeField(QString folder, std::function<cx::Vector3D(cx::Vector3D)> displacement)
+{
+	QDir().mkpath(folder);
+	QFile header(folder + "/field.mhd");
+	header.open(QIODevice::WriteOnly | QIODevice::Text);
+	header.write("ObjectType = Image\nNDims = 3\nBinaryData = True\nBinaryDataByteOrderMSB = False\nOffset = 10 20 30\n"
+				 "TransformMatrix = 1 0 0 0 1 0 0 0 1\nElementSpacing = 2 2 2\nDimSize = 21 21 21\n"
+				 "ElementNumberOfChannels = 3\nElementType = MET_FLOAT\nElementDataFile = field.raw\n");
+	header.close();
+	std::vector<float> values;
+	for (int z = 0; z < 21; ++z)
+	{
+		for (int y = 0; y < 21; ++y)
+		{
+			for (int x = 0; x < 21; ++x)
+			{
+				cx::Vector3D u = displacement(cx::Vector3D(10 + 2 * x, 20 + 2 * y, 30 + 2 * z));
+				values.push_back(u[0]);
+				values.push_back(u[1]);
+				values.push_back(u[2]);
+			}
+		}
+	}
+	QFile raw(folder + "/field.raw");
+	raw.open(QIODevice::WriteOnly);
+	raw.write(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float));
+	raw.close();
+	return folder + "/field.mhd";
+}
+}
+
+TEST_CASE("LiverMeshDeformer: a deformation field is read and inverted", "[unit][plugins][org.custusx.liver]")
+{
+	QString folder = cx::DataLocations::getTestDataPath() + "/temp/liver_field_test";
+	cx::LiverMeshDeformer::Field shift = cx::LiverMeshDeformer::readField(writeField(folder, [](cx::Vector3D) { return cx::Vector3D(5, -3, 2); }));
+	REQUIRE(shift.displacement);
+	CHECK((cx::LiverMeshDeformer::getDisplacement(shift, cx::Vector3D(25, 35, 45)) - cx::Vector3D(5, -3, 2)).norm() < 1e-4);
+	CHECK((cx::LiverMeshDeformer::invert(shift, cx::Vector3D(25, 35, 45)) - cx::Vector3D(20, 38, 43)).norm() < 1e-3);
+
+	cx::LiverMeshDeformer::Field stretch = cx::LiverMeshDeformer::readField(writeField(folder, [](cx::Vector3D p) { return cx::Vector3D(0.1 * (p[0] - 10), 0, 0); }));
+	REQUIRE(stretch.displacement);
+	CHECK(std::abs(cx::LiverMeshDeformer::getDisplacement(stretch, cx::Vector3D(15, 30, 40))[0] - 0.5) < 1e-4);
+	cx::Vector3D inverse = cx::LiverMeshDeformer::invert(stretch, cx::Vector3D(32, 30, 40));
+	CHECK((inverse - cx::Vector3D(30, 30, 40)).norm() < 0.02);
+
+	vtkPolyDataPtr points = vtkPolyDataPtr::New();
+	vtkPointsPtr coordinates = vtkPointsPtr::New();
+	coordinates->InsertNextPoint(2, 0, 0);
+	points->SetPoints(coordinates);
+	vtkPolyDataPtr moved = cx::LiverMeshDeformer::deform(stretch, points, cx::createTransformTranslate(cx::Vector3D(30, 30, 40)), cx::createTransformTranslate(cx::Vector3D(-30, -30, -40)));
+	CHECK(std::abs(moved->GetPoint(0)[0]) < 0.02);
+	CHECK_FALSE(cx::LiverMeshDeformer::readField(folder + "/missing.mhd").displacement);
+	QDir(folder).removeRecursively();
+}
+
+TEST_CASE("LiverMeshDeformer: the field is written on a coarse grid", "[unit][plugins][org.custusx.liver]")
+{
+	QString folder = cx::DataLocations::getTestDataPath() + "/temp/liver_field_parameters_test";
+	QDir().mkpath(folder);
+	QFile file(folder + "/TransformParameters.1.txt");
+	REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Text));
+	file.write("(Transform \"BSplineTransform\")\n(Size 512 512 101)\n(Spacing 0.5 0.5 1.5)\n(Origin 1 2 3)\n(ResultImageFormat \"nii\")\n");
+	file.close();
+	REQUIRE(cx::LiverMeshDeformer::writeFieldParameters(folder + "/TransformParameters.1.txt", folder + "/field.txt", 3));
+	QFile written(folder + "/field.txt");
+	REQUIRE(written.open(QIODevice::ReadOnly | QIODevice::Text));
+	QString text = QString::fromUtf8(written.readAll());
+	CHECK(text.contains("(Size 87 87 51)"));
+	CHECK(text.contains("(Spacing 3 3 3)"));
+	CHECK(text.contains("(Origin 1 2 3)"));
+	CHECK(text.contains("(Transform \"BSplineTransform\")"));
+	CHECK(text.contains("(ResultImageFormat \"mhd\")"));
+	CHECK_FALSE(text.contains("nii"));
+	QDir(folder).removeRecursively();
 }
 
 TEST_CASE("LiverRegistrationRunner: the error description is found in an Elastix log", "[unit][plugins][org.custusx.liver]")

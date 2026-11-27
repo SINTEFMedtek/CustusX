@@ -46,9 +46,9 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 {
 	QLabel* help = new QLabel("Read the DICOM series of a liver exam into the Import widget. The best CT and "
 							  "MR of each exam are selected: original series, preferably of the abdomen and "
-							  "with contrast. Check the selection there and press Import. The liver is then "
-							  "segmented in all volumes, and the volumes are registered to the best CT by their "
-							  "livers, as chosen below.");
+							  "with contrast. Check the selection there and press Import. The best CT and MR are "
+							  "then segmented, and the volumes are registered to the best CT by their livers, as "
+							  "chosen below.");
 	help->setWordWrap(true);
 	QPushButton* folderButton = new QPushButton("Import from folder...");
 	folderButton->setToolTip("Select one or more DICOM folders");
@@ -73,7 +73,7 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	mFullyAutomated->setToolTip("Import the selected series as soon as all are read, without waiting for Import to be pressed in the Import widget");
 	mRunSegmentation = new QCheckBox("Run segmentation after import");
 	mRunSegmentation->setChecked(true);
-	mRunSegmentation->setToolTip("Start the liver segmentation of the best CT, and the best MR if any, on the Segmentation tab");
+	mRunSegmentation->setToolTip("Run the checked filters of the Segmentation tab on the best CT, and the best MR if any, before the registration");
 	mStatus = new QLabel();
 	mStatus->setWordWrap(true);
 
@@ -151,8 +151,6 @@ void LiverImportWidget::onImported(Imported imported)
 {
 	mImported = imported;
 	ImagePtr fixed = imported.ct ? imported.ct : imported.mr;
-	int type = mRegistrationType->currentData().toInt();
-	std::vector<ImagePtr> moving = LiverRegistrationRunner::findVolumesToRegister(fixed, imported.volumes);
 	if (fixed)
 	{
 		mServices->patient()->getActiveData()->setActive(fixed);
@@ -161,59 +159,21 @@ void LiverImportWidget::onImported(Imported imported)
 	{
 		this->finish("No CT or MR was imported");
 	}
-	else if (mRegistration && mRegistrationType->isEnabled() && (type != rtNONE) && !moving.empty())
-	{
-		mStage = sREGISTRATION;
-		mStatus->setText(QString("Registering %1 volumes to %2, see the Registration tab").arg(moving.size()).arg(fixed->getName()));
-		mRegistration->registerVolumes(fixed, moving, (type == rtDEFORMABLE) ? LiverRegistrationWidget::tDEFORMABLE : LiverRegistrationWidget::tRIGID);
-	}
 	else
 	{
-		this->startFinalSegmentation();
+		this->startSegmentation();
 	}
 }
 
-void LiverImportWidget::onSegmentationFinished()
+void LiverImportWidget::startSegmentation()
 {
-	bool stopped = mSegmentation->wasStopped();
-	if ((mStage == sSEGMENTATION) && stopped)
-	{
-		this->finish("Stopped");
-	}
-	else if (mStage == sSEGMENTATION)
-	{
-		this->finish("Imported, registered and segmented");
-	}
-}
-
-void LiverImportWidget::onRegistrationFinished()
-{
-	if (mStage == sREGISTRATION)
-	{
-		this->startFinalSegmentation();
-	}
-}
-
-void LiverImportWidget::startFinalSegmentation()
-{
-	ImagePtr volume1 = mImported.ct ? mImported.ct : mImported.mr;
-	ImagePtr volume2 = (mImported.ct && mImported.mr) ? mImported.mr : ImagePtr();
-	QList<LiverSegmentationWidget::FilterKind> filters = mSegmentation ? mSegmentation->getCheckedFilters() : QList<LiverSegmentationWidget::FilterKind>();
 	QList<ImagePtr> volumes;
-	volumes << volume1;
-	if (volume2)
+	volumes << (mImported.ct ? mImported.ct : mImported.mr);
+	if (mImported.ct && mImported.mr)
 	{
-		volumes << volume2;
+		volumes << mImported.mr;
 	}
-	bool liversSegmented = true;
-	for (const ImagePtr& volume : volumes)
-	{
-		liversSegmented = liversSegmented && LiverRegistrationRunner::findLiverMesh(mServices->patient(), volume);
-	}
-	if (liversSegmented)
-	{
-		filters.removeAll(LiverSegmentationWidget::fkLiverPancreas);
-	}
+	QList<LiverSegmentationWidget::FilterKind> filters = mSegmentation ? mSegmentation->getCheckedFilters() : QList<LiverSegmentationWidget::FilterKind>();
 	if (mRunSegmentation->isChecked() && !filters.isEmpty())
 	{
 		mStage = sSEGMENTATION;
@@ -222,7 +182,45 @@ void LiverImportWidget::startFinalSegmentation()
 	}
 	else
 	{
-		this->finish(mStage == sREGISTRATION ? "Imported and registered" : "Imported");
+		this->startRegistration();
+	}
+}
+
+void LiverImportWidget::onSegmentationFinished()
+{
+	if ((mStage == sSEGMENTATION) && mSegmentation->wasStopped())
+	{
+		this->finish("Stopped");
+	}
+	else if (mStage == sSEGMENTATION)
+	{
+		this->startRegistration();
+	}
+}
+
+void LiverImportWidget::startRegistration()
+{
+	ImagePtr fixed = mImported.ct ? mImported.ct : mImported.mr;
+	int type = mRegistrationType->currentData().toInt();
+	std::vector<ImagePtr> moving = LiverRegistrationRunner::findVolumesToRegister(fixed, mImported.volumes);
+	bool segmented = (mStage == sSEGMENTATION);
+	if (mRegistration && mRegistrationType->isEnabled() && (type != rtNONE) && !moving.empty())
+	{
+		mStage = sREGISTRATION;
+		mStatus->setText(QString("Registering %1 volumes to %2, see the Registration tab").arg(moving.size()).arg(fixed->getName()));
+		mRegistration->registerVolumes(fixed, moving, (type == rtDEFORMABLE) ? LiverRegistrationWidget::tDEFORMABLE : LiverRegistrationWidget::tRIGID);
+	}
+	else
+	{
+		this->finish(segmented ? "Imported and segmented" : "Imported");
+	}
+}
+
+void LiverImportWidget::onRegistrationFinished()
+{
+	if (mStage == sREGISTRATION)
+	{
+		this->finish(mRunSegmentation->isChecked() ? "Imported, segmented and registered" : "Imported and registered");
 	}
 }
 

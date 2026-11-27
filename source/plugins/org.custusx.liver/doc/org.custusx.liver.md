@@ -21,8 +21,12 @@ Check the selection, select more series if you want, and press **Import** in the
 With **Fully automated** checked, the selected series are imported as soon as all are read, and
 the registration and segmentation follow without waiting for the user.
 
-**Registration** registers the imported volumes to the best CT by their livers. First the liver is
-segmented in every volume that is registered, and in the best CT. Then:
+With **Run segmentation after import** checked, the Segmentation tab first runs the checked
+segmentation filters on the best CT and the best MR. Stopping the segmentation stops the import's
+registration too.
+
+**Registration** then registers the imported volumes to the best CT by their livers. First the
+liver is segmented in the volumes where it is still missing. Then:
 
 * **No registration** - the volumes keep the position from DICOM.
 * **Rigid, by the liver surfaces** - the surface of each segmented liver is registered rigidly to
@@ -33,16 +37,17 @@ segmented in every volume that is registered, and in the best CT. Then:
   grown by 10 mm, starting from the surface registration. This adds a deformed copy of each
   registered volume, named like the volume with "nl" at the end. The parameter files are
   p_Liver_Rigid.txt and p_Liver_BSpline.txt in the Elastix configuration folder. This option needs
-  Elastix, installed or set in the Elastix registration widget.
+  Elastix, installed or set in the Elastix registration widget. A new deformable registration of a
+  volume replaces its previous deformed copy. With **Also deform the segmentations** checked on the
+  Registration tab, the segmented structures of each volume are deformed too, and added under the
+  deformed copy. This takes a few extra seconds per volume: Transformix writes the deformation on a
+  3 mm grid, and each mesh point is moved by it, so the segmentation is not run again. The
+  temporary files of the registration (masks, deformation fields and result images) are removed.
 
 Each MR series is registered by itself, as liver MR series are often acquired in different
 breath-holds. A CT exam is registered by its top volume, and its other series follow it, as the
 series of a CT exam share the DICOM frame of reference.
 
-With **Run segmentation after import** checked, the Segmentation tab then runs the checked
-segmentation filters on the best CT and the best MR. Liver and Pancreas is not run again on volumes
-where the liver was segmented for the registration. Stopping the segmentation stops the import's
-registration and segmentation too.
 
 \addindex liver_registration_widget
 
@@ -108,16 +113,18 @@ Segmentation of 104 Anatomic Structures in CT Images", Radiology: Artificial Int
 
 Liver Visibility Widget {#org_custusx_liver_visibility_widget}
 ===========================================================
-Toggle visibility of segmented liver structures in the 2D/3D views, scoped
-to one source image at a time (the active volume) - useful since running
-segmentation against more than one volume can produce several sets of
-structures sharing the same organ type. A structure's button is enabled
-once that structure has been segmented for the currently selected source
-image, and updates automatically as segmentations finish or the active
-volume changes.
+Shows and hides the volumes of the liver exam and their segmentations in the
+active view group, the group of the last clicked view. Each volume is listed
+with the structures segmented in it. Check a volume or a structure to show it.
 
-The show/hide buttons work on the active view group, the group of the
-last clicked view.
+**Show all** shows every volume with its segmentations, for instance to
+compare a CT and two MR series in a 3D+ACS layout. **Hide all** hides them
+again.
+
+A volume with a deformed copy from a deformable registration can be switched
+between **Original** and **Deformed** in the Version column. The volume and the
+segmentations that are shown are then replaced by the other version, in the
+same views. **Show deformed copies** switches all volumes at once.
 
 \addtogroup cx_user_doc_group_filter
 

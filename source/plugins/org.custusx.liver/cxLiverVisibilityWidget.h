@@ -13,37 +13,36 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXLIVERVISIBILITYWIDGET_H_
 
 #include "org_custusx_liver_Export.h"
-#include <memory>
+#include <map>
+#include <vector>
+#include <QPointer>
 #include "cxBaseWidget.h"
 #include "cxForwardDeclarations.h"
-#include "cxDefinitions.h"
-#include <QMap>
 
-class QPushButton;
-class QGridLayout;
+class QCheckBox;
 class QLabel;
+class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace cx
 {
 
-typedef std::shared_ptr<class StringPropertyActiveImage> StringPropertyActiveImagePtr;
-
-struct org_custusx_liver_EXPORT SelectableLiverStructure
+/**
+ * The volumes of a liver exam with their segmentations, and their deformed copies.
+ *
+ * \ingroup org_custusx_liver
+ */
+struct org_custusx_liver_EXPORT LiverExamEntry
 {
-	QString mName;
-	QPushButton* mButton;
-	bool mViewEnabled;
-	MeshPtr mMesh;
-
-	SelectableLiverStructure();
+	ImagePtr volume;
+	std::vector<MeshPtr> meshes;
+	ImagePtr deformed; ///< The deformed copy, if any
+	std::vector<MeshPtr> deformedMeshes;
 };
 
 /**
- * Widget for toggling visibility of the segmented liver structures
- * (liver, pancreas, vessels, lesions, Couinaud segments) in the 2D/3D views,
- * scoped to one selected source image at a time (since running segmentation
- * against more than one volume can produce several meshes sharing the same
- * organ type, one per source image).
+ * Shows and hides the volumes of a liver exam and their segmentations in the
+ * active view group, and switches between the original and deformed versions.
  *
  * \ingroup org_custusx_liver
  */
@@ -53,40 +52,32 @@ class org_custusx_liver_EXPORT LiverVisibilityWidget : public BaseWidget
 public:
 	explicit LiverVisibilityWidget(VisServicesPtr services, QWidget* parent = 0);
 	virtual ~LiverVisibilityWidget();
-
 	static QString getWidgetName();
 
-private slots:
-	void refreshStructures();
-	void toggleAllSegments();
-	void toggleSourceVolume();
-
-protected:
-	// Not pure/stateless (reads the patient model) - protected, exercised
-	// via a thin test subclass, rather than left untested for lack of access.
-	MeshPtr findMeshForSourceImage(ORGAN_TYPE organType, ImagePtr sourceImage) const;
+	static std::vector<LiverExamEntry> buildExam(const std::map<QString, DataPtr>& datas); ///< CT first, then MR and the rest, each by name
+	static QString getShortName(QString name, QString prefix); ///< The name without the volume name in front
+	static DataPtr findCounterpart(DataPtr data, const LiverExamEntry& entry, bool deformed); ///< The same data in the original or deformed version, if any
 
 private:
-	ImagePtr sourceImage() const;
-	void addStructureButton(ORGAN_TYPE organType, QString label, QGridLayout* layout, int row);
-	void toggleStructure(ORGAN_TYPE organType);
-	void updateButtonColor(ORGAN_TYPE organType);
-	void updateAllSegmentsButtonColor();
-	void updateSourceVolumeButtonColor();
-	int selectedViewGroupIndex() const;
+	void rebuild();
+	void updateChecks();
+	void connectToActiveGroup();
+	void onItemChanged(QTreeWidgetItem* item);
+	void setVersion(const LiverExamEntry& entry, bool deformed);
+	void showAll(bool show);
+	void showDeformed(bool deformed);
+	QTreeWidgetItem* createItem(DataPtr data, QTreeWidgetItem* parent, QString prefix);
+	ViewGroupDataPtr getActiveGroup() const;
 	bool isShown(QString uid) const;
-	void showData(QString uid);
-	void hideData(QString uid);
 
 	VisServicesPtr mServices;
-	StringPropertyActiveImagePtr mSourceImageSelector;
 	QLabel* mViewGroupLabel;
-	QMap<ORGAN_TYPE, SelectableLiverStructure> mStructures;
-	QList<ORGAN_TYPE> mSegmentOrganTypes;
-	QPushButton* mAllSegmentsButton;
-	bool mAllSegmentsViewEnabled;
-	QPushButton* mSourceVolumeButton;
-	bool mSourceVolumeViewEnabled;
+	QCheckBox* mDeformedCheck;
+	QTreeWidget* mTree;
+	std::vector<LiverExamEntry> mExam;
+	std::map<QString, bool> mUseDeformed;
+	QPointer<QObject> mConnectedGroup;
+	bool mUpdating = false;
 };
 
 } /* namespace cx */

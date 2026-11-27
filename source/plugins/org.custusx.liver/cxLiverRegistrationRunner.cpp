@@ -43,6 +43,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxRegistrationService.h"
 #include "cxRegistrationTransform.h"
 #include "cxLogger.h"
+#include "cxBackgroundTasks.h"
+#include "cxCustomMetaImage.h"
+#include "cxLiverMeshDeformer.h"
 
 namespace cx
 {
@@ -62,9 +65,63 @@ vtkPolyDataPtr transformPolyData(vtkPolyDataPtr input, Transform3D M)
 LiverRegistrationRunner::LiverRegistrationRunner(RegServicesPtr services, QObject* parent) :
 	QObject(parent),
 	mServices(services),
-	mWatcher(new QFutureWatcher<Result>(this))
+	mWatcher(new QFutureWatcher<Result>(this)),
+	mTransformix(new QProcess(this)),
+	mMeshWatcher(new QFutureWatcher<std::vector<vtkPolyDataPtr> >(this))
 {
 	connect(mWatcher, &QFutureWatcherBase::finished, this, &LiverRegistrationRunner::onJobFinished);
+	connect(mTransformix, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, &LiverRegistrationRunner::onTransformixFinished);
+	connect(mMeshWatcher, &QFutureWatcherBase::finished, this, &LiverRegistrationRunner::onMeshesDeformed);
+	connect(mTransformix, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error)
+	{
+		if (error == QProcess::FailedToStart)
+		{
+			this->onTransformixFinished();
+		}
+	});
+}
+
+void LiverRegistrationRunner::setDeformSegmentations(bool on)
+{
+	mDeformSegmentations = on;
+}
+
+std::vector<MeshPtr> LiverRegistrationRunner::findSegmentations(PatientModelServicePtr patient, ImagePtr image)
+{
+	std::vector<MeshPtr> retval;
+	std::map<QString, MeshPtr> meshes = image ? patient->getDataOfType<Mesh>() : std::map<QString, MeshPtr>();
+	for (std::map<QString, MeshPtr>::iterator iter = meshes.begin(); iter != meshes.end(); ++iter)
+	{
+		if (iter->second->getParentSpace() == image->getUid())
+		{
+			retval.push_back(iter->second);
+		}
+	}
+	return retval;
+}
+
+std::vector<QString> LiverRegistrationRunner::findPreviousDeformedCopies(PatientModelServicePtr patient, ImagePtr moving, ImagePtr keep)
+{
+	std::vector<QString> retval;
+	std::map<QString, DataPtr> all = patient->getDatas();
+	std::set<QString> copies;
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
+	{
+		bool isCopy = std::dynamic_pointer_cast<Image>(iter->second) && iter->first.startsWith(moving->getUid() + "_nl");
+		if (isCopy && !(keep && (iter->first == keep->getUid())))
+		{
+			copies.insert(iter->first);
+			retval.push_back(iter->first);
+		}
+	}
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
+	{
+		if (copies.count(iter->second->getParentSpace()) && !copies.count(iter->first))
+		{
+			retval.push_back(iter->first);
+		}
+	}
+	return retval;
 }
 
 QString LiverRegistrationRunner::findElastix()
@@ -314,6 +371,8 @@ void LiverRegistrationRunner::start(ImagePtr fixed, std::vector<ImagePtr> moving
 	mDeformable = deformable;
 	mFixedMaskWritten = false;
 	mRunning = true;
+	mDeformedVolume.reset();
+	mBackgroundTask.reset(new BackgroundTask("Liver registration"));
 	emit started();
 	for (const ImagePtr& moving : mQueue)
 	{
@@ -369,7 +428,9 @@ void LiverRegistrationRunner::runNext()
 	if (!started)
 	{
 		this->restoreElastixSettings();
+		this->removeMasks();
 		mRunning = false;
+		mBackgroundTask.reset();
 		emit finished();
 	}
 }
@@ -467,6 +528,8 @@ bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 			&& writeMaskHeader(patientFolder + "/" + moving->getFilename(), this->getMaskFile(moving));
 	if (retval)
 	{
+		mFixedFile_ddMd = CustomMetaImage::create(patientFolder + "/" + mFixed->getFilename())->readTransform();
+		mMovingFile_ddMd = CustomMetaImage::create(patientFolder + "/" + moving->getFilename())->readTransform();
 		this->getElastixManager()->getExecuter()->setMasks(this->getMaskFile(mFixed), this->getMaskFile(moving));
 		mServices->registration()->setFixedData(mFixed);
 		mServices->registration()->setMovingData(moving);
@@ -505,7 +568,132 @@ void LiverRegistrationRunner::onElastixFinished()
 			reportWarning("Liver registration: " + summary);
 		}
 		emit volumeRegistered(summary);
-		this->runNext();
+		if (newCopy)
+		{
+			this->replacePreviousCopies(deformed);
+		}
+		bool deforming = newCopy && mDeformSegmentations && this->startTransformix(deformed);
+		if (!deforming)
+		{
+			this->removeElastixResultImages();
+			this->runNext();
+		}
+	}
+}
+
+void LiverRegistrationRunner::replacePreviousCopies(ImagePtr deformed)
+{
+	deformed->get_rMd_History()->setParentSpace(mFixed->getUid());
+	std::vector<QString> previous = findPreviousDeformedCopies(mServices->patient(), mMoving, deformed);
+	for (const QString& uid : previous)
+	{
+		mServices->patient()->removeData(uid);
+	}
+}
+
+bool LiverRegistrationRunner::startTransformix(ImagePtr deformed)
+{
+	mMeshesToDeform = findSegmentations(mServices->patient(), mMoving);
+	QString outdir = mElastixManager->getExecuter()->getLastOutdir();
+	QString transformParameters;
+	for (int i = 0; QFileInfo::exists(QString("%1/TransformParameters.%2.txt").arg(outdir).arg(i)); ++i)
+	{
+		transformParameters = QString("%1/TransformParameters.%2.txt").arg(outdir).arg(i);
+	}
+	mFieldFolder = outdir + "/field";
+	QDir().mkpath(mFieldFolder);
+	QString fieldParameters = mFieldFolder + "/field_parameters.txt";
+	double fieldSpacing = 3;
+	bool retval = !mMeshesToDeform.empty() && LiverMeshDeformer::writeFieldParameters(transformParameters, fieldParameters, fieldSpacing);
+	if (retval)
+	{
+		mDeformedVolume = deformed;
+		mElastixManager->getExecuter()->setProcessEnvironment(mTransformix);
+		emit progress(QString("Deforming the segmentations of %1").arg(mMoving->getName()));
+		emit stepChanged(0, 0);
+		mTransformix->start(mElastixManager->getExecuter()->getTransformixApplication(),
+							QStringList() << "-def" << "all" << "-out" << mFieldFolder << "-tp" << fieldParameters);
+	}
+	return retval;
+}
+
+void LiverRegistrationRunner::onTransformixFinished()
+{
+	std::vector<MeshJob> jobs;
+	for (const MeshPtr& mesh : mMeshesToDeform)
+	{
+		MeshJob job;
+		job.polyData = vtkPolyDataPtr::New();
+		job.polyData->DeepCopy(mesh->getVtkPolyData());
+		job.field_M_mesh = mMovingFile_ddMd * mMoving->get_rMd().inv() * mesh->get_rMd();
+		jobs.push_back(job);
+	}
+	QString fieldFile = mFieldFolder + "/deformationField.mhd";
+	Transform3D output_M_field = mFixedFile_ddMd.inv();
+	mMeshWatcher->setFuture(QtConcurrent::run([fieldFile, jobs, output_M_field]() { return LiverRegistrationRunner::deformMeshes(fieldFile, jobs, output_M_field); }));
+}
+
+std::vector<vtkPolyDataPtr> LiverRegistrationRunner::deformMeshes(QString fieldFile, std::vector<MeshJob> jobs, Transform3D output_M_field)
+{
+	std::vector<vtkPolyDataPtr> retval;
+	LiverMeshDeformer::Field field = LiverMeshDeformer::readField(fieldFile);
+	for (const MeshJob& job : jobs)
+	{
+		if (field.displacement)
+		{
+			retval.push_back(LiverMeshDeformer::deform(field, job.polyData, job.field_M_mesh, output_M_field));
+		}
+	}
+	return retval;
+}
+
+void LiverRegistrationRunner::onMeshesDeformed()
+{
+	std::vector<vtkPolyDataPtr> deformed = mMeshWatcher->result();
+	bool ok = mDeformedVolume && (deformed.size() == mMeshesToDeform.size());
+	for (unsigned i = 0; ok && (i < deformed.size()); ++i)
+	{
+		MeshPtr original = mMeshesToDeform[i];
+		MeshPtr mesh = mServices->patient()->createSpecificData<Mesh>(original->getUid() + "_nl%1", original->getName() + " nl%1");
+		mesh->setVtkPolyData(deformed[i]);
+		mesh->setColor(original->getColor());
+		mesh->setOrganType(original->getOrganType());
+		mesh->get_rMd_History()->setRegistration(mFixed->get_rMd());
+		mesh->get_rMd_History()->setParentSpace(mDeformedVolume->getUid());
+		mServices->patient()->insertData(mesh);
+	}
+	QString summary = ok ? QString("%1: deformed %2 segmentations into %3").arg(mMoving->getName()).arg(deformed.size()).arg(mDeformedVolume->getName())
+						 : QString("%1: the segmentations could not be deformed").arg(mMoving->getName());
+	if (ok)
+	{
+		report("Liver registration: " + summary);
+	}
+	else
+	{
+		reportWarning("Liver registration: " + summary);
+	}
+	emit volumeRegistered(summary);
+	QDir(mFieldFolder).removeRecursively();
+	this->removeElastixResultImages();
+	this->runNext();
+}
+
+void LiverRegistrationRunner::removeElastixResultImages()
+{
+	QDir outdir(mElastixManager ? mElastixManager->getExecuter()->getLastOutdir() : QString());
+	QStringList results = outdir.path().isEmpty() ? QStringList() : outdir.entryList(QStringList() << "result.*", QDir::Files);
+	for (const QString& file : results)
+	{
+		outdir.remove(file);
+	}
+}
+
+void LiverRegistrationRunner::removeMasks()
+{
+	QString patientFolder = mServices ? mServices->patient()->getActivePatientFolder() : QString();
+	if (!patientFolder.isEmpty() && mFixed)
+	{
+		QDir(QFileInfo(this->getMaskFile(mFixed)).absolutePath()).removeRecursively();
 	}
 }
 

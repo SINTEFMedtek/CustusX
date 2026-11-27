@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxUSSavingRecorder.h"
+#include "cxBackgroundTasks.h"
 
 #include <QtConcurrentRun>
 #include <iostream>
@@ -185,13 +186,11 @@ void USSavingRecorder::saveStreamSession(USReconstructInputData reconstructData,
 	fileMaker->setReconstructData(reconstructData);
 
 	// now start saving of data to the patient folder, compressed version:
-	QFuture<QString> fileMakerFuture =
-			QtConcurrent::run(boost::bind(
-								  &UsReconstructionFileMaker::writeToNewFolder,
-								  fileMaker,
-								  saveFolder,
-								  compress
-								  ));
+	QFuture<QString> fileMakerFuture = QtConcurrent::run([fileMaker, saveFolder, compress, streamSessionName]()
+	{
+		BackgroundTask task("Saving " + streamSessionName);
+		return fileMaker->writeToNewFolder(saveFolder, compress);
+	});
 	QFutureWatcher<QString>* fileMakerFutureWatcher = new QFutureWatcher<QString>();
     connect(fileMakerFutureWatcher, SIGNAL(finished()), this, SLOT(fileMakerWriteFinished()));
 	fileMakerFutureWatcher->setFuture(fileMakerFuture);

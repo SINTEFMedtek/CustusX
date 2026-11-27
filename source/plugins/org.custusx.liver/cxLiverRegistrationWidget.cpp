@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxLiverRegistrationWidget.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -63,6 +64,15 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	}
 	mType->setToolTip("Rigid: the liver surfaces are registered (ICP). Deformable: then Elastix registers inside the livers, "
 					  "and adds a deformed copy of each volume");
+	mDeformSegmentations = new QCheckBox("Also deform the segmentations");
+	mDeformSegmentations->setChecked(true);
+	mDeformSegmentations->setToolTip("Move the segmented structures of each volume with the deformable registration, "
+									 "into its deformed copy. This takes a few extra seconds per volume");
+	mDeformSegmentations->setEnabled(mType->currentData().toInt() == tDEFORMABLE);
+	connect(mType, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]()
+	{
+		mDeformSegmentations->setEnabled(mType->currentData().toInt() == tDEFORMABLE);
+	});
 	mRegisterButton = new QPushButton("Register");
 	mRegisterButton->setEnabled(this->isAvailable());
 	mStatus = new QLabel();
@@ -100,6 +110,7 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	selectorLayout->setColumnStretch(1, 1);
 	QFormLayout* typeLayout = new QFormLayout();
 	typeLayout->addRow("Registration", mType);
+	typeLayout->addRow("", mDeformSegmentations);
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(help);
 	layout->addLayout(selectorLayout);
@@ -230,6 +241,7 @@ void LiverRegistrationWidget::registerVolumes(ImagePtr fixed, std::vector<ImageP
 	else
 	{
 		this->setBusy(true, "Registering");
+		mRunner->setDeformSegmentations(mDeformSegmentations->isChecked());
 		mRunner->start(mFixed, mMoving, mDeformable);
 	}
 }
@@ -247,6 +259,7 @@ void LiverRegistrationWidget::onSegmentationFinished()
 		else
 		{
 			this->setBusy(true, "Registering");
+			mRunner->setDeformSegmentations(mDeformSegmentations->isChecked());
 			mRunner->start(mFixed, mMoving, mDeformable);
 		}
 	}

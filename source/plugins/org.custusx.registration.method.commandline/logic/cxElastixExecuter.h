@@ -62,6 +62,8 @@ public:
 				  QStringList parameterfiles);
 	void setMasks(QString fixedMask, QString movingMask); ///< Mask image files for the next registrations, or empty for no mask
 	QString getLastOutdir() const { return mLastOutdir; }
+	QString getTransformixApplication() const; ///< Next to the Elastix executable of the last registration
+	void setProcessEnvironment(QProcess *process); ///< Lets the Elastix and Transformix executables find their libraries
 	void setStartFromCenters(bool on); ///< Start by moving the volume centers together (default), or from the current positions
 	bool runTransformix(ImagePtr deformImage);
 	virtual void execute();
@@ -124,7 +126,6 @@ private:
 	 */
 	Transform3D getFileTransform_ddMd(DataPtr volume);
 
-	void setProcessEnvironment(QProcess *process);
 	QString createTransformixCommandLine(QString elastixApplication, QString outdir, QStringList parameterfiles);
 	void updateProcessName(bool transformix = false);
 //	QString changeInitialTransformsFromParametersFile(QString transformParametersFile, QString initTransformFilename);

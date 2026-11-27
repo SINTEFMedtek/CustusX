@@ -59,7 +59,8 @@ private:
 	enum Stage {sNONE, sREGISTRATION, sSEGMENTATION};
 	void import(bool fromUSB);
 	void onImported(Imported imported);
-	void startFinalSegmentation();
+	void startSegmentation();
+	void startRegistration();
 	void finish(QString text);
 	bool isBusy() const;
 	void raiseOwnDockWidget();

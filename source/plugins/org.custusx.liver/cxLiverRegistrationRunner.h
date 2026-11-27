@@ -18,6 +18,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QObject>
 #include <QStringList>
 #include <QFutureWatcher>
+#include <QProcess>
 #include "cxForwardDeclarations.h"
 #include "vtkForwardDeclarations.h"
 #include "cxTransform3D.h"
@@ -26,6 +27,7 @@ namespace cx
 {
 typedef std::shared_ptr<class ElastixManager> ElastixManagerPtr;
 typedef std::shared_ptr<class RegServices> RegServicesPtr;
+class BackgroundTask;
 
 /**
  * Registers the volumes of a liver exam to one fixed volume, one after another, using their
@@ -56,6 +58,10 @@ public:
 	static QString findElastixError(QString logFile); ///< The error description in an Elastix log, if any
 	static bool writeMaskHeader(QString imageFile, QString maskFile); ///< The header of the image file, which holds the image's current position after each patient save
 
+	static std::vector<MeshPtr> findSegmentations(PatientModelServicePtr patient, ImagePtr image); ///< The meshes of the image, not deformed copies
+	static std::vector<QString> findPreviousDeformedCopies(PatientModelServicePtr patient, ImagePtr moving, ImagePtr keep); ///< Deformed copies of moving and their meshes, except keep
+
+	void setDeformSegmentations(bool on); ///< Also deform the segmentations of each volume into the deformed copy
 	void start(ImagePtr fixed, std::vector<ImagePtr> moving, bool deformable); ///< Registers each moving volume, with the volumes below it
 	bool isRunning() const;
 
@@ -87,7 +93,19 @@ private:
 		double distanceAfter = 0;
 		bool masksWritten = true;
 	};
+	struct MeshJob
+	{
+		vtkPolyDataPtr polyData;
+		Transform3D field_M_mesh = Transform3D::Identity();
+	};
 	static Result compute(Job job);
+	static std::vector<vtkPolyDataPtr> deformMeshes(QString fieldFile, std::vector<MeshJob> jobs, Transform3D output_M_field);
+	bool startTransformix(ImagePtr deformed);
+	void onTransformixFinished();
+	void onMeshesDeformed();
+	void replacePreviousCopies(ImagePtr deformed);
+	void removeElastixResultImages();
+	void removeMasks();
 	void runNext();
 	bool startJob(ImagePtr moving);
 	MaskJob createMaskJob(ImagePtr image, MeshPtr liver);
@@ -112,6 +130,15 @@ private:
 	Vector3D mLiverCenterBefore_r = Vector3D::Zero();
 	QFutureWatcher<Result>* mWatcher;
 	QStringList mPreviousParameterFiles;
+	std::shared_ptr<BackgroundTask> mBackgroundTask;
+	bool mDeformSegmentations = false;
+	Transform3D mFixedFile_ddMd = Transform3D::Identity();
+	Transform3D mMovingFile_ddMd = Transform3D::Identity();
+	QProcess* mTransformix;
+	QFutureWatcher<std::vector<vtkPolyDataPtr> >* mMeshWatcher;
+	std::vector<MeshPtr> mMeshesToDeform;
+	ImagePtr mDeformedVolume;
+	QString mFieldFolder;
 };
 
 } /* namespace cx */

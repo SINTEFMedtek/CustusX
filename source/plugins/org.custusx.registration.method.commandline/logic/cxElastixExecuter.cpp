@@ -156,6 +156,15 @@ bool ElastixExecuter::runTransformix(ImagePtr deformImage)
 	return true;
 }
 
+QString ElastixExecuter::getTransformixApplication() const
+{
+	QString retval = QFileInfo(mElastiXApplication).absolutePath() + "/transformix";
+#ifdef WIN32
+	retval += ".exe";
+#endif
+	return retval;
+}
+
 void ElastixExecuter::setProcessEnvironment(QProcess* process)
 {
 #ifdef Q_OS_LINUX

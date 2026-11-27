@@ -119,6 +119,7 @@ cx_add_class_qt_moc(cxResource_SOURCE
   settings/cxWorkflowState
 
   algorithms/cxTimedAlgorithm.h
+  algorithms/cxBackgroundTasks.h
   algorithms/cxThreadedTimedAlgorithm.h
   algorithms/cxCompositeTimedAlgorithm.h
 
@@ -231,6 +232,7 @@ cx_add_class(cxResource_SOURCE
   algorithms/cxBinaryThinning3D
   algorithms/cxImageAlgorithms
   algorithms/cxTimedAlgorithm
+  algorithms/cxBackgroundTasks
   algorithms/cxThreadedTimedAlgorithm
   algorithms/cxCompositeTimedAlgorithm
 
