@@ -68,7 +68,7 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	}
 	mType->setToolTip("Rigid: the liver surfaces are registered (ICP). Deformable: then Elastix registers inside the livers, "
 					  "and adds a deformed copy of each volume");
-	mDeformSegmentations = new QCheckBox("Deform the segmentations too");
+	mDeformSegmentations = new QCheckBox("Deform segmentations");
 	mDeformSegmentations->setChecked(settings()->value("Liver/deformSegmentations", true).toBool());
 	connect(mDeformSegmentations, &QCheckBox::toggled, this, [](bool on) { settings()->setValue("Liver/deformSegmentations", on); });
 	mDeformSegmentations->setToolTip("Move the segmented structures of each volume with the deformable registration, "

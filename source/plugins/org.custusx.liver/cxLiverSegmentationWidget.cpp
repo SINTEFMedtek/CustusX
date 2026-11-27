@@ -60,11 +60,11 @@ LiverSegmentationWidget::LiverSegmentationWidget(VisServicesPtr services, QWidge
 	connect(mRunner.get(), &LiverSegmentationRunner::progressChanged, this, &LiverSegmentationWidget::onProgressChanged);
 	connect(mRunner.get(), &LiverSegmentationRunner::allFinished, this, &LiverSegmentationWidget::onAllFinished);
 
-	mImageSelector->setValueName("Volume 1 (Active)");
+	mImageSelector->setValueName("Volume 1");
 	mImageSelector->setHelp("The active CT or MR volume to segment");
 	connect(mImageSelector.get(), &SelectDataStringPropertyBase::dataChanged, this, &LiverSegmentationWidget::updateRunButtonState);
 
-	mImageSelector2->setValueName("Volume 2 (optional)");
+	mImageSelector2->setValueName("Volume 2");
 	mImageSelector2->setHelp("An optional second CT or MR volume to run the same filters against");
 	connect(mImageSelector2.get(), &SelectDataStringPropertyBase::dataChanged, this, &LiverSegmentationWidget::updateRunButtonState);
 
@@ -119,7 +119,7 @@ QString LiverSegmentationWidget::filterLabel(FilterKind filter)
 	case fkLiverPancreas: return "Liver and Pancreas";
 	case fkLiverVessels:  return "Liver Vessels";
 	case fkLiverLesions:  return "Liver Lesions";
-	case fkLiverSegments: return "Liver Segments (Couinaud)";
+	case fkLiverSegments: return "Liver Segments";
 	}
 	return "";
 }
@@ -160,6 +160,7 @@ QGroupBox* LiverSegmentationWidget::buildSegmentationGroup()
 	mCheckBoxLiverVessels = new QCheckBox(filterLabel(fkLiverVessels));
 	mCheckBoxLiverLesions = new QCheckBox(filterLabel(fkLiverLesions));
 	mCheckBoxLiverSegments = new QCheckBox(filterLabel(fkLiverSegments));
+	mCheckBoxLiverSegments->setToolTip("The eight Couinaud segments of the liver");
 	mCheckBoxLiverPancreas->setChecked(true);
 	mCheckBoxLiverLesions->setChecked(true);
 	mCheckBoxSelectAll = new QCheckBox("Select all");

@@ -27,7 +27,7 @@ Check the selection, select more series if you want, and press **Import** in the
 With **Fully automated** checked, the selected series are imported as soon as all are read, and
 the registration and segmentation follow without waiting for the user.
 
-With **Run segmentation after import** checked, the Segmentation tab first runs the checked
+With **Segment after import** checked, the Segmentation tab first runs the checked
 segmentation filters on the best CT and the best MR. Stopping the segmentation stops the import's
 registration too.
 
@@ -41,15 +41,17 @@ liver is segmented in the volumes where it is still missing. Then:
   the liver surface of the best CT (ICP). This is independent of the modality, and fast once the
   livers are segmented.
 * **Rigid + deformable** - after the surface registration, Elastix registers
-  each volume rigidly and then deformably (B-spline) inside masks made from the segmented livers,
-  grown by 10 mm, starting from the surface registration. This adds a deformed copy of each
-  registered volume, named like the volume with "nl" at the end. The parameter files are
-  p_Liver_Rigid.txt and p_Liver_BSpline.txt in the Elastix configuration folder. This option needs
+  each volume deformably (B-spline) inside masks made from the segmented livers, grown by 10 mm,
+  starting from the surface registration. This adds a deformed copy of each registered volume,
+  named like the volume with "nl" at the end. The parameter file is p_Liver_BSpline.txt in the
+  Elastix configuration folder. This option needs
   Elastix, installed or set in the Elastix registration widget. A new deformable registration of a
-  volume replaces its previous deformed copy. With **Deform the segmentations too** checked on the
+  volume replaces its previous deformed copy. With **Deform segmentations** checked on the
   Registration tab, the segmented structures of each volume are deformed too, and added under the
   deformed copy. This takes a few extra seconds per volume: Transformix writes the deformation on a
-  3 mm grid, and each mesh point is moved by it, so the segmentation is not run again. The
+  3 mm grid, and each mesh point is moved by it, so the segmentation is not run again. The result
+on the Registration tab then shows the mean distance between the deformed liver and the liver of
+the fixed volume. The
   temporary files of the registration (masks, deformation fields and result images) are removed.
 
 Each MR series is registered by itself, as liver MR series are often acquired in different

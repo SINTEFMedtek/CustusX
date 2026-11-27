@@ -416,7 +416,7 @@ TEST_CASE("LiverRegistrationRunner: every MR series and the top CT of each other
 
 TEST_CASE("LiverRegistrationRunner: the liver parameter files exist", "[unit][plugins][org.custusx.liver]")
 {
-	REQUIRE(cx::LiverRegistrationRunner::getParameterFiles().size() == 2);
+	REQUIRE(cx::LiverRegistrationRunner::getParameterFiles().size() == 1);
 	for (QString file : cx::LiverRegistrationRunner::getParameterFiles())
 	{
 		INFO(file.toStdString());

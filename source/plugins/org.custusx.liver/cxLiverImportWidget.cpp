@@ -95,7 +95,7 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	mFullyAutomated = new QCheckBox("Fully automated");
 	mFullyAutomated->setChecked(settings()->value("Liver/importFullyAutomated", false).toBool());
 	mFullyAutomated->setToolTip("Import the selected series as soon as all are read, without waiting for Import to be pressed in the Import widget");
-	mRunSegmentation = new QCheckBox("Run segmentation after import");
+	mRunSegmentation = new QCheckBox("Segment after import");
 	mRunSegmentation->setChecked(settings()->value("Liver/importRunSegmentation", true).toBool());
 	mRunSegmentation->setToolTip("Run the checked filters of the Segmentation tab on the best CT, and the best MR if any, before the registration");
 	mStatus = new QLabel();

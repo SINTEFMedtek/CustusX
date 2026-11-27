@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <algorithm>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -155,23 +156,17 @@ LiverVisibilityWidget::LiverVisibilityWidget(VisServicesPtr services, QWidget* p
 	connect(mServices->view().get(), &ViewService::activeViewChanged, this, &LiverVisibilityWidget::connectToActiveGroup);
 	connect(mServices->view().get(), &ViewService::activeLayoutChanged, this, &LiverVisibilityWidget::connectToActiveGroup);
 
-	QHBoxLayout* buttons = new QHBoxLayout();
-	buttons->addWidget(sideBySideButton);
-	buttons->addWidget(showAllButton);
-	buttons->addWidget(hideAllButton);
-	buttons->addStretch();
-	QHBoxLayout* options = new QHBoxLayout();
-	options->addWidget(mChooseLayout);
-	options->addWidget(mDataText);
-	QHBoxLayout* deformedRow = new QHBoxLayout();
-	deformedRow->addWidget(mDeformedCheck);
-	deformedRow->addStretch();
-	options->addStretch();
+	QGridLayout* buttons = new QGridLayout();
+	buttons->addWidget(sideBySideButton, 0, 0);
+	buttons->addWidget(mChooseLayout, 0, 1);
+	buttons->addWidget(showAllButton, 1, 0);
+	buttons->addWidget(hideAllButton, 1, 1);
+	buttons->setColumnStretch(2, 1);
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(mViewGroupLabel);
 	layout->addLayout(buttons);
-	layout->addLayout(options);
-	layout->addLayout(deformedRow);
+	layout->addWidget(mDataText);
+	layout->addWidget(mDeformedCheck);
 	layout->addWidget(mTree, 1);
 	layout->addWidget(mMessage);
 	this->connectToActiveGroup();
@@ -271,7 +266,7 @@ void LiverVisibilityWidget::connectToActiveGroup()
 		}
 	}
 	int index = mServices->view()->getActiveGroupId();
-	mViewGroupLabel->setText(QString("Shown in the active view group (%1)").arg(index >= 0 ? index : 0));
+	mViewGroupLabel->setText(QString("Active view group: %1").arg(index >= 0 ? index : 0));
 	this->updateChecks();
 }
 

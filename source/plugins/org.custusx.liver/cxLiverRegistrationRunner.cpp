@@ -133,7 +133,7 @@ QString LiverRegistrationRunner::findElastix()
 
 QStringList LiverRegistrationRunner::getParameterFiles()
 {
-	return QStringList() << "elastix/par/p_Liver_Rigid.txt" << "elastix/par/p_Liver_BSpline.txt";
+	return QStringList() << "elastix/par/p_Liver_BSpline.txt";
 }
 
 std::vector<ImagePtr> LiverRegistrationRunner::findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes)
@@ -533,7 +533,6 @@ bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 		this->getElastixManager()->getExecuter()->setMasks(this->getMaskFile(mFixed), this->getMaskFile(moving));
 		mServices->registration()->setFixedData(mFixed);
 		mServices->registration()->setMovingData(moving);
-		mLiverCenterBefore_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
 		mElastixRunning = true;
 		emit progress(QString("Deformable registration of %1 with Elastix (%2 of %3)").arg(moving->getName()).arg(mTotal - int(mQueue.size())).arg(mTotal));
 		emit stepChanged(0, 0);
@@ -552,12 +551,10 @@ void LiverRegistrationRunner::onElastixFinished()
 	{
 		mElastixRunning = false;
 		mElastixManager->getExecuter()->setMasks(QString(), QString());
-		Vector3D liverCenter_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
 		ImagePtr deformed = mElastixManager->getLastNonlinearImage();
 		bool newCopy = deformed && deformed->getUid().startsWith(mMoving->getUid() + "_nl");
 		QString error = findElastixError(mElastixManager->getExecuter()->getLastOutdir() + "/elastix.log");
-		QString summary = newCopy ? QString("%1: Elastix moved the liver %2 mm rigidly, and deformed it in the copy %3")
-									.arg(mMoving->getName()).arg((liverCenter_r - mLiverCenterBefore_r).norm(), 0, 'f', 1).arg(deformed->getName())
+		QString summary = newCopy ? QString("%1: Elastix deformed it inside the liver, in the copy %2").arg(mMoving->getName(), deformed->getName())
 								  : QString("%1: Elastix failed%2").arg(mMoving->getName(), error.isEmpty() ? QString() : ": " + error);
 		if (newCopy)
 		{
@@ -662,7 +659,17 @@ void LiverRegistrationRunner::onMeshesDeformed()
 		mesh->get_rMd_History()->setParentSpace(mDeformedVolume->getUid());
 		mServices->patient()->insertData(mesh);
 	}
-	QString summary = ok ? QString("%1: deformed %2 segmentations into %3").arg(mMoving->getName()).arg(deformed.size()).arg(mDeformedVolume->getName())
+	MeshPtr fixedLiver = findLiverMesh(mServices->patient(), mFixed);
+	double liverDistance = -1;
+	for (unsigned i = 0; ok && fixedLiver && (i < deformed.size()); ++i)
+	{
+		if (mMeshesToDeform[i]->getOrganType() == otLIVER)
+		{
+			liverDistance = meanSurfaceDistance(transformPolyData(deformed[i], mFixed->get_rMd()), getLiverInRefSpace(fixedLiver));
+		}
+	}
+	QString distance = (liverDistance >= 0) ? QString(", mean liver surface distance %1 mm").arg(liverDistance, 0, 'f', 1) : QString();
+	QString summary = ok ? QString("%1: deformed %2 segmentations into %3%4").arg(mMoving->getName()).arg(deformed.size()).arg(mDeformedVolume->getName(), distance)
 						 : QString("%1: the segmentations could not be deformed").arg(mMoving->getName());
 	if (ok)
 	{

@@ -127,7 +127,6 @@ private:
 	bool mElastixRunning = false;
 	ImagePtr mMoving;
 	MeshPtr mMovingLiver;
-	Vector3D mLiverCenterBefore_r = Vector3D::Zero();
 	QFutureWatcher<Result>* mWatcher;
 	QStringList mPreviousParameterFiles;
 	std::shared_ptr<BackgroundTask> mBackgroundTask;

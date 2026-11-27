@@ -1,5 +1,6 @@
 // Deformable B-spline registration of a liver volume to another liver volume (CT to CT, MR to CT,
-// MR to MR), inside liver masks, after p_Liver_Rigid.txt. Mattes mutual information works across
+// MR to MR), inside liver masks, starting from the rigid registration of the liver surfaces. A rigid
+// Elastix step is not used, as it moved well matched livers away. Mattes mutual information works across
 // modalities, and the bending energy penalty keeps the deformation smooth.
 
 (FixedInternalImagePixelType "float")
