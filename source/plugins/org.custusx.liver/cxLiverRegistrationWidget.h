@@ -56,6 +56,7 @@ public:
 signals:
 	void registrationStarted();
 	void finished();
+	void resultReady(std::vector<ImagePtr> volumes, bool deformed); ///< The fixed and registered volumes, after a registration started here
 
 private slots:
 	void registerClicked();
@@ -82,6 +83,7 @@ private:
 	ImagePtr mFixed;
 	std::vector<ImagePtr> mMoving;
 	bool mDeformable = false;
+	bool mStartedHere = false;
 	bool mSegmentingLivers = false;
 	bool mBusy = false;
 };

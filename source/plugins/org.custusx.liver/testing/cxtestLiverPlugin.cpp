@@ -295,6 +295,14 @@ TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmen
 	CHECK(cx::LiverVisibilityWidget::findCounterpart(mrLiverDeformed, exam[2], false) == mrLiver);
 	CHECK_FALSE(cx::LiverVisibilityWidget::findCounterpart(mrLesions, exam[2], true));
 
+	CHECK(cx::LiverVisibilityWidget::isOverviewStructure(mrLiver));
+	CHECK(cx::LiverVisibilityWidget::isOverviewStructure(mrLesions));
+	CHECK_FALSE(cx::LiverVisibilityWidget::isLiverSegment(mrLiver));
+	QList<cx::ORGAN_TYPE> segmentTypes = cx::LiverSegmentationWidget::organTypesFor(cx::LiverSegmentationWidget::fkLiverSegments);
+	REQUIRE_FALSE(segmentTypes.isEmpty());
+	cx::MeshPtr segment = createMockMesh(patient, "mr_segment", segmentTypes.first(), mr);
+	CHECK(cx::LiverVisibilityWidget::isLiverSegment(segment));
+	CHECK_FALSE(cx::LiverVisibilityWidget::isOverviewStructure(segment));
 	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver", "MR") == "Liver");
 	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver nl", "MR") == "Liver nl");
 	CHECK(cx::LiverVisibilityWidget::getShortName("CT_Liver", "MR") == "CT_Liver");
@@ -321,7 +329,8 @@ TEST_CASE("LiverVisibilityWidget: side by side puts each volume in the next view
 	CHECK(cx::LiverVisibilityWidget::chooseLayout(1).isEmpty());
 	CHECK(cx::LiverVisibilityWidget::chooseLayout(2) == "LAYOUT_ORTHOGONAL_3DACS_x2");
 	CHECK(cx::LiverVisibilityWidget::chooseLayout(3) == "LAYOUT_ORTHOGONAL_3DACS_x3");
-	CHECK(cx::LiverVisibilityWidget::chooseLayout(5) == "LAYOUT_ORTHOGONAL_3DACS_x3");
+	CHECK(cx::LiverVisibilityWidget::chooseLayout(4) == "LAYOUT_ORTHOGONAL_ACS_x4");
+	CHECK(cx::LiverVisibilityWidget::chooseLayout(6) == "LAYOUT_ORTHOGONAL_ACS_x4");
 }
 
 TEST_CASE("LiverImportWidget: the new CT and MR volumes, and the best of each, are found after an import", "[unit][plugins][org.custusx.liver]")

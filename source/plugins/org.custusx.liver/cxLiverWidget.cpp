@@ -34,7 +34,15 @@ LiverWidget::LiverWidget(VisServicesPtr services, RegServicesPtr regServices, QW
 	mTabWidget->addTab(import, "Import");
 	mTabWidget->addTab(registration, "Registration");
 	mTabWidget->addTab(segmentation, "Segmentation");
-	mTabWidget->addTab(new LiverVisibilityWidget(services), "Visibility");
+	LiverVisibilityWidget* visibility = new LiverVisibilityWidget(services);
+	mTabWidget->addTab(visibility, "Visibility");
+	std::function<void(std::vector<ImagePtr>, bool)> present = [this, visibility](std::vector<ImagePtr> volumes, bool deformed)
+	{
+		mTabWidget->setCurrentWidget(visibility);
+		visibility->present(volumes, deformed);
+	};
+	connect(import, &LiverImportWidget::resultReady, this, present);
+	connect(registration, &LiverRegistrationWidget::resultReady, this, present);
 
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(mTabWidget);

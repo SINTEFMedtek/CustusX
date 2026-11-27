@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxLiverImportWidget.h"
 
+#include <algorithm>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
@@ -28,6 +29,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLiverRegistrationRunner.h"
 #include "cxLiverSegmentationWidget.h"
 #include "cxLiverRegistrationWidget.h"
+#include "cxSettings.h"
 #include <QStandardItemModel>
 
 namespace cx
@@ -56,13 +58,17 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	usbButton->setToolTip("Read all connected USB sticks");
 
 	mRegistrationType = new QComboBox();
-	mRegistrationType->addItem("No registration", rtNONE);
-	mRegistrationType->addItem("Rigid, by the liver surfaces", rtRIGID);
-	mRegistrationType->addItem("Rigid and deformable, inside the liver", rtDEFORMABLE);
-	mRegistrationType->setCurrentIndex(rtRIGID);
+	mRegistrationType->addItem("None", rtNONE);
+	mRegistrationType->addItem("Rigid", rtRIGID);
+	mRegistrationType->addItem("Rigid + deformable", rtDEFORMABLE);
+	mRegistrationType->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	mRegistrationType->setMinimumContentsLength(8);
+	bool deformableAvailable = mRegistration && mRegistration->isDeformableAvailable();
+	int savedType = settings()->value("Liver/importRegistrationType", rtRIGID).toInt();
+	mRegistrationType->setCurrentIndex(((savedType == rtDEFORMABLE) && !deformableAvailable) ? rtRIGID : std::max(0, std::min(savedType, int(rtDEFORMABLE))));
 	mRegistrationType->setEnabled(mRegistration && mRegistration->isAvailable());
 	QStandardItemModel* model = qobject_cast<QStandardItemModel*>(mRegistrationType->model());
-	if (model && !(mRegistration && mRegistration->isDeformableAvailable()))
+	if (model && !deformableAvailable)
 	{
 		model->item(rtDEFORMABLE)->setEnabled(false);
 		model->item(rtDEFORMABLE)->setToolTip("Elastix was not found. Install Elastix, or set its executable in the Elastix registration widget");
@@ -70,13 +76,20 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	mRegistrationType->setToolTip("Each MR series, and each other CT exam, is registered to the best CT: rigidly by the segmented liver "
 								  "surfaces, and then optionally with Elastix inside the livers, which adds a deformed copy of each volume");
 	mFullyAutomated = new QCheckBox("Fully automated");
+	mFullyAutomated->setChecked(settings()->value("Liver/importFullyAutomated", false).toBool());
 	mFullyAutomated->setToolTip("Import the selected series as soon as all are read, without waiting for Import to be pressed in the Import widget");
 	mRunSegmentation = new QCheckBox("Run segmentation after import");
-	mRunSegmentation->setChecked(true);
+	mRunSegmentation->setChecked(settings()->value("Liver/importRunSegmentation", true).toBool());
 	mRunSegmentation->setToolTip("Run the checked filters of the Segmentation tab on the best CT, and the best MR if any, before the registration");
 	mStatus = new QLabel();
 	mStatus->setWordWrap(true);
 
+	connect(mRegistrationType, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]()
+	{
+		settings()->setValue("Liver/importRegistrationType", mRegistrationType->currentData().toInt());
+	});
+	connect(mFullyAutomated, &QCheckBox::toggled, this, [](bool on) { settings()->setValue("Liver/importFullyAutomated", on); });
+	connect(mRunSegmentation, &QCheckBox::toggled, this, [](bool on) { settings()->setValue("Liver/importRunSegmentation", on); });
 	connect(folderButton, &QPushButton::clicked, this, [this]() { this->import(false); });
 	connect(usbButton, &QPushButton::clicked, this, [this]() { this->import(true); });
 	if (mRegistration)
@@ -212,7 +225,7 @@ void LiverImportWidget::startRegistration()
 	}
 	else
 	{
-		this->finish(segmented ? "Imported and segmented" : "Imported");
+		this->finish(segmented ? "Imported and segmented" : "Imported", true);
 	}
 }
 
@@ -220,12 +233,13 @@ void LiverImportWidget::onRegistrationFinished()
 {
 	if (mStage == sREGISTRATION)
 	{
-		this->finish(mRunSegmentation->isChecked() ? "Imported, segmented and registered" : "Imported and registered");
+		this->finish(mRunSegmentation->isChecked() ? "Imported, segmented and registered" : "Imported and registered", true);
 	}
 }
 
-void LiverImportWidget::finish(QString text)
+void LiverImportWidget::finish(QString text, bool done)
 {
+	bool registered = (mStage == sREGISTRATION);
 	mStage = sNONE;
 	QStringList names;
 	for (const ImagePtr& volume : mImported.volumes)
@@ -233,6 +247,13 @@ void LiverImportWidget::finish(QString text)
 		names << volume->getName();
 	}
 	mStatus->setText(names.isEmpty() ? text : QString("%1: %2").arg(text, names.join(", ")));
+	ImagePtr fixed = mImported.ct ? mImported.ct : mImported.mr;
+	if (done && fixed)
+	{
+		std::vector<ImagePtr> volumes = LiverRegistrationRunner::findVolumesToRegister(fixed, mImported.volumes);
+		volumes.insert(volumes.begin(), fixed);
+		emit resultReady(volumes, registered && (mRegistrationType->currentData().toInt() == rtDEFORMABLE));
+	}
 }
 
 LiverImportWidget::Imported LiverImportWidget::findImported(const std::map<QString, DataPtr>& before, const std::map<QString, DataPtr>& after)

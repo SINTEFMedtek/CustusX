@@ -64,12 +64,16 @@ public:
 	static std::vector<int> getOverviewGroups(const LayoutData& layout); ///< The view groups of the layout with only 3D views
 	static QString chooseLayout(int volumes); ///< A layout for this many volumes side by side, empty to keep the current
 	static std::vector<int> assignViewGroups(int volumes, std::vector<int> groups); ///< The group of each volume, -1 when there are too few groups
+	static bool isLiverSegment(MeshPtr mesh); ///< Couinaud segments are grouped in the list
+	static bool isOverviewStructure(MeshPtr mesh); ///< Liver, pancreas and lesions, shown in 3D for side by side
+	void present(std::vector<ImagePtr> volumes, bool deformed); ///< Side by side, with the deformed copies if deformed
 	static QString getShortName(QString name, QString prefix); ///< The name without the volume name in front
 	static DataPtr findCounterpart(DataPtr data, const LiverExamEntry& entry, bool deformed); ///< The same data in the original or deformed version, if any
 
 private:
 	void rebuild();
 	void updateChecks();
+	void updateGroupChecks();
 	void connectToActiveGroup();
 	void onItemChanged(QTreeWidgetItem* item);
 	void setVersion(const LiverExamEntry& entry, bool deformed);
@@ -89,6 +93,7 @@ private:
 	QLabel* mMessage;
 	QCheckBox* mDeformedCheck;
 	QCheckBox* mChooseLayout;
+	QCheckBox* mDataText;
 	QTreeWidget* mTree;
 	std::vector<LiverExamEntry> mExam;
 	std::map<QString, bool> mUseDeformed;

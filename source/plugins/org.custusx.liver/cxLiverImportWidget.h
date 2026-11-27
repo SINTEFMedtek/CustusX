@@ -51,6 +51,9 @@ public:
 	};
 	static Imported findImported(const std::map<QString, DataPtr>& before, const std::map<QString, DataPtr>& after);
 
+signals:
+	void resultReady(std::vector<ImagePtr> volumes, bool deformed); ///< The fixed and registered volumes, when the import processing is done
+
 private slots:
 	void onImportFinished();
 	void onSegmentationFinished();
@@ -61,7 +64,7 @@ private:
 	void onImported(Imported imported);
 	void startSegmentation();
 	void startRegistration();
-	void finish(QString text);
+	void finish(QString text, bool done = false);
 	bool isBusy() const;
 	void raiseOwnDockWidget();
 	QWidget* getImportWidget() const;

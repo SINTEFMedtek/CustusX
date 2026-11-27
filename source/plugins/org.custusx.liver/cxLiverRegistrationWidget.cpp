@@ -31,6 +31,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxSelectDataStringProperty.h"
 #include "cxLiverRegistrationRunner.h"
 #include "cxLiverSegmentationWidget.h"
+#include "cxSettings.h"
 
 namespace cx
 {
@@ -54,8 +55,11 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	mVolumes = new QListWidget();
 	mVolumes->setToolTip("The volumes to register. Each is registered by itself, with the volumes below it");
 	mType = new QComboBox();
-	mType->addItem("Rigid, by the liver surfaces", tRIGID);
-	mType->addItem("Rigid and deformable, inside the liver", tDEFORMABLE);
+	mType->addItem("Rigid", tRIGID);
+	mType->addItem("Rigid + deformable", tDEFORMABLE);
+	mType->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	mType->setMinimumContentsLength(8);
+	mType->setCurrentIndex(settings()->value("Liver/registrationType", tRIGID).toInt() == tDEFORMABLE ? 1 : 0);
 	QStandardItemModel* model = qobject_cast<QStandardItemModel*>(mType->model());
 	if (model && !this->isDeformableAvailable())
 	{
@@ -64,14 +68,16 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	}
 	mType->setToolTip("Rigid: the liver surfaces are registered (ICP). Deformable: then Elastix registers inside the livers, "
 					  "and adds a deformed copy of each volume");
-	mDeformSegmentations = new QCheckBox("Also deform the segmentations");
-	mDeformSegmentations->setChecked(true);
+	mDeformSegmentations = new QCheckBox("Deform the segmentations too");
+	mDeformSegmentations->setChecked(settings()->value("Liver/deformSegmentations", true).toBool());
+	connect(mDeformSegmentations, &QCheckBox::toggled, this, [](bool on) { settings()->setValue("Liver/deformSegmentations", on); });
 	mDeformSegmentations->setToolTip("Move the segmented structures of each volume with the deformable registration, "
 									 "into its deformed copy. This takes a few extra seconds per volume");
 	mDeformSegmentations->setEnabled(mType->currentData().toInt() == tDEFORMABLE);
 	connect(mType, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]()
 	{
 		mDeformSegmentations->setEnabled(mType->currentData().toInt() == tDEFORMABLE);
+		settings()->setValue("Liver/registrationType", mType->currentData().toInt());
 	});
 	mRegisterButton = new QPushButton("Register");
 	mRegisterButton->setEnabled(this->isAvailable());
@@ -110,13 +116,13 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	selectorLayout->setColumnStretch(1, 1);
 	QFormLayout* typeLayout = new QFormLayout();
 	typeLayout->addRow("Registration", mType);
-	typeLayout->addRow("", mDeformSegmentations);
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(help);
 	layout->addLayout(selectorLayout);
 	layout->addWidget(new QLabel("Volumes to register:"));
 	layout->addWidget(mVolumes, 1);
 	layout->addLayout(typeLayout);
+	layout->addWidget(mDeformSegmentations);
 	layout->addWidget(mRegisterButton);
 	layout->addWidget(mStatus);
 	layout->addWidget(mProgress);
@@ -201,6 +207,7 @@ void LiverRegistrationWidget::registerClicked()
 	if (fixed && !moving.empty() && !mBusy)
 	{
 		this->registerVolumes(fixed, moving, Type(mType->currentData().toInt()));
+		mStartedHere = true;
 	}
 	else
 	{
@@ -210,6 +217,7 @@ void LiverRegistrationWidget::registerClicked()
 
 void LiverRegistrationWidget::registerVolumes(ImagePtr fixed, std::vector<ImagePtr> moving, Type type)
 {
+	mStartedHere = false;
 	mFixed = fixed;
 	mMoving = moving;
 	mDeformable = (type == tDEFORMABLE) && this->isDeformableAvailable();
@@ -269,6 +277,13 @@ void LiverRegistrationWidget::onRegistrationFinished()
 {
 	this->setBusy(false, QString("Registered %1 volumes to %2").arg(mMoving.size()).arg(mFixed ? mFixed->getName() : QString()));
 	emit finished();
+	if (mStartedHere && mFixed)
+	{
+		std::vector<ImagePtr> volumes = mMoving;
+		volumes.insert(volumes.begin(), mFixed);
+		emit resultReady(volumes, mDeformable);
+	}
+	mStartedHere = false;
 }
 
 void LiverRegistrationWidget::setBusy(bool busy, QString status)

@@ -25,20 +25,22 @@ With **Run segmentation after import** checked, the Segmentation tab first runs 
 segmentation filters on the best CT and the best MR. Stopping the segmentation stops the import's
 registration too.
 
+The choices on the Import and Registration tabs are remembered.
+
 **Registration** then registers the imported volumes to the best CT by their livers. First the
 liver is segmented in the volumes where it is still missing. Then:
 
-* **No registration** - the volumes keep the position from DICOM.
-* **Rigid, by the liver surfaces** - the surface of each segmented liver is registered rigidly to
+* **None** - the volumes keep the position from DICOM.
+* **Rigid** - the surface of each segmented liver is registered rigidly to
   the liver surface of the best CT (ICP). This is independent of the modality, and fast once the
   livers are segmented.
-* **Rigid and deformable, inside the liver** - after the surface registration, Elastix registers
+* **Rigid + deformable** - after the surface registration, Elastix registers
   each volume rigidly and then deformably (B-spline) inside masks made from the segmented livers,
   grown by 10 mm, starting from the surface registration. This adds a deformed copy of each
   registered volume, named like the volume with "nl" at the end. The parameter files are
   p_Liver_Rigid.txt and p_Liver_BSpline.txt in the Elastix configuration folder. This option needs
   Elastix, installed or set in the Elastix registration widget. A new deformable registration of a
-  volume replaces its previous deformed copy. With **Also deform the segmentations** checked on the
+  volume replaces its previous deformed copy. With **Deform the segmentations too** checked on the
   Registration tab, the segmented structures of each volume are deformed too, and added under the
   deformed copy. This takes a few extra seconds per volume: Transformix writes the deformation on a
   3 mm grid, and each mesh point is moved by it, so the segmentation is not run again. The
@@ -119,12 +121,21 @@ with the structures segmented in it. Check a volume or a structure to show it.
 
 **Side by side** shows each volume with its segmentations in its own view
 group: the first volume in the first view group with 2D views, the next in the
-next, and so on, centered in the views. With **Choose layout** checked, it first
-switches to a layout for the number of volumes: 3D ACS x2 for two volumes, with
-the segmentations of both in the 3D view, and ACS x3 for three or more. Select
+next, and so on, centered in the views. View groups with only 3D views show the
+liver, pancreas and lesions of the first volume. With **Choose layout** checked,
+it first switches to a layout for the number of volumes: 3D ACS x2 for two
+volumes, ACS x3 for three and ACS x4 for four or more. Select
 volumes in the list (Ctrl or Shift and click) to show only those; with nothing
 selected, all volumes are shown. The Shown in column lists the view groups that
 show each item.
+
+When an import or a registration on the Registration tab is finished, the
+Visibility tab opens and shows the fixed volume and the registered volumes side
+by side, with the deformed copies after a deformable registration.
+
+The liver segments are grouped under Liver segments, which shows or hides all of
+them. **Data names** shows the names of the data in the views, the same as Show
+Data Text in the preferences.
 
 **Show all** shows the selected volumes, or all, with their segmentations in the
 active view group. **Hide all** hides all of them in all view groups.

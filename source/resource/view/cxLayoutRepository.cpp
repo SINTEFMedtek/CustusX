@@ -180,6 +180,7 @@ void LayoutRepository::addDefaults()
 	 3D ACS x1
 	 3D ACS x2
 	 ACS x3
+	 ACS x4
 
 	 RT______________
 
@@ -315,6 +316,16 @@ void LayoutRepository::addDefaults()
 		layout.setView(2, ptAXIAL, LayoutRegion(0, 2));
 		layout.setView(2, ptCORONAL, LayoutRegion(1, 2));
 		layout.setView(2, ptSAGITTAL, LayoutRegion(2, 2));
+		this->addDefault(layout);
+	}
+	{
+		LayoutData layout = LayoutData::create("LAYOUT_ORTHOGONAL_ACS_x4", "ACS x4", 3, 4);
+		for (int group = 0; group < 4; ++group)
+		{
+			layout.setView(group, ptAXIAL, LayoutRegion(0, group));
+			layout.setView(group, ptCORONAL, LayoutRegion(1, group));
+			layout.setView(group, ptSAGITTAL, LayoutRegion(2, group));
+		}
 		this->addDefault(layout);
 	}
 
