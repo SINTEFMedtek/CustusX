@@ -229,7 +229,24 @@ vtkImageDataPtr LiverRegistrationRunner::createMask(vtkImageDataPtr geometry, vt
 	return mask->GetOutput();
 }
 
-bool LiverRegistrationRunner::writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile)
+QString LiverRegistrationRunner::findElastixError(QString logFile)
+{
+	QFile log(logFile);
+	QStringList errors;
+	bool ok = log.open(QIODevice::ReadOnly | QIODevice::Text);
+	while (ok && !log.atEnd())
+	{
+		QString line = QString::fromUtf8(log.readLine()).trimmed();
+		if (line.startsWith("Description:"))
+		{
+			errors << line.mid(QString("Description:").size()).trimmed();
+		}
+	}
+	errors.removeDuplicates();
+	return errors.join(" ");
+}
+
+bool LiverRegistrationRunner::writeMaskHeader(QString imageFile, QString maskFile)
 {
 	QFile header(imageFile);
 	bool ok = header.open(QIODevice::ReadOnly | QIODevice::Text);
@@ -261,12 +278,21 @@ bool LiverRegistrationRunner::writeMask(QString imageFile, vtkImageDataPtr mask,
 		}
 	}
 	QFile maskHeader(maskFile);
-	QFile raw(QFileInfo(maskFile).absolutePath() + "/" + rawName);
-	ok = ok && maskHeader.open(QIODevice::WriteOnly | QIODevice::Text) && raw.open(QIODevice::WriteOnly);
+	ok = ok && maskHeader.open(QIODevice::WriteOnly | QIODevice::Text);
 	if (ok)
 	{
 		QTextStream stream(&maskHeader);
 		stream << lines.join("\n") << "\n";
+	}
+	return ok;
+}
+
+bool LiverRegistrationRunner::writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile)
+{
+	QFile raw(QFileInfo(maskFile).absolutePath() + "/" + QFileInfo(maskFile).completeBaseName() + ".raw");
+	bool ok = writeMaskHeader(imageFile, maskFile) && raw.open(QIODevice::WriteOnly);
+	if (ok)
+	{
 		qint64 size = mask->GetNumberOfPoints();
 		ok = raw.write(static_cast<const char*>(mask->GetScalarPointer()), size) == size;
 	}
@@ -436,15 +462,25 @@ void LiverRegistrationRunner::onJobFinished()
 
 bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 {
-	this->getElastixManager()->getExecuter()->setMasks(this->getMaskFile(mFixed), this->getMaskFile(moving));
-	mServices->registration()->setFixedData(mFixed);
-	mServices->registration()->setMovingData(moving);
-	mLiverCenterBefore_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
-	mElastixRunning = true;
-	emit progress(QString("Deformable registration of %1 with Elastix (%2 of %3)").arg(moving->getName()).arg(mTotal - int(mQueue.size())).arg(mTotal));
-	emit stepChanged(0, 0);
-	mElastixManager->execute();
-	return true;
+	QString patientFolder = mServices->patient()->getActivePatientFolder();
+	bool retval = writeMaskHeader(patientFolder + "/" + mFixed->getFilename(), this->getMaskFile(mFixed))
+			&& writeMaskHeader(patientFolder + "/" + moving->getFilename(), this->getMaskFile(moving));
+	if (retval)
+	{
+		this->getElastixManager()->getExecuter()->setMasks(this->getMaskFile(mFixed), this->getMaskFile(moving));
+		mServices->registration()->setFixedData(mFixed);
+		mServices->registration()->setMovingData(moving);
+		mLiverCenterBefore_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
+		mElastixRunning = true;
+		emit progress(QString("Deformable registration of %1 with Elastix (%2 of %3)").arg(moving->getName()).arg(mTotal - int(mQueue.size())).arg(mTotal));
+		emit stepChanged(0, 0);
+		mElastixManager->execute();
+	}
+	else
+	{
+		reportWarning(QString("Liver registration: could not write the liver masks for %1, so it is registered rigidly only").arg(moving->getName()));
+	}
+	return retval;
 }
 
 void LiverRegistrationRunner::onElastixFinished()
@@ -456,10 +492,18 @@ void LiverRegistrationRunner::onElastixFinished()
 		Vector3D liverCenter_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
 		ImagePtr deformed = mElastixManager->getLastNonlinearImage();
 		bool newCopy = deformed && deformed->getUid().startsWith(mMoving->getUid() + "_nl");
-		QString summary = QString("%1: Elastix moved the liver %2 mm rigidly, %3")
-				.arg(mMoving->getName()).arg((liverCenter_r - mLiverCenterBefore_r).norm(), 0, 'f', 1)
-				.arg(newCopy ? QString("and deformed it in the copy %1").arg(deformed->getName()) : QString("but no deformed copy was added"));
-		report("Liver registration: " + summary);
+		QString error = findElastixError(mElastixManager->getExecuter()->getLastOutdir() + "/elastix.log");
+		QString summary = newCopy ? QString("%1: Elastix moved the liver %2 mm rigidly, and deformed it in the copy %3")
+									.arg(mMoving->getName()).arg((liverCenter_r - mLiverCenterBefore_r).norm(), 0, 'f', 1).arg(deformed->getName())
+								  : QString("%1: Elastix failed%2").arg(mMoving->getName(), error.isEmpty() ? QString() : ": " + error);
+		if (newCopy)
+		{
+			report("Liver registration: " + summary);
+		}
+		else
+		{
+			reportWarning("Liver registration: " + summary);
+		}
 		emit volumeRegistered(summary);
 		this->runNext();
 	}

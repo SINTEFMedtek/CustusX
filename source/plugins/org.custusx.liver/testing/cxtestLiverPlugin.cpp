@@ -44,6 +44,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 TEST_CASE("LiverPlugin: Construct widgets with null services", "[unit][plugins][org.custusx.liver]")
 {
+	cx::DataLocations::setTestMode();
 	cx::VisServicesPtr services = cx::VisServices::getNullObjects();
 
 	cx::LiverSegmentationWidget segmentationWidget(services);
@@ -488,7 +489,7 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 		cx::ImagePtr moving(new cx::Image("moved_ct", copyData, "Moved CT"));
 		moving->setModality(cx::imCT);
 		moving->setDicomFrameOfReferenceUid("ct2");
-		cx::Transform3D shift = cx::createTransformTranslate(cx::Vector3D(5, 0, 0));
+		cx::Transform3D shift = cx::createTransformTranslate(cx::Vector3D(300, 20, 0));
 		moving->get_rMd_History()->setRegistration(shift * fixed->get_rMd());
 
 		double bounds[6];
@@ -538,6 +539,19 @@ TEST_CASE("LiverRegistrationRunner: a moved copy of a CT is registered back by i
 		CHECK((moving->get_rMd().coord(cx::Vector3D(0, 0, 0)) - fixedOrigin).norm() < 1.0);
 		CHECK(services->patient()->getData("moved_ct_nl2"));
 	}
+}
+
+TEST_CASE("LiverRegistrationRunner: the error description is found in an Elastix log", "[unit][plugins][org.custusx.liver]")
+{
+	QString folder = cx::DataLocations::getTestDataPath() + "/temp/liver_elastix_log_test";
+	QDir().mkpath(folder);
+	QFile log(folder + "/elastix.log");
+	REQUIRE(log.open(QIODevice::WriteOnly | QIODevice::Text));
+	log.write("Resolution: 0\nitk::ExceptionObject (0x1)\nDescription: Too many samples map outside moving image buffer\nERROR: elastix failed\n");
+	log.close();
+	CHECK(cx::LiverRegistrationRunner::findElastixError(folder + "/elastix.log") == "Too many samples map outside moving image buffer");
+	CHECK(cx::LiverRegistrationRunner::findElastixError(folder + "/missing.log").isEmpty());
+	QDir(folder).removeRecursively();
 }
 
 TEST_CASE("LiverRegistrationWidget: original CT and MR volumes can be registered, not deformed copies", "[unit][plugins][org.custusx.liver]")

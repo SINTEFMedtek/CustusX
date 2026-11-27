@@ -53,6 +53,8 @@ public:
 	static Transform3D registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter); ///< Rigid ICP. The delta to apply to the moving volume's rMd
 	static vtkImageDataPtr createMask(vtkImageDataPtr geometry, vtkPolyDataPtr liver_d, double dilation); ///< 1 inside the liver grown by dilation (mm), in the voxel grid of geometry
 	static bool writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile); ///< With the header of the image file, so the mask is in the same space
+	static QString findElastixError(QString logFile); ///< The error description in an Elastix log, if any
+	static bool writeMaskHeader(QString imageFile, QString maskFile); ///< The header of the image file, which holds the image's current position after each patient save
 
 	void start(ImagePtr fixed, std::vector<ImagePtr> moving, bool deformable); ///< Registers each moving volume, with the volumes below it
 	bool isRunning() const;

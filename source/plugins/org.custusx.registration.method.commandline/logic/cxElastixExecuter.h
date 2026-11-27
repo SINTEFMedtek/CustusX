@@ -61,6 +61,7 @@ public:
 				  QString outdir,
 				  QStringList parameterfiles);
 	void setMasks(QString fixedMask, QString movingMask); ///< Mask image files for the next registrations, or empty for no mask
+	QString getLastOutdir() const { return mLastOutdir; }
 	void setStartFromCenters(bool on); ///< Start by moving the volume centers together (default), or from the current positions
 	bool runTransformix(ImagePtr deformImage);
 	virtual void execute();
