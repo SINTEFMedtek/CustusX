@@ -17,6 +17,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vector>
 #include <QObject>
 #include <QStringList>
+#include <QFutureWatcher>
 #include "cxForwardDeclarations.h"
 #include "vtkForwardDeclarations.h"
 #include "cxTransform3D.h"
@@ -45,22 +46,51 @@ public:
 	static std::vector<ImagePtr> findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes); ///< Every MR series, and the top CT of each other frame of reference
 	static QStringList getParameterFiles(); ///< Rigid and B-spline inside liver masks, relative to the Elastix config folder
 	static MeshPtr findLiverMesh(PatientModelServicePtr patient, ImagePtr image); ///< The segmented liver of the image
-	static Transform3D registerSurfaces(MeshPtr fixedLiver, MeshPtr movingLiver, double* meanDistance); ///< Rigid ICP. The delta to apply to the moving volume's rMd
-	static vtkImageDataPtr createMask(ImagePtr image, MeshPtr liver, double dilation); ///< 1 inside the liver grown by dilation (mm), in the image's own voxel grid
+	static vtkPolyDataPtr getLiverInRefSpace(MeshPtr liver); ///< A copy of the liver surface in r
+	static vtkPolyDataPtr getLiverInImageSpace(ImagePtr image, MeshPtr liver); ///< A copy of the liver surface in the image's d space
+	static vtkImageDataPtr copyGeometry(ImagePtr image); ///< The image's voxel grid, without voxels
+	static double meanSurfaceDistance(vtkPolyDataPtr points, vtkPolyDataPtr surface); ///< Mean distance (mm) from the points to the surface
+	static Transform3D registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter); ///< Rigid ICP. The delta to apply to the moving volume's rMd
+	static vtkImageDataPtr createMask(vtkImageDataPtr geometry, vtkPolyDataPtr liver_d, double dilation); ///< 1 inside the liver grown by dilation (mm), in the voxel grid of geometry
 	static bool writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile); ///< With the header of the image file, so the mask is in the same space
 
 	void start(ImagePtr fixed, std::vector<ImagePtr> moving, bool deformable); ///< Registers each moving volume, with the volumes below it
 	bool isRunning() const;
 
 signals:
+	void started();
 	void progress(QString text);
 	void volumeRegistered(QString summary); ///< A short result for each volume
 	void finished();
 
 private:
+	struct MaskJob
+	{
+		vtkImageDataPtr geometry;
+		vtkPolyDataPtr liver_d;
+		QString imageFile;
+		QString maskFile;
+	};
+	struct Job
+	{
+		vtkPolyDataPtr fixedLiver_r;
+		vtkPolyDataPtr movingLiver_r;
+		std::vector<MaskJob> masks;
+	};
+	struct Result
+	{
+		Transform3D delta = Transform3D::Identity();
+		double distanceBefore = 0;
+		double distanceAfter = 0;
+		bool masksWritten = true;
+	};
+	static Result compute(Job job);
 	void runNext();
+	bool startJob(ImagePtr moving);
+	MaskJob createMaskJob(ImagePtr image, MeshPtr liver);
+	QString getMaskFile(ImagePtr image) const;
+	void onJobFinished();
 	void onElastixFinished();
-	bool registerLiverSurfaces(ImagePtr moving);
 	bool startElastix(ImagePtr moving);
 	void restoreElastixSettings();
 	ElastixManagerPtr getElastixManager();
@@ -72,8 +102,12 @@ private:
 	int mTotal = 0;
 	bool mDeformable = false;
 	bool mRunning = false;
+	bool mFixedMaskWritten = false;
 	bool mElastixRunning = false;
-	ImagePtr mElastixMoving;
+	ImagePtr mMoving;
+	MeshPtr mMovingLiver;
+	Vector3D mLiverCenterBefore_r = Vector3D::Zero();
+	QFutureWatcher<Result>* mWatcher;
 	QStringList mPreviousParameterFiles;
 };
 

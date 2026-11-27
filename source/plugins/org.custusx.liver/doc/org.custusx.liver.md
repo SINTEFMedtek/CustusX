@@ -30,7 +30,8 @@ segmented in every volume that is registered, and in the best CT. Then:
   livers are segmented.
 * **Rigid and deformable, inside the liver** - after the surface registration, Elastix registers
   each volume rigidly and then deformably (B-spline) inside masks made from the segmented livers,
-  grown by 10 mm. This adds a deformed copy of each registered volume. The parameter files are
+  grown by 10 mm, starting from the surface registration. This adds a deformed copy of each
+  registered volume, named like the volume with "nl" at the end. The parameter files are
   p_Liver_Rigid.txt and p_Liver_BSpline.txt in the Elastix configuration folder. This option needs
   Elastix, installed or set in the Elastix registration widget.
 
@@ -51,8 +52,10 @@ Registers liver volumes to a fixed volume by their segmented livers, also after 
 instance to run a deformable registration after a rigid one when the livers still don't match.
 Select the fixed volume, check the volumes to register, choose the registration and press
 **Register**. The liver is segmented first in the volumes where it is missing. The registration
-options are the same as on the Import tab. A short result for each volume is shown below, like
-the mean distance between the liver surfaces after the rigid registration.
+options are the same as on the Import tab. A short result for each volume is shown below: the mean
+distance between the liver surfaces before and after the surface registration, and for the
+deformable registration how far Elastix moved the liver rigidly and the name of the deformed copy.
+The Liver widget shows the Registration and Segmentation tabs while they are working.
 
 The output of the segmentation scripts is written to the log at debug level only. If a script
 fails, the end of its error output is shown with the error.
@@ -99,8 +102,8 @@ once that structure has been segmented for the currently selected source
 image, and updates automatically as segmentations finish or the active
 volume changes.
 
-The "Show/hide in view group" selector controls which of the app's view
-groups the show/hide buttons affect (defaulting to view group 0).
+The show/hide buttons work on the active view group, the group of the
+last clicked view.
 
 \addtogroup cx_user_doc_group_filter
 

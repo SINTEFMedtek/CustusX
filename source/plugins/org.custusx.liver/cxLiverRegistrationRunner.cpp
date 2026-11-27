@@ -30,6 +30,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkTransformPolyDataFilter.h>
 #include <vtkWarpVector.h>
 #include <vtkDataSetAttributes.h>
+#include <vtkCellLocator.h>
+#include <QtConcurrent/QtConcurrentRun>
 #include "cxElastixManager.h"
 #include "cxElastixParameters.h"
 #include "cxElastixExecuter.h"
@@ -59,8 +61,10 @@ vtkPolyDataPtr transformPolyData(vtkPolyDataPtr input, Transform3D M)
 
 LiverRegistrationRunner::LiverRegistrationRunner(RegServicesPtr services, QObject* parent) :
 	QObject(parent),
-	mServices(services)
+	mServices(services),
+	mWatcher(new QFutureWatcher<Result>(this))
 {
+	connect(mWatcher, &QFutureWatcherBase::finished, this, &LiverRegistrationRunner::onJobFinished);
 }
 
 QString LiverRegistrationRunner::findElastix()
@@ -123,13 +127,53 @@ MeshPtr LiverRegistrationRunner::findLiverMesh(PatientModelServicePtr patient, I
 	return retval;
 }
 
-Transform3D LiverRegistrationRunner::registerSurfaces(MeshPtr fixedLiver, MeshPtr movingLiver, double* meanDistance)
+vtkPolyDataPtr LiverRegistrationRunner::getLiverInRefSpace(MeshPtr liver)
 {
-	vtkPolyDataPtr fixed_r = transformPolyData(fixedLiver->getVtkPolyData(), fixedLiver->get_rMd());
-	vtkPolyDataPtr moving_r = transformPolyData(movingLiver->getVtkPolyData(), movingLiver->get_rMd());
+	return transformPolyData(liver->getVtkPolyData(), liver->get_rMd());
+}
+
+vtkPolyDataPtr LiverRegistrationRunner::getLiverInImageSpace(ImagePtr image, MeshPtr liver)
+{
+	return transformPolyData(liver->getVtkPolyData(), image->get_rMd().inv() * liver->get_rMd());
+}
+
+vtkImageDataPtr LiverRegistrationRunner::copyGeometry(ImagePtr image)
+{
+	vtkImageDataPtr base = image->getBaseVtkImageData();
+	vtkImageDataPtr retval = vtkImageDataPtr::New();
+	retval->SetExtent(base->GetExtent());
+	retval->SetOrigin(base->GetOrigin());
+	retval->SetSpacing(base->GetSpacing());
+	return retval;
+}
+
+double LiverRegistrationRunner::meanSurfaceDistance(vtkPolyDataPtr points, vtkPolyDataPtr surface)
+{
+	vtkSmartPointer<vtkCellLocator> locator = vtkSmartPointer<vtkCellLocator>::New();
+	locator->SetDataSet(surface);
+	locator->BuildLocator();
+	vtkIdType count = points->GetNumberOfPoints();
+	vtkIdType step = std::max<vtkIdType>(1, count / 5000);
+	double sum = 0;
+	int used = 0;
+	for (vtkIdType i = 0; (i < count) && (surface->GetNumberOfCells() > 0); i += step)
+	{
+		double closest[3];
+		vtkIdType cellId;
+		int subId;
+		double distance2 = 0;
+		locator->FindClosestPoint(points->GetPoint(i), closest, cellId, subId, distance2);
+		sum += std::sqrt(distance2);
+		++used;
+	}
+	return used ? sum / used : 0;
+}
+
+Transform3D LiverRegistrationRunner::registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter)
+{
 	vtkSmartPointer<vtkIterativeClosestPointTransform> icp = vtkSmartPointer<vtkIterativeClosestPointTransform>::New();
-	icp->SetSource(moving_r);
-	icp->SetTarget(fixed_r);
+	icp->SetSource(movingLiver_r);
+	icp->SetTarget(fixedLiver_r);
 	icp->GetLandmarkTransform()->SetModeToRigidBody();
 	icp->StartByMatchingCentroidsOn();
 	icp->SetMaximumNumberOfIterations(200);
@@ -138,19 +182,20 @@ Transform3D LiverRegistrationRunner::registerSurfaces(MeshPtr fixedLiver, MeshPt
 	icp->SetMaximumMeanDistance(0.001);
 	icp->Modified();
 	icp->Update();
-	if (meanDistance)
+	Transform3D retval(icp->GetMatrix());
+	if (distanceBefore)
 	{
-		*meanDistance = icp->GetMeanDistance();
+		*distanceBefore = meanSurfaceDistance(movingLiver_r, fixedLiver_r);
 	}
-	return Transform3D(icp->GetMatrix());
+	if (distanceAfter)
+	{
+		*distanceAfter = meanSurfaceDistance(transformPolyData(movingLiver_r, retval), fixedLiver_r);
+	}
+	return retval;
 }
 
-vtkImageDataPtr LiverRegistrationRunner::createMask(ImagePtr image, MeshPtr liver, double dilation)
+vtkImageDataPtr LiverRegistrationRunner::createMask(vtkImageDataPtr geometry, vtkPolyDataPtr liver_d, double dilation)
 {
-	vtkImageDataPtr base = image->getBaseVtkImageData();
-	Transform3D dMm = image->get_rMd().inv() * liver->get_rMd();
-	vtkPolyDataPtr liver_d = transformPolyData(liver->getVtkPolyData(), dMm);
-
 	vtkSmartPointer<vtkPolyDataNormals> normals = vtkSmartPointer<vtkPolyDataNormals>::New();
 	normals->SetInputData(liver_d);
 	normals->ComputePointNormalsOn();
@@ -163,14 +208,14 @@ vtkImageDataPtr LiverRegistrationRunner::createMask(ImagePtr image, MeshPtr live
 
 	vtkSmartPointer<vtkPolyDataToImageStencil> stencil = vtkSmartPointer<vtkPolyDataToImageStencil>::New();
 	stencil->SetInputConnection(grow->GetOutputPort());
-	stencil->SetOutputOrigin(base->GetOrigin());
-	stencil->SetOutputSpacing(base->GetSpacing());
-	stencil->SetOutputWholeExtent(base->GetExtent());
+	stencil->SetOutputOrigin(geometry->GetOrigin());
+	stencil->SetOutputSpacing(geometry->GetSpacing());
+	stencil->SetOutputWholeExtent(geometry->GetExtent());
 
 	vtkImageDataPtr ones = vtkImageDataPtr::New();
-	ones->SetExtent(base->GetExtent());
-	ones->SetOrigin(base->GetOrigin());
-	ones->SetSpacing(base->GetSpacing());
+	ones->SetExtent(geometry->GetExtent());
+	ones->SetOrigin(geometry->GetOrigin());
+	ones->SetSpacing(geometry->GetSpacing());
 	ones->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
 	unsigned char* data = static_cast<unsigned char*>(ones->GetScalarPointer());
 	std::fill(data, data + ones->GetNumberOfPoints(), 1);
@@ -241,7 +286,9 @@ void LiverRegistrationRunner::start(ImagePtr fixed, std::vector<ImagePtr> moving
 	}
 	mTotal = int(mQueue.size());
 	mDeformable = deformable;
+	mFixedMaskWritten = false;
 	mRunning = true;
+	emit started();
 	for (const ImagePtr& moving : mQueue)
 	{
 		moving->get_rMd_History()->setParentSpace(mFixed->getUid());
@@ -275,6 +322,7 @@ ElastixManagerPtr LiverRegistrationRunner::getElastixManager()
 	if (!mElastixManager)
 	{
 		mElastixManager.reset(new ElastixManager(mServices));
+		mElastixManager->getExecuter()->setStartFromCenters(false);
 		connect(mElastixManager->getExecuter().get(), &TimedBaseAlgorithm::finished, this, &LiverRegistrationRunner::onElastixFinished);
 	}
 	return mElastixManager;
@@ -289,8 +337,7 @@ void LiverRegistrationRunner::runNext()
 		mQueue.erase(mQueue.begin());
 		int number = mTotal - int(mQueue.size());
 		emit progress(QString("Registering %1 to %2 (%3 of %4)").arg(moving->getName(), mFixed->getName()).arg(number).arg(mTotal));
-		bool surfacesRegistered = this->registerLiverSurfaces(moving);
-		started = surfacesRegistered && mDeformable && this->startElastix(moving);
+		started = this->startJob(moving);
 	}
 	if (!started)
 	{
@@ -300,21 +347,44 @@ void LiverRegistrationRunner::runNext()
 	}
 }
 
-bool LiverRegistrationRunner::registerLiverSurfaces(ImagePtr moving)
+QString LiverRegistrationRunner::getMaskFile(ImagePtr image) const
+{
+	QString maskFolder = mServices->patient()->getActivePatientFolder() + "/" + ElastixParameters::getConfigUid() + "/masks";
+	return maskFolder + "/" + image->getUid() + "_liver_mask.mhd";
+}
+
+LiverRegistrationRunner::MaskJob LiverRegistrationRunner::createMaskJob(ImagePtr image, MeshPtr liver)
+{
+	MaskJob retval;
+	retval.geometry = copyGeometry(image);
+	retval.liver_d = getLiverInImageSpace(image, liver);
+	retval.imageFile = mServices->patient()->getActivePatientFolder() + "/" + image->getFilename();
+	retval.maskFile = this->getMaskFile(image);
+	return retval;
+}
+
+bool LiverRegistrationRunner::startJob(ImagePtr moving)
 {
 	MeshPtr fixedLiver = findLiverMesh(mServices->patient(), mFixed);
 	MeshPtr movingLiver = findLiverMesh(mServices->patient(), moving);
 	bool retval = fixedLiver && movingLiver;
 	if (retval)
 	{
-		double meanDistance = 0;
-		Transform3D delta = registerSurfaces(fixedLiver, movingLiver, &meanDistance);
-		mServices->registration()->setFixedData(mFixed);
-		mServices->registration()->setMovingData(moving);
-		mServices->registration()->addImage2ImageRegistration(delta, "Liver surfaces (ICP)");
-		QString summary = QString("%1: liver surfaces registered, mean distance %2 mm").arg(moving->getName()).arg(meanDistance, 0, 'f', 1);
-		report("Liver registration: " + summary);
-		emit volumeRegistered(summary);
+		Job job;
+		job.fixedLiver_r = getLiverInRefSpace(fixedLiver);
+		job.movingLiver_r = getLiverInRefSpace(movingLiver);
+		if (mDeformable && !mFixedMaskWritten)
+		{
+			job.masks.push_back(this->createMaskJob(mFixed, fixedLiver));
+		}
+		if (mDeformable)
+		{
+			job.masks.push_back(this->createMaskJob(moving, movingLiver));
+			QDir().mkpath(QFileInfo(this->getMaskFile(moving)).absolutePath());
+		}
+		mMoving = moving;
+		mMovingLiver = movingLiver;
+		mWatcher->setFuture(QtConcurrent::run([job]() { return LiverRegistrationRunner::compute(job); }));
 	}
 	else
 	{
@@ -325,31 +395,54 @@ bool LiverRegistrationRunner::registerLiverSurfaces(ImagePtr moving)
 	return retval;
 }
 
+LiverRegistrationRunner::Result LiverRegistrationRunner::compute(Job job)
+{
+	Result retval;
+	retval.delta = registerSurfaces(job.fixedLiver_r, job.movingLiver_r, &retval.distanceBefore, &retval.distanceAfter);
+	double dilation = 10;
+	for (const MaskJob& mask : job.masks)
+	{
+		retval.masksWritten = retval.masksWritten && writeMask(mask.imageFile, createMask(mask.geometry, mask.liver_d, dilation), mask.maskFile);
+	}
+	return retval;
+}
+
+void LiverRegistrationRunner::onJobFinished()
+{
+	Result result = mWatcher->result();
+	mServices->registration()->setFixedData(mFixed);
+	mServices->registration()->setMovingData(mMoving);
+	mServices->registration()->addImage2ImageRegistration(result.delta, "Liver surfaces (ICP)");
+	QString summary = QString("%1: liver surfaces registered, mean distance %2 mm (was %3 mm)")
+			.arg(mMoving->getName()).arg(result.distanceAfter, 0, 'f', 1).arg(result.distanceBefore, 0, 'f', 1);
+	report("Liver registration: " + summary);
+	emit volumeRegistered(summary);
+	mFixedMaskWritten = mFixedMaskWritten || (mDeformable && result.masksWritten);
+	bool elastixStarted = false;
+	if (mDeformable && !result.masksWritten)
+	{
+		reportWarning(QString("Liver registration: could not write the liver masks for %1, so it is registered rigidly only").arg(mMoving->getName()));
+	}
+	else if (mDeformable)
+	{
+		elastixStarted = this->startElastix(mMoving);
+	}
+	if (!elastixStarted)
+	{
+		this->runNext();
+	}
+}
+
 bool LiverRegistrationRunner::startElastix(ImagePtr moving)
 {
-	QString patientFolder = mServices->patient()->getActivePatientFolder();
-	QString maskFolder = patientFolder + "/" + ElastixParameters::getConfigUid() + "/masks";
-	QDir().mkpath(maskFolder);
-	double dilation = 10;
-	QString fixedMask = maskFolder + "/" + mFixed->getUid() + "_liver_mask.mhd";
-	QString movingMask = maskFolder + "/" + moving->getUid() + "_liver_mask.mhd";
-	bool ok = writeMask(patientFolder + "/" + mFixed->getFilename(), createMask(mFixed, findLiverMesh(mServices->patient(), mFixed), dilation), fixedMask)
-			&& writeMask(patientFolder + "/" + moving->getFilename(), createMask(moving, findLiverMesh(mServices->patient(), moving), dilation), movingMask);
-	if (ok)
-	{
-		this->getElastixManager()->getExecuter()->setMasks(fixedMask, movingMask);
-		mServices->registration()->setFixedData(mFixed);
-		mServices->registration()->setMovingData(moving);
-		mElastixRunning = true;
-		mElastixMoving = moving;
-		emit progress(QString("Deformable registration of %1 with Elastix").arg(moving->getName()));
-		mElastixManager->execute();
-	}
-	else
-	{
-		reportWarning(QString("Liver registration: could not write the liver masks for %1, so it is registered rigidly only").arg(moving->getName()));
-	}
-	return ok;
+	this->getElastixManager()->getExecuter()->setMasks(this->getMaskFile(mFixed), this->getMaskFile(moving));
+	mServices->registration()->setFixedData(mFixed);
+	mServices->registration()->setMovingData(moving);
+	mLiverCenterBefore_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
+	mElastixRunning = true;
+	emit progress(QString("Deformable registration of %1 with Elastix").arg(moving->getName()));
+	mElastixManager->execute();
+	return true;
 }
 
 void LiverRegistrationRunner::onElastixFinished()
@@ -358,7 +451,14 @@ void LiverRegistrationRunner::onElastixFinished()
 	{
 		mElastixRunning = false;
 		mElastixManager->getExecuter()->setMasks(QString(), QString());
-		emit volumeRegistered(QString("%1: Elastix registration inside the liver finished, see the deformed copy").arg(mElastixMoving ? mElastixMoving->getName() : QString()));
+		Vector3D liverCenter_r = mMovingLiver->get_rMd().coord(mMovingLiver->boundingBox().center());
+		ImagePtr deformed = mElastixManager->getLastNonlinearImage();
+		bool newCopy = deformed && deformed->getUid().startsWith(mMoving->getUid() + "_nl");
+		QString summary = QString("%1: Elastix moved the liver %2 mm rigidly, %3")
+				.arg(mMoving->getName()).arg((liverCenter_r - mLiverCenterBefore_r).norm(), 0, 'f', 1)
+				.arg(newCopy ? QString("and deformed it in the copy %1").arg(deformed->getName()) : QString("but no deformed copy was added"));
+		report("Liver registration: " + summary);
+		emit volumeRegistered(summary);
 		this->runNext();
 	}
 }

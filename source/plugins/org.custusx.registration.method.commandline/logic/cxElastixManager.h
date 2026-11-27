@@ -51,6 +51,7 @@ public:
 	ElastixParametersPtr getParameters() { return mParameters; }
 
 	void execute();
+	ImagePtr getLastNonlinearImage() const { return mLastNonLonearImage; }
 signals:
 	void elastixChanged();
 

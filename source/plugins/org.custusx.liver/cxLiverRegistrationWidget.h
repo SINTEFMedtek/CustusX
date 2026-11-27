@@ -52,6 +52,7 @@ public:
 	static bool isRegistrationCandidate(DataPtr data); ///< An original CT or MR volume, not a deformed copy
 
 signals:
+	void registrationStarted();
 	void finished();
 
 private slots:

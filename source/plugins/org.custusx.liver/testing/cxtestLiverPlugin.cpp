@@ -50,7 +50,7 @@ TEST_CASE("LiverPlugin: Construct widgets with null services", "[unit][plugins][
 	cx::LiverVisibilityWidget visibilityWidget(services);
 	cx::LiverWidget liverWidget(services);
 	cx::LiverRegistrationWidget registrationWidget(services, cx::RegServicesPtr(), nullptr);
-	cx::LiverImportWidget importWidget(services, nullptr, &registrationWidget, std::function<void()>());
+	cx::LiverImportWidget importWidget(services, nullptr, &registrationWidget);
 
 	CHECK(true);
 }
@@ -400,9 +400,12 @@ TEST_CASE("LiverRegistrationRunner: the liver surfaces are registered rigidly", 
 	cx::Transform3D moved = cx::createTransformTranslate(cx::Vector3D(12, -7, 5)) * cx::createTransformRotateZ(0.15) * cx::createTransformRotateX(-0.1);
 	cx::MeshPtr movingLiver = createEllipsoid("moving", center, radii, moved);
 
-	double meanDistance = -1;
-	cx::Transform3D delta = cx::LiverRegistrationRunner::registerSurfaces(fixedLiver, movingLiver, &meanDistance);
-	CHECK(meanDistance < 1.0);
+	double distanceBefore = -1;
+	double distanceAfter = -1;
+	cx::Transform3D delta = cx::LiverRegistrationRunner::registerSurfaces(cx::LiverRegistrationRunner::getLiverInRefSpace(fixedLiver),
+																		  cx::LiverRegistrationRunner::getLiverInRefSpace(movingLiver), &distanceBefore, &distanceAfter);
+	CHECK(distanceBefore > 3.0);
+	CHECK(distanceAfter < 0.5);
 	cx::Transform3D result = delta * moved;
 	std::vector<cx::Vector3D> points = {center, center + cx::Vector3D(80, 0, 0), center + cx::Vector3D(0, 60, 0), center + cx::Vector3D(0, 0, 40)};
 	for (cx::Vector3D point : points)
@@ -419,7 +422,8 @@ TEST_CASE("LiverRegistrationRunner: the liver mask is the liver grown by the dil
 
 	for (double dilation : {0.0, 5.0})
 	{
-		vtkImageDataPtr mask = cx::LiverRegistrationRunner::createMask(image, liver, dilation);
+		vtkImageDataPtr mask = cx::LiverRegistrationRunner::createMask(cx::LiverRegistrationRunner::copyGeometry(image),
+																		cx::LiverRegistrationRunner::getLiverInImageSpace(image, liver), dilation);
 		REQUIRE(mask);
 		unsigned char* data = static_cast<unsigned char*>(mask->GetScalarPointer());
 		double count = std::count(data, data + mask->GetNumberOfPoints(), 1);

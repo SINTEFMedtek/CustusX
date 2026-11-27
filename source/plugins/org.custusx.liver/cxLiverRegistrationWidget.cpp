@@ -78,6 +78,7 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 		mResults->setText(mResultLines.join("\n"));
 	});
 	connect(mRunner, &LiverRegistrationRunner::finished, this, &LiverRegistrationWidget::onRegistrationFinished);
+	connect(mRunner, &LiverRegistrationRunner::started, this, &LiverRegistrationWidget::registrationStarted);
 	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &LiverRegistrationWidget::updateVolumeList);
 	if (mSegmentation)
 	{

@@ -21,7 +21,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 class QPushButton;
 class QGridLayout;
-class QComboBox;
+class QLabel;
 
 namespace cx
 {
@@ -60,7 +60,6 @@ private slots:
 	void refreshStructures();
 	void toggleAllSegments();
 	void toggleSourceVolume();
-	void rebuildViewGroupSelector();
 
 protected:
 	// Not pure/stateless (reads the patient model) - protected, exercised
@@ -81,7 +80,7 @@ private:
 
 	VisServicesPtr mServices;
 	StringPropertyActiveImagePtr mSourceImageSelector;
-	QComboBox* mViewGroupSelector;
+	QLabel* mViewGroupLabel;
 	QMap<ORGAN_TYPE, SelectableLiverStructure> mStructures;
 	QList<ORGAN_TYPE> mSegmentOrganTypes;
 	QPushButton* mAllSegmentsButton;

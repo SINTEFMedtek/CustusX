@@ -38,12 +38,11 @@ namespace
 enum RegistrationType {rtNONE, rtRIGID, rtDEFORMABLE};
 }
 
-LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationWidget* segmentation, LiverRegistrationWidget* registration, std::function<void()> showSegmentation, QWidget* parent) :
+LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationWidget* segmentation, LiverRegistrationWidget* registration, QWidget* parent) :
 	BaseWidget(parent, this->getWidgetName(), "Liver Import"),
 	mServices(services),
 	mSegmentation(segmentation),
-	mRegistration(registration),
-	mShowSegmentation(showSegmentation)
+	mRegistration(registration)
 {
 	QLabel* help = new QLabel("Read the DICOM series of a liver exam into the Import widget. The best CT and "
 							  "MR of each exam are selected: original series, preferably of the abdomen and "
@@ -219,10 +218,6 @@ void LiverImportWidget::startFinalSegmentation()
 	{
 		mStage = sSEGMENTATION;
 		mStatus->setText("Running the checked segmentation filters on the best CT and MR");
-		if (mShowSegmentation)
-		{
-			mShowSegmentation();
-		}
 		mSegmentation->runFilters(volumes, filters);
 	}
 	else

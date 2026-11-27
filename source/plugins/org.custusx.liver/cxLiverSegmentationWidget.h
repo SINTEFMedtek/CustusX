@@ -90,6 +90,7 @@ public:
 	bool wasStopped() const; ///< The last run was stopped by the user
 
 signals:
+	void segmentationStarted();
 	void segmentationFinished();
 
 private slots:

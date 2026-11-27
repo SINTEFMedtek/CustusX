@@ -28,10 +28,9 @@ LiverWidget::LiverWidget(VisServicesPtr services, RegServicesPtr regServices, QW
 	mTabWidget = new QTabWidget(this);
 	LiverSegmentationWidget* segmentation = new LiverSegmentationWidget(services);
 	LiverRegistrationWidget* registration = new LiverRegistrationWidget(services, regServices, segmentation);
-	LiverImportWidget* import = new LiverImportWidget(services, segmentation, registration, [this, segmentation]()
-	{
-		mTabWidget->setCurrentWidget(segmentation);
-	});
+	LiverImportWidget* import = new LiverImportWidget(services, segmentation, registration);
+	connect(segmentation, &LiverSegmentationWidget::segmentationStarted, this, [this, segmentation]() { mTabWidget->setCurrentWidget(segmentation); });
+	connect(registration, &LiverRegistrationWidget::registrationStarted, this, [this, registration]() { mTabWidget->setCurrentWidget(registration); });
 	mTabWidget->addTab(import, "Import");
 	mTabWidget->addTab(registration, "Registration");
 	mTabWidget->addTab(segmentation, "Segmentation");

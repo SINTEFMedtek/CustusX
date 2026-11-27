@@ -13,7 +13,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXLIVERIMPORTWIDGET_H_
 
 #include "org_custusx_liver_Export.h"
-#include <functional>
 #include <map>
 #include <vector>
 #include <QPointer>
@@ -41,7 +40,7 @@ class org_custusx_liver_EXPORT LiverImportWidget : public BaseWidget
 {
 	Q_OBJECT
 public:
-	LiverImportWidget(VisServicesPtr services, LiverSegmentationWidget* segmentation, LiverRegistrationWidget* registration, std::function<void()> showSegmentation, QWidget* parent = 0);
+	LiverImportWidget(VisServicesPtr services, LiverSegmentationWidget* segmentation, LiverRegistrationWidget* registration, QWidget* parent = 0);
 	static QString getWidgetName();
 
 	struct Imported
@@ -68,7 +67,6 @@ private:
 
 	VisServicesPtr mServices;
 	LiverSegmentationWidget* mSegmentation;
-	std::function<void()> mShowSegmentation;
 	Stage mStage = sNONE;
 	LiverRegistrationWidget* mRegistration;
 	QComboBox* mRegistrationType;

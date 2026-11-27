@@ -125,6 +125,11 @@ void ElastixExecuter::setMasks(QString fixedMask, QString movingMask)
 	mMovingMask = movingMask;
 }
 
+void ElastixExecuter::setStartFromCenters(bool on)
+{
+	mStartFromCenters = on;
+}
+
 void ElastixExecuter::updateProcessName(bool transformix)
 {
 	if(transformix)
@@ -354,8 +359,8 @@ Transform3D ElastixExecuter::centerToCenterTranslation(bool printDebug)
 {
 	Vector3D fCenter_r = mFixed->get_rMd().coord(mFixed->boundingBox().center());
 	Vector3D mCenter_r = mMoving->get_rMd().coord(mMoving->boundingBox().center());
-	Transform3D mCenterMfCenter_r = createTransformTranslate(mCenter_r - fCenter_r);//center to center translation in r
-	if(printDebug)
+	Transform3D mCenterMfCenter_r = mStartFromCenters ? createTransformTranslate(mCenter_r - fCenter_r) : Transform3D::Identity();//center to center translation in r
+	if(printDebug && mStartFromCenters)
 	{
 		CX_LOG_DEBUG() << "ElastixExecuter: Applying transform to move center to center:\n" << mCenterMfCenter_r;
 	}
@@ -518,7 +523,7 @@ Transform3D ElastixExecuter::getAffineResult_mmMff(bool* ok)
 			filename = file.readParameterString("InitialTransformParameterFileName"); // Elastix 5.3.0
 		if (filename.isEmpty() || filename == "NoInitialTransform")
 		{
-			if(validTransformType)
+			if(!validTransformType)
 				reportWarning(QString("TransformType [%1] is not supported by CustusX. Registration result from %2 ignored.").arg(transformType).arg(filename));
 			break;
 		}

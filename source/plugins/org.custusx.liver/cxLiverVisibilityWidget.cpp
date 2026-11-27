@@ -17,7 +17,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
-#include <QComboBox>
 #include <QLabel>
 
 #include "cxVisServices.h"
@@ -61,13 +60,9 @@ LiverVisibilityWidget::LiverVisibilityWidget(VisServicesPtr services, QWidget* p
 	mSourceVolumeButton = new QPushButton("Source Volume");
 	connect(mSourceVolumeButton, &QPushButton::clicked, this, &LiverVisibilityWidget::toggleSourceVolume);
 
-	mViewGroupSelector = new QComboBox(this);
-	this->rebuildViewGroupSelector();
-	connect(mViewGroupSelector, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LiverVisibilityWidget::refreshStructures);
-	connect(mServices->view().get(), &ViewService::activeViewChanged, this, &LiverVisibilityWidget::rebuildViewGroupSelector);
-	QHBoxLayout* viewGroupLayout = new QHBoxLayout();
-	viewGroupLayout->addWidget(new QLabel("Show/hide in view group"));
-	viewGroupLayout->addWidget(mViewGroupSelector, 1);
+	mViewGroupLabel = new QLabel(this);
+	connect(mServices->view().get(), &ViewService::activeViewChanged, this, &LiverVisibilityWidget::refreshStructures);
+	connect(mServices->view().get(), &ViewService::activeLayoutChanged, this, &LiverVisibilityWidget::refreshStructures);
 
 	QGridLayout* structuresLayout = new QGridLayout();
 	int row = 0;
@@ -94,7 +89,7 @@ LiverVisibilityWidget::LiverVisibilityWidget(VisServicesPtr services, QWidget* p
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addLayout(imageSelectorLayout);
 	layout->addWidget(mSourceVolumeButton);
-	layout->addLayout(viewGroupLayout);
+	layout->addWidget(mViewGroupLabel);
 	layout->addWidget(structuresGroup);
 	layout->addWidget(segmentsGroup);
 	layout->addStretch();
@@ -153,7 +148,7 @@ MeshPtr LiverVisibilityWidget::findMeshForSourceImage(ORGAN_TYPE organType, Imag
 
 int LiverVisibilityWidget::selectedViewGroupIndex() const
 {
-	int index = mViewGroupSelector->currentIndex();
+	int index = mServices->view()->getActiveGroupId();
 	return index >= 0 ? index : 0;
 }
 
@@ -170,21 +165,10 @@ bool LiverVisibilityWidget::isShown(QString uid) const
 	return false;
 }
 
-void LiverVisibilityWidget::rebuildViewGroupSelector()
-{
-	int previousIndex = mViewGroupSelector->currentIndex();
-	mViewGroupSelector->blockSignals(true);
-	mViewGroupSelector->clear();
-	for (unsigned i = 0; i < mServices->view()->groupCount(); ++i)
-		mViewGroupSelector->addItem(QString("View group %1").arg(i));
-	int newIndex = (previousIndex >= 0 && previousIndex < mViewGroupSelector->count()) ? previousIndex : 0;
-	mViewGroupSelector->setCurrentIndex(newIndex);
-	mViewGroupSelector->blockSignals(false);
-}
-
 void LiverVisibilityWidget::refreshStructures()
 {
 	ImagePtr sourceImage = this->sourceImage();
+	mViewGroupLabel->setText(QString("Shown and hidden in the active view group (%1)").arg(this->selectedViewGroupIndex()));
 
 	QMapIterator<ORGAN_TYPE, SelectableLiverStructure> i(mStructures);
 	while (i.hasNext())

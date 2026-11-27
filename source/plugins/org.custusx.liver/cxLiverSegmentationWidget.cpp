@@ -365,6 +365,7 @@ void LiverSegmentationWidget::startRuns(QList<PlannedRun> runs)
 	}
 	else
 	{
+		emit segmentationStarted();
 		this->removePreviousResults(runs);
 
 		this->rebuildProgressBars(runs);
