@@ -17,6 +17,9 @@ The series are read into the Import widget, where they are shown while they are 
 preview and the DICOM details. The best CT and the best MR of each exam (frame of reference)
 are selected: original series, preferably of the abdomen and with contrast, and for MR
 preferably T1. Derived series, like reformats and MIPs, and overview images are not selected.
+**Series** chooses how many series are selected: the best CT and MR of each exam, the best 2 or 3
+CT and MR series (the best of each exam first), or all useful CT and MR series. Useful series are
+original series with at least 10 slices, not reformats, MIPs, overview images or the CT of a PET/CT.
 Check the selection, select more series if you want, and press **Import** in the Import widget.
 With **Fully automated** checked, the selected series are imported as soon as all are read, and
 the registration and segmentation follow without waiting for the user.

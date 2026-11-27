@@ -99,8 +99,9 @@ public:
 	static std::vector<ImportSeriesChoice> recommend(const std::vector<ImportSeriesInfo>& series); ///< Largest series per modality and frame of reference
 	static std::vector<int> findParents(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected); ///< Index of the parent series, or -1. See the user manual.
 	static ImportCtPetChoice chooseCtAndPet(const std::vector<ImportSeriesInfo>& series); ///< Among the recommended series. Indices are -1 if not found
-	static std::vector<ImportSeriesChoice> recommendForLiver(const std::vector<ImportSeriesInfo>& series); ///< The series of chooseLiverSeries().all
-	static ImportLiverChoice chooseLiverSeries(const std::vector<ImportSeriesInfo>& series); ///< The best original CT and MR for the liver. Indices are -1 if not found
+	static std::vector<ImportSeriesChoice> recommendForLiver(const std::vector<ImportSeriesInfo>& series, int perModality = 0); ///< The series of chooseLiverSeries().all
+	static ImportLiverChoice chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int perModality = 0); ///< The best original CT and MR for the liver. Indices are -1 if not found. perModality: 0 the best of each exam, N the N best CTs and MRs, -1 all useful
+	static QString getLiverSeriesSettingKey(); ///< The number of liver series per modality, as perModality
 	static QString resolveParent(int row, QString chosenParent, const std::vector<QString>& uids, const std::vector<int>& parents); ///< Parent uid for a row, never a cycle
 
 private:
@@ -109,6 +110,7 @@ private:
 	static int findLargestOriginal(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< Derived series only if there is no original
 	static int findThoraxCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& candidates, const std::vector<int>& cts); ///< A chest series, then the sharpest kernel in its frame of reference
 	static std::vector<int> findBestPerFrame(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices, std::function<int(const ImportSeriesInfo&)> score);
+	static std::vector<int> rankLiverSeries(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices, std::function<int(const ImportSeriesInfo&)> score, int perModality); ///< The best of each exam first, then the others
 	static int findBest(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices, std::function<int(const ImportSeriesInfo&)> score); ///< Highest score, then most voxels
 	static int findPreferredParent(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< Largest CT that is not a PET CT, else largest CT, else largest
 	static int findPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet);

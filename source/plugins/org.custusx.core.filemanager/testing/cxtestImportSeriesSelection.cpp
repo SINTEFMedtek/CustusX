@@ -457,6 +457,37 @@ TEST_CASE("ImportSeriesSelection: for the liver, the best CT and MR of each exam
 	CHECK(recommended[6].reason.contains("Only CT and MR"));
 }
 
+TEST_CASE("ImportSeriesSelection: for the liver, the N best or all useful CT and MR series can be chosen", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "f1", 300));
+	series.push_back(createSeries("CT", "f1", 400));
+	series.push_back(createSeries("CT", "f2", 200));
+	series.push_back(createSeries("CT", "f1", 300));
+	series.push_back(createSeries("MR", "f3", 100));
+	series.push_back(createSeries("MR", "f3", 100));
+	series.push_back(createSeries("MR", "f4", 100));
+	series.push_back(createSeries("MR", "f3", 100));
+	series.push_back(createSeries("MR", "f3", 5));
+	series[0].hasContrast = true;
+	series[3].isDerived = true;
+	series[4].hasContrast = true;
+	series[4].isMRT1 = true;
+	series[7].isMRT1 = true;
+
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, 0).all == std::vector<int>({0, 2, 4, 6}));
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, 1).all == std::vector<int>({0, 4}));
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, 2).all == std::vector<int>({0, 2, 4, 6}));
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, 3).all == std::vector<int>({0, 2, 1, 4, 6, 7}));
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, -1).all == std::vector<int>({0, 2, 1, 4, 6, 7, 5}));
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, -1).ct == 0);
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series, -1).mr == 4);
+	std::vector<cx::ImportSeriesChoice> recommended = cx::ImportSeriesSelection::recommendForLiver(series, -1);
+	CHECK_FALSE(recommended[3].selected);
+	CHECK_FALSE(recommended[8].selected);
+	CHECK(recommended[5].selected);
+}
+
 TEST_CASE("ImportSeriesSelection: no liver series without CT or MR", "[unit][org.custusx.core.filemanager]")
 {
 	std::vector<cx::ImportSeriesInfo> series;

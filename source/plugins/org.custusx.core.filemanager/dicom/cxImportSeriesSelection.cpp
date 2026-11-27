@@ -193,7 +193,41 @@ int ImportSeriesSelection::findThoraxCt(const std::vector<ImportSeriesInfo>& ser
 	return retval;
 }
 
-ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<ImportSeriesInfo>& series)
+QString ImportSeriesSelection::getLiverSeriesSettingKey()
+{
+	return "Import/liverSeriesPerModality";
+}
+
+std::vector<int> ImportSeriesSelection::rankLiverSeries(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices,
+														std::function<int(const ImportSeriesInfo&)> score, int perModality)
+{
+	std::function<bool(int, int)> better = [&series, score](int a, int b)
+	{
+		return (score(series[a]) != score(series[b])) ? (score(series[a]) > score(series[b])) : (series[a].voxels > series[b].voxels);
+	};
+	std::vector<int> retval = findBestPerFrame(series, indices, score);
+	std::stable_sort(retval.begin(), retval.end(), better);
+	std::vector<int> others;
+	for (int index : indices)
+	{
+		if (std::find(retval.begin(), retval.end(), index) == retval.end())
+		{
+			others.push_back(index);
+		}
+	}
+	std::stable_sort(others.begin(), others.end(), better);
+	if (perModality != 0)
+	{
+		retval.insert(retval.end(), others.begin(), others.end());
+	}
+	if ((perModality > 0) && (int(retval.size()) > perModality))
+	{
+		retval.resize(perModality);
+	}
+	return retval;
+}
+
+ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int perModality)
 {
 	std::vector<int> cts;
 	std::vector<int> mrs;
@@ -220,15 +254,15 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 	ImportLiverChoice retval;
 	retval.ct = findBest(series, cts, ctScore);
 	retval.mr = findBest(series, mrs, mrScore);
-	retval.all = findBestPerFrame(series, cts, ctScore);
-	std::vector<int> bestMrs = findBestPerFrame(series, mrs, mrScore);
+	retval.all = rankLiverSeries(series, cts, ctScore, perModality);
+	std::vector<int> bestMrs = rankLiverSeries(series, mrs, mrScore, perModality);
 	retval.all.insert(retval.all.end(), bestMrs.begin(), bestMrs.end());
 	return retval;
 }
 
-std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const std::vector<ImportSeriesInfo>& series)
+std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const std::vector<ImportSeriesInfo>& series, int perModality)
 {
-	ImportLiverChoice choice = chooseLiverSeries(series);
+	ImportLiverChoice choice = chooseLiverSeries(series, perModality);
 	std::vector<ImportSeriesChoice> general = recommend(series);
 	std::vector<ImportSeriesChoice> retval(series.size());
 	for (unsigned i = 0; i < series.size(); ++i)
@@ -240,7 +274,7 @@ std::vector<ImportSeriesChoice> ImportSeriesSelection::recommendForLiver(const s
 		{
 			retval[i].reason = (int(i) == choice.ct) || (int(i) == choice.mr)
 					? QString("The best %1 for the liver").arg(series[i].modality)
-					: QString("The best %1 of its exam (frame of reference) for the liver").arg(series[i].modality);
+					: QString("One of the best %1 series for the liver").arg(series[i].modality);
 		}
 		else
 		{

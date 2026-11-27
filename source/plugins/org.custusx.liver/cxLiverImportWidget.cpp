@@ -75,6 +75,22 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	}
 	mRegistrationType->setToolTip("Each MR series, and each other CT exam, is registered to the best CT: rigidly by the segmented liver "
 								  "surfaces, and then optionally with Elastix inside the livers, which adds a deformed copy of each volume");
+	QComboBox* seriesCount = new QComboBox();
+	seriesCount->addItem("Best of each exam", 0);
+	seriesCount->addItem("Best 2 CT and MR", 2);
+	seriesCount->addItem("Best 3 CT and MR", 3);
+	seriesCount->addItem("All useful", -1);
+	seriesCount->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	seriesCount->setMinimumContentsLength(8);
+	seriesCount->setToolTip("The series selected in the Import widget: the best CT and MR of each exam (frame of reference), "
+							"the best 2 or 3 CT and MR series, or all useful CT and MR series. Useful series are original "
+							"series with at least 10 slices, not reformats, MIPs, overview images or the CT of a PET/CT");
+	int savedCount = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(), 0).toInt();
+	seriesCount->setCurrentIndex(std::max(0, seriesCount->findData(savedCount)));
+	connect(seriesCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [seriesCount]()
+	{
+		settings()->setValue(ImportSeriesSelection::getLiverSeriesSettingKey(), seriesCount->currentData().toInt());
+	});
 	mFullyAutomated = new QCheckBox("Fully automated");
 	mFullyAutomated->setChecked(settings()->value("Liver/importFullyAutomated", false).toBool());
 	mFullyAutomated->setToolTip("Import the selected series as soon as all are read, without waiting for Import to be pressed in the Import widget");
@@ -102,6 +118,7 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	}
 
 	QFormLayout* options = new QFormLayout();
+	options->addRow("Series", seriesCount);
 	options->addRow("Registration", mRegistrationType);
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(help);

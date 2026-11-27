@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxImportDataTypeWidget.h"
+#include "cxSettings.h"
 #include <memory>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -271,7 +272,8 @@ void ImportDataTypeWidget::addData(DataPtr data)
 void ImportDataTypeWidget::updateRecommendations()
 {
 	mRowInfos = ImportSeriesSelection::createInfos(mRowData);
-	mRecommended = mLiverRecommendations ? ImportSeriesSelection::recommendForLiver(mRowInfos) : ImportSeriesSelection::recommend(mRowInfos);
+	int liverSeries = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(), 0).toInt();
+	mRecommended = mLiverRecommendations ? ImportSeriesSelection::recommendForLiver(mRowInfos, liverSeries) : ImportSeriesSelection::recommend(mRowInfos);
 	if (mUserChangedSelection && !mRowData.empty())
 	{
 		std::vector<bool> selected = this->getRowSelection();
