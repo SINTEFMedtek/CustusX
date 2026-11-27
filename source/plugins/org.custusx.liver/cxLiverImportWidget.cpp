@@ -84,7 +84,8 @@ LiverImportWidget::LiverImportWidget(VisServicesPtr services, LiverSegmentationW
 	seriesCount->setMinimumContentsLength(8);
 	seriesCount->setToolTip("The series selected in the Import widget: the best CT and MR of each exam (frame of reference), "
 							"the best 2 or 3 CT and MR series, or all useful CT and MR series. Useful series are original "
-							"series with at least 10 slices, not reformats, MIPs, overview images or the CT of a PET/CT");
+							"series with thin slices (CT 3 mm, MR 6 mm), fine pixels and enough coverage (CT 12 cm, MR 10 cm), "
+							"not reformats, MIPs, overview images or the CT of a PET/CT");
 	int savedCount = settings()->value(ImportSeriesSelection::getLiverSeriesSettingKey(), 0).toInt();
 	seriesCount->setCurrentIndex(std::max(0, seriesCount->findData(savedCount)));
 	connect(seriesCount, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [seriesCount]()

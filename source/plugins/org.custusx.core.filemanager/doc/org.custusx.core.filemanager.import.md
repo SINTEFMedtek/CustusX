@@ -28,6 +28,11 @@ in each row decides which of them are imported.
   timing, and PET CT for a CT in the frame of reference of a PET. The thorax CT is chosen by the
   import actions used by Fraxinus, preferring a chest series and, within that exam, the series with
   the sharpest kernel, which is best for the airways.
+* Automatic choices prefer useful series: for CT at most 3 mm between slices, pixels of at most
+  1.2 mm and at least 120 mm covered across the slices, and for MR at most 6 mm, 2 mm and 100 mm.
+  The Fraxinus thorax CT is chosen among the useful CT series, one per exam, so an exam with only
+  thick slices or a short scan does not stop the automatic choice. When no series is useful, the
+  choice is made among all series as before.
 * Use the **Recommended**, **All** and **None** buttons to change the selection quickly.
 * Click a row to see a preview of that series below the list, starting at the middle slice.
   Change slice with the slider, the mouse wheel over the image, or the left and right arrow keys

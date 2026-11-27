@@ -37,6 +37,20 @@ struct org_custusx_core_filemanager_EXPORT ImportSeriesInfo
 	bool isAbdomen = false;
 	bool hasSharpKernel = false;
 	bool isMRT1 = false;
+	double sliceSpacing = 0; ///< mm, 0 if unknown
+	double pixelSpacing = 0; ///< The largest in-plane spacing, mm, 0 if unknown
+	double coverage = 0; ///< Extent across the slices, mm, 0 if unknown
+};
+
+/**
+ * Limits for a series to be useful for automatic selection: thin enough slices,
+ * fine enough pixels and enough coverage. Zero means no limit.
+ */
+struct org_custusx_core_filemanager_EXPORT ImportSeriesRequirements
+{
+	double maxSliceSpacing = 0;
+	double maxPixelSpacing = 0;
+	double minCoverage = 0;
 };
 
 struct org_custusx_core_filemanager_EXPORT ImportSeriesChoice
@@ -101,6 +115,9 @@ public:
 	static ImportCtPetChoice chooseCtAndPet(const std::vector<ImportSeriesInfo>& series); ///< Among the recommended series. Indices are -1 if not found
 	static std::vector<ImportSeriesChoice> recommendForLiver(const std::vector<ImportSeriesInfo>& series, int perModality = 0); ///< The series of chooseLiverSeries().all
 	static ImportLiverChoice chooseLiverSeries(const std::vector<ImportSeriesInfo>& series, int perModality = 0); ///< The best original CT and MR for the liver. Indices are -1 if not found. perModality: 0 the best of each exam, N the N best CTs and MRs, -1 all useful
+	static ImportSeriesRequirements getRequirements(QString modality); ///< CT: 3 mm slices, 1.2 mm pixels, 120 mm coverage. MR: 6 mm, 2 mm, 100 mm
+	static bool isUseful(const ImportSeriesInfo& info); ///< Meets the requirements of its modality. Unknown values pass
+	static std::vector<int> preferUseful(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< The useful series, or all if none are
 	static QString getLiverSeriesSettingKey(); ///< The number of liver series per modality, as perModality
 	static QString resolveParent(int row, QString chosenParent, const std::vector<QString>& uids, const std::vector<int>& parents); ///< Parent uid for a row, never a cycle
 

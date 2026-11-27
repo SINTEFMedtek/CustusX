@@ -39,6 +39,11 @@ ImportSeriesInfo ImportSeriesSelection::createInfo(DataPtr data)
 		retval.hasSharpKernel = info.hasSharpKernel();
 		retval.isMRT1 = (image->getImageType() == istMRT1);
 		retval.slices = dims[2];
+		double spacing[3];
+		image->getBaseVtkImageData()->GetSpacing(spacing);
+		retval.sliceSpacing = spacing[2];
+		retval.pixelSpacing = std::max(spacing[0], spacing[1]);
+		retval.coverage = (dims[2] > 1) ? (dims[2] - 1) * spacing[2] : 0;
 		retval.voxels = double(dims[0]) * double(dims[1]) * double(dims[2]);
 	}
 	return retval;
@@ -161,7 +166,16 @@ ImportCtPetChoice ImportSeriesSelection::chooseCtAndPet(const std::vector<Import
 			others.push_back(ct);
 		}
 	}
-	retval.thoraxCt = findThoraxCt(series, others, cts);
+	std::vector<int> usefulCts;
+	for (int ct : cts)
+	{
+		if ((ct != retval.petCt) && !series[ct].isPetCT && !series[ct].isDerived && isUseful(series[ct]))
+		{
+			usefulCts.push_back(ct);
+		}
+	}
+	std::vector<int> candidates = usefulCts.empty() ? others : findBestPerFrame(series, usefulCts, [](const ImportSeriesInfo& info) { return info.hasSharpKernel ? 1 : 0; });
+	retval.thoraxCt = findThoraxCt(series, candidates, preferUseful(series, cts));
 	return retval;
 }
 
@@ -191,6 +205,46 @@ int ImportSeriesSelection::findThoraxCt(const std::vector<ImportSeriesInfo>& ser
 		retval = findBest(series, sameFrame, [](const ImportSeriesInfo& info) { return info.hasSharpKernel ? 1 : 0; });
 	}
 	return retval;
+}
+
+ImportSeriesRequirements ImportSeriesSelection::getRequirements(QString modality)
+{
+	ImportSeriesRequirements retval;
+	if (modality == enum2string(imCT))
+	{
+		retval.maxSliceSpacing = 3;
+		retval.maxPixelSpacing = 1.2;
+		retval.minCoverage = 120;
+	}
+	else if (modality == enum2string(imMR))
+	{
+		retval.maxSliceSpacing = 6;
+		retval.maxPixelSpacing = 2;
+		retval.minCoverage = 100;
+	}
+	return retval;
+}
+
+bool ImportSeriesSelection::isUseful(const ImportSeriesInfo& info)
+{
+	ImportSeriesRequirements limits = getRequirements(info.modality);
+	bool slicesOk = (limits.maxSliceSpacing <= 0) || (info.sliceSpacing <= 0) || (info.sliceSpacing <= limits.maxSliceSpacing);
+	bool pixelsOk = (limits.maxPixelSpacing <= 0) || (info.pixelSpacing <= 0) || (info.pixelSpacing <= limits.maxPixelSpacing);
+	bool coverageOk = (limits.minCoverage <= 0) || (info.coverage <= 0) || (info.coverage >= limits.minCoverage);
+	return slicesOk && pixelsOk && coverageOk;
+}
+
+std::vector<int> ImportSeriesSelection::preferUseful(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices)
+{
+	std::vector<int> retval;
+	for (int index : indices)
+	{
+		if (isUseful(series[index]))
+		{
+			retval.push_back(index);
+		}
+	}
+	return retval.empty() ? indices : retval;
 }
 
 QString ImportSeriesSelection::getLiverSeriesSettingKey()
@@ -251,6 +305,8 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 	{
 		return (info.hasContrast ? 4 : 0) + (info.isMRT1 ? 2 : 0) + (info.isAbdomen ? 1 : 0);
 	};
+	cts = preferUseful(series, cts);
+	mrs = preferUseful(series, mrs);
 	ImportLiverChoice retval;
 	retval.ct = findBest(series, cts, ctScore);
 	retval.mr = findBest(series, mrs, mrScore);

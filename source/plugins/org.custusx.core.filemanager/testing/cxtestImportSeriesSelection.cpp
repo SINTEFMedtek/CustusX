@@ -488,6 +488,53 @@ TEST_CASE("ImportSeriesSelection: for the liver, the N best or all useful CT and
 	CHECK(recommended[5].selected);
 }
 
+TEST_CASE("ImportSeriesSelection: series with thin slices, fine pixels and enough coverage are preferred", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImportSeriesInfo ct = createSeries("CT", "f1", 300);
+	ct.sliceSpacing = 1;
+	ct.pixelSpacing = 0.7;
+	ct.coverage = 299;
+	CHECK(cx::ImportSeriesSelection::isUseful(ct));
+	cx::ImportSeriesInfo thick = ct;
+	thick.sliceSpacing = 5;
+	CHECK_FALSE(cx::ImportSeriesSelection::isUseful(thick));
+	cx::ImportSeriesInfo short_ = ct;
+	short_.coverage = 50;
+	CHECK_FALSE(cx::ImportSeriesSelection::isUseful(short_));
+	cx::ImportSeriesInfo coarse = ct;
+	coarse.pixelSpacing = 2;
+	CHECK_FALSE(cx::ImportSeriesSelection::isUseful(coarse));
+	cx::ImportSeriesInfo mr = createSeries("MR", "f2", 30);
+	mr.sliceSpacing = 5;
+	mr.pixelSpacing = 1.5;
+	mr.coverage = 145;
+	CHECK(cx::ImportSeriesSelection::isUseful(mr));
+	cx::ImportSeriesInfo unknown = createSeries("CT", "f1", 30);
+	CHECK(cx::ImportSeriesSelection::isUseful(unknown));
+	cx::ImportSeriesInfo pet = createSeries("PET", "f3", 200);
+	pet.sliceSpacing = 4;
+	pet.pixelSpacing = 4;
+	CHECK(cx::ImportSeriesSelection::isUseful(pet));
+
+	std::vector<cx::ImportSeriesInfo> series = {thick, ct, coarse};
+	CHECK(cx::ImportSeriesSelection::preferUseful(series, {0, 1, 2}) == std::vector<int>({1}));
+	CHECK(cx::ImportSeriesSelection::preferUseful(series, {0, 2}) == std::vector<int>({0, 2}));
+
+	thick.hasContrast = true;
+	thick.voxels = 2 * ct.voxels;
+	std::vector<cx::ImportSeriesInfo> liver = {thick, ct, mr};
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(liver).ct == 1);
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(liver, -1).all == std::vector<int>({1, 2}));
+
+	thick.isChest = true;
+	cx::ImportSeriesInfo otherExam = ct;
+	otherExam.frameOfReferenceUid = "f9";
+	otherExam.isChest = true;
+	otherExam.coverage = 60;
+	std::vector<cx::ImportSeriesInfo> lung = {thick, ct, otherExam};
+	CHECK(cx::ImportSeriesSelection::chooseCtAndPet(lung).thoraxCt == 1);
+}
+
 TEST_CASE("ImportSeriesSelection: no liver series without CT or MR", "[unit][org.custusx.core.filemanager]")
 {
 	std::vector<cx::ImportSeriesInfo> series;
