@@ -68,8 +68,9 @@ Right-click for a menu with:
   *missing* in the parent frame selector, and as its own coordinate space in the tree.
 - **Delete...**: remove the selected data from the patient, after a confirmation.
 
-The gear button above the tree opens the Browser settings: choose which item types are listed, and
-which columns are shown.
+The gear button above the tree opens the Browser settings: choose which item types are listed,
+which columns are shown, and whether the names of the data are shown in the views (the same as
+Show Data Text in the preferences).
 
 
 \addindex registration_history_widget

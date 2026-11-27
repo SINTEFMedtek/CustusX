@@ -15,6 +15,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QTreeView>
 #include "cxTreeItemModel.h"
 #include "cxLogger.h"
+#include "cxSettings.h"
 #include <QSplitter>
 #include <QMenu>
 #include <QLabel>
@@ -553,6 +554,11 @@ void BrowserWidget::showSettingsPopup(QWidget* anchor)
 	QVBoxLayout* layout = new QVBoxLayout(popup);
 	this->addCheckBoxes(layout, mModel->repo()->getVisibilityProperty());
 	this->addCheckBoxes(layout, mModel->getShowColumnsProperty());
+	QCheckBox* dataText = new QCheckBox("Data names in views", popup);
+	dataText->setToolTip("Show the names of the data in the views. The same as Show Data Text in the preferences");
+	dataText->setChecked(settings()->value("View/showDataText").toBool());
+	connect(dataText, &QCheckBox::toggled, this, [](bool on) { settings()->setValue("View/showDataText", on); });
+	layout->addWidget(dataText);
 	popup->adjustSize();
 	QPoint position = anchor->mapToGlobal(QPoint(anchor->width() - popup->width(), anchor->height()));
 	popup->move(position);
