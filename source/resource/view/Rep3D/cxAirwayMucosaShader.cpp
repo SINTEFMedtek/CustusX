@@ -82,13 +82,24 @@ QString projectionConstants()
 }
 
 /** The pattern is projected from the mesh coordinates, which VTK may otherwise shift and scale before they reach the shader */
-void setMeshCoordinatesInShader(vtkActorPtr actor, bool keepCoordinates)
+/** The shader needs the mesh coordinates in mm. VTK shifts and scales them in the buffers of large meshes, unless told not to.
+ *  Kept when the shader is removed, as switching back and forth would upload the mesh again. */
+void setMeshCoordinatesInShader(vtkActorPtr actor)
 {
 	vtkOpenGLPolyDataMapper* mapper = vtkOpenGLPolyDataMapper::SafeDownCast(actor->GetMapper());
-	if(mapper)
+	if(!mapper || mapper->GetVBOShiftScaleMethod() == vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE)
+		return;
+	mapper->SetVBOShiftScaleMethod(vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE);
+	// A mesh drawn before keeps its shift and scale with the new method, and its points are only packed again if they are newer
+	vtkOpenGLVertexBufferObject* positions = mapper->GetVBOs() ? mapper->GetVBOs()->GetVBO("vertexMC") : nullptr;
+	if(positions && positions->GetPackedVBO().empty())
 	{
-		mapper->SetVBOShiftScaleMethod(keepCoordinates ? vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE : vtkOpenGLVertexBufferObject::AUTO_SHIFT_SCALE);
+		positions->SetShift(0, 0, 0);
+		positions->SetScale(1, 1, 1);
 	}
+	vtkPolyData* polyData = mapper->GetInput();
+	if(polyData && polyData->GetPoints())
+		polyData->GetPoints()->Modified();
 }
 
 /** Hands the carinaHighlight array of the mesh to the vertex shader. Returns false if off or the mesh has no such array. */
@@ -449,7 +460,7 @@ void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParame
 	AirwayMucosaShaderParameters shaderParameters = parameters;
 	if(!cachedVesselImage(shaderParameters))
 		shaderParameters.videoTexture.clear(); // the generated vessels
-	setMeshCoordinatesInShader(actor, true);
+	setMeshCoordinatesInShader(actor);
 	vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
 	bool carinaHighlight = parameters.carinaHighlight > 0.0 && hasCarinaHighlightArray(actor);
 	std::string vertexDeclarationCode = vertexDeclarations(carinaHighlight).toStdString();
@@ -481,7 +492,6 @@ void AirwayMucosaShader::remove(vtkActorPtr actor)
 {
 	if(actor)
 	{
-		setMeshCoordinatesInShader(actor, false);
 		setCarinaHighlightInShader(actor, false);
 		actor->GetProperty()->RemoveTexture(textureName());
 		actor->GetProperty()->RemoveTexture(bumpTextureName());

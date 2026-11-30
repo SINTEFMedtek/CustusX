@@ -28,6 +28,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkImageData.h>
 #include <vtkOpenGLShaderProperty.h>
 #include <vtkUniforms.h>
+#include <cmath>
 
 namespace cxtest
 {
@@ -57,10 +58,10 @@ QStringList generatedShaderCode(const cx::AirwayMucosaShaderParameters& paramete
 }
 
 /** A sphere with normals and a carina highlight array, as the detailed airway walls */
-vtkSmartPointer<vtkActor> createMucosaActor()
+vtkSmartPointer<vtkActor> createMucosaActor(double radius = 10)
 {
 	vtkSmartPointer<vtkSphereSource> sphere = vtkSmartPointer<vtkSphereSource>::New();
-	sphere->SetRadius(10);
+	sphere->SetRadius(radius);
 	sphere->SetThetaResolution(64);
 	sphere->SetPhiResolution(64);
 	vtkSmartPointer<vtkPolyDataNormals> normals = vtkSmartPointer<vtkPolyDataNormals>::New();
@@ -100,6 +101,47 @@ double renderCenterBrightness(vtkSmartPointer<vtkActor> actor)
 	double retval = grabber->GetOutput()->GetScalarComponentAsDouble(50, 50, 0, 0);
 	renderWindow->Finalize();
 	return retval;
+}
+
+/** Renders the actor seen from outside, returns the image. Optionally renders once before the shader is applied. */
+vtkSmartPointer<vtkImageData> renderImage(vtkSmartPointer<vtkActor> actor, bool drawBeforeApply, double distance)
+{
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	renderer->SetBackground(0, 0, 0);
+	renderer->AddActor(actor);
+	renderer->GetActiveCamera()->SetPosition(0, 0, distance);
+	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+	renderer->GetActiveCamera()->SetViewAngle(20);
+	renderer->ResetCameraClippingRange();
+	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+	renderWindow->SetOffScreenRendering(true);
+	renderWindow->SetSize(100, 100);
+	renderWindow->AddRenderer(renderer);
+	if(drawBeforeApply)
+		renderWindow->Render();
+	cx::AirwayMucosaShaderParameters parameters = cx::AirwayMucosaShaderParameters::withVideoTexture();
+	parameters.videoTextureTileSize = 30; // visible on the large sphere
+	cx::AirwayMucosaShader::apply(actor, parameters);
+	renderWindow->Render();
+	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
+	grabber->SetInput(renderWindow);
+	grabber->Update();
+	vtkSmartPointer<vtkImageData> retval = vtkSmartPointer<vtkImageData>::New();
+	retval->DeepCopy(grabber->GetOutput());
+	renderWindow->Finalize();
+	return retval;
+}
+
+double meanDifference(vtkImageData* a, vtkImageData* b)
+{
+	int dims[3];
+	a->GetDimensions(dims);
+	double sum = 0;
+	for(int y = 0; y < dims[1]; ++y)
+		for(int x = 0; x < dims[0]; ++x)
+			for(int c = 0; c < 3; ++c)
+				sum += std::abs(a->GetScalarComponentAsDouble(x, y, 0, c) - b->GetScalarComponentAsDouble(x, y, 0, c));
+	return sum/(dims[0]*dims[1]*3);
 }
 
 std::string replacement(vtkActor* actor, vtkShader::Type type, std::string tag)
@@ -151,6 +193,15 @@ TEST_CASE("AirwayMucosaShader: The shader compiles and draws the mesh", "[integr
 		cx::AirwayMucosaShader::apply(actor, parameters);
 		CHECK(renderCenterBrightness(actor) > 0.3*withoutShader); // nothing is drawn if the shader fails
 	}
+}
+
+TEST_CASE("AirwayMucosaShader: Applied to a mesh drawn before, the vessels are as when applied first", "[integration][resource][visualization]")
+{
+	// A large mesh, which VTK shifts and scales in the buffers unless told not to, as the shader needs the coordinates in mm
+	double radius = 100;
+	vtkSmartPointer<vtkImageData> appliedFirst = renderImage(createMucosaActor(radius), false, 6*radius);
+	vtkSmartPointer<vtkImageData> drawnBefore = renderImage(createMucosaActor(radius), true, 6*radius);
+	CHECK(meanDifference(appliedFirst, drawnBefore) < 0.1);
 }
 
 TEST_CASE("AirwayMucosaShader: A new strength or wetness changes uniforms, not the shader code or textures", "[unit][resource][visualization]")
