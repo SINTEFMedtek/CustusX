@@ -50,7 +50,6 @@ public:
 
 private:
 	bool isInParentCycle() const; ///< True if following the parents leads back to this data
-	void focusViewGroup(int index); ///< Center the 2D views on the data and fit the 3D view
 	void onRegistrationChanged();
 	DataPtr mData;
 	QString mParentSpace;
