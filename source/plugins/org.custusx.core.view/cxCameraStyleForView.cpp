@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxCameraStyleForView.h"
 #include <memory>
 
+#include <cmath>
 #include <vtkRenderer.h>
 #include <vtkCamera.h>
 #include <vtkLightCollection.h>
@@ -78,18 +79,26 @@ double scopeLightAttenuation(double d, double falloff)
 {
 	return 1.0/(1.0 + d/falloff + (d/falloff)*(d/falloff));
 }
+
+/** The setting limited to [min, max], or the default value if it isn't a number */
+double limitedSetting(QString key, double defaultValue, double min, double max)
+{
+	double value = settings()->value(key, defaultValue).toDouble();
+	return std::isfinite(value) ? std::min(std::max(value, min), max) : defaultValue;
+}
 }
 
-/** The distance in mm where the scope light has fallen to a third. Shorter makes distant branches darker. */
+/** The distance in mm where the scope light has fallen to a third. Shorter makes distant branches darker.
+ *  As the brightness at 10 mm is kept, a short falloff makes the nearest walls brighter: at 8 mm, twice as bright at 2 mm. */
 double CameraStyleForView::scopeLightFalloff()
 {
-	return std::min(std::max(settings()->value(scopeLightFalloffKey, 20.0).toDouble(), 3.0), 200.0);
+	return limitedSetting(scopeLightFalloffKey, 20.0, 8.0, 100.0);
 }
 
 /** Light that reaches all walls, also the distant ones */
 double CameraStyleForView::scopeAmbient()
 {
-	return std::min(std::max(settings()->value(scopeAmbientKey, 0.02).toDouble(), 0.0), 0.3);
+	return limitedSetting(scopeAmbientKey, 0.02, 0.0, 0.3);
 }
 
 void CameraStyleForView::settingChangedSlot(QString key)
