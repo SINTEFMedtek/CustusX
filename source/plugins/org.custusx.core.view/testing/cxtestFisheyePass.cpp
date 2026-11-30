@@ -27,6 +27,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkRenderState.h>
 #include <vtkProp.h>
 #include <vtkOpenGLRenderWindow.h>
+#include <vtkPointData.h>
+#include <vtkDataArray.h>
+#include <vtkSmartVolumeMapper.h>
+#include <vtkVolume.h>
+#include <vtkVolumeProperty.h>
+#include <vtkPiecewiseFunction.h>
+#include <vtkColorTransferFunction.h>
 #include <vtk_glew.h>
 
 namespace cxtest
@@ -213,3 +220,100 @@ TEST_CASE("MaterialOverridePass: Overrides and restores the material of lit acto
 }
 
 }//namespace cxtest
+
+namespace cxtest
+{
+namespace
+{
+struct VolumeRenderResult
+{
+	int glErrors = 0;
+	double centerRed = 0;
+	double centerBlue = 0;
+};
+
+/** A uniform yellow volume, as the PET in the fly-through view, optionally with an opaque blue sphere in front of it.
+ *  Returns the GL errors over a few frames and the color in the center. */
+VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool sphereInFront)
+{
+	vtkSmartPointer<vtkImageData> image = vtkSmartPointer<vtkImageData>::New();
+	image->SetDimensions(40, 40, 40);
+	image->SetOrigin(-20, -20, -20);
+	image->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
+	image->GetPointData()->GetScalars()->Fill(200);
+
+	vtkSmartPointer<vtkPiecewiseFunction> opacity = vtkSmartPointer<vtkPiecewiseFunction>::New();
+	opacity->AddPoint(0, 0);
+	opacity->AddPoint(255, 0.05);
+	vtkSmartPointer<vtkColorTransferFunction> color = vtkSmartPointer<vtkColorTransferFunction>::New();
+	color->AddRGBPoint(0, 1, 1, 0);
+	color->AddRGBPoint(255, 1, 1, 0);
+	vtkSmartPointer<vtkSmartVolumeMapper> mapper = vtkSmartPointer<vtkSmartVolumeMapper>::New();
+	mapper->SetInputData(image);
+	vtkSmartPointer<vtkVolume> volume = vtkSmartPointer<vtkVolume>::New();
+	volume->SetMapper(mapper);
+	volume->GetProperty()->SetScalarOpacity(opacity);
+	volume->GetProperty()->SetColor(color);
+
+	double cameraZ = cameraInsideVolume ? 0 : 100;
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	renderer->SetBackground(0, 0, 0);
+	renderer->AddVolume(volume);
+	if (sphereInFront)
+		renderer->AddActor(createSphereActor(0.5, cameraZ - 2, 0, 0, 1, 1.0)); // little volume in front of it
+	renderer->GetActiveCamera()->SetPosition(0, 0, cameraZ);
+	renderer->GetActiveCamera()->SetFocalPoint(0, 0, -100);
+	renderer->GetActiveCamera()->SetViewAngle(60);
+	renderer->GetActiveCamera()->SetClippingRange(0.1, 2000);
+	if (useFisheye)
+		renderer->SetPass(vtkSmartPointer<cx::FisheyePass>::New());
+
+	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+	renderWindow->SetOffScreenRendering(true);
+	renderWindow->SetSize(200, 200);
+	renderWindow->AddRenderer(renderer);
+
+	VolumeRenderResult retval;
+	renderWindow->Render(); // creates the context
+	renderWindow->MakeCurrent();
+	while (glGetError() != GL_NO_ERROR) {}
+	for (int frame = 0; frame < 3; ++frame)
+	{
+		renderWindow->Render();
+		renderWindow->MakeCurrent();
+		while (glGetError() != GL_NO_ERROR)
+			++retval.glErrors;
+	}
+
+	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
+	grabber->SetInput(renderWindow);
+	grabber->Update();
+	vtkImageData* output = grabber->GetOutput();
+	int dims[3];
+	output->GetDimensions(dims);
+	retval.centerRed = output->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
+	retval.centerBlue = output->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 2);
+
+	renderer->SetPass(nullptr);
+	renderWindow->Finalize();
+	return retval;
+}
+}
+
+TEST_CASE("FisheyePass: Renders volumes, hidden behind opaque actors, without extra GL errors", "[integration][org.custusx.core.view][visualization]")
+{
+	for (bool cameraInsideVolume : {false, true})
+	{
+		CAPTURE(cameraInsideVolume);
+		VolumeRenderResult result = renderVolume(true, cameraInsideVolume, false);
+		VolumeRenderResult withoutFisheye = renderVolume(false, cameraInsideVolume, false);
+		REQUIRE(withoutFisheye.centerRed > 100);
+		CHECK(result.glErrors <= withoutFisheye.glErrors);
+		CHECK(result.centerRed > 0.8*withoutFisheye.centerRed);
+
+		VolumeRenderResult behindSphere = renderVolume(true, cameraInsideVolume, true);
+		CHECK(behindSphere.centerBlue > 200);
+		CHECK(behindSphere.centerRed < 50);
+	}
+}
+}

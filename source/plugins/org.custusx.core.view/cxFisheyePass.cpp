@@ -41,6 +41,7 @@ FisheyePass::FisheyePass() :
 	Supersampling(2),
 	mFrameBufferObject(nullptr),
 	mColorTexture(nullptr),
+	mDepthTexture(nullptr),
 	mQuadHelper(nullptr)
 {
 	mSceneSteps = vtkSmartPointer<vtkRenderStepsPass>::New();
@@ -70,6 +71,10 @@ FisheyePass::~FisheyePass()
 	if (mColorTexture)
 	{
 		mColorTexture->Delete();
+	}
+	if (mDepthTexture)
+	{
+		mDepthTexture->Delete();
 	}
 }
 
@@ -106,8 +111,9 @@ void FisheyePass::Render(const vtkRenderState* s)
 		int sceneWidth = static_cast<int>(w * scale);
 		int sceneHeight = static_cast<int>(h * scale);
 		ostate->PushFramebufferBindings();
+		this->updateDepthAttachment(renWin, sceneWidth, sceneHeight);
 		// The scene framebuffer is not multisampled. Tell the passes, as the depth peeling would otherwise resolve its depth through
-		// a fixed-point depth buffer: GL_INVALID_OPERATION, as the depth of the scene framebuffer is float.
+		// a multisampled depth buffer: GL_INVALID_OPERATION, as the depth formats differ.
 		int multiSamples = renWin->GetMultiSamples();
 		renWin->SetMultiSamples(0);
 		this->RenderDelegate(s, sceneWidth, sceneHeight, sceneWidth, sceneHeight, mFrameBufferObject, mColorTexture);
@@ -149,6 +155,33 @@ void FisheyePass::createRenderTarget(vtkOpenGLRenderWindow* renWin)
 		mFrameBufferObject = vtkOpenGLFramebufferObject::New();
 		mFrameBufferObject->SetContext(renWin);
 	}
+}
+
+/** The depth buffer of the scene framebuffer, in the format of the render window's depth buffer. The volume mapper copies the
+ *  depth into a texture of that format with glBlitFramebuffer, which fails if the formats differ: with the default float depth
+ *  buffer of vtkImageProcessingPass, volumes (e.g. PET) were hidden behind everything. */
+void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width, int height)
+{
+	if (!mDepthTexture)
+	{
+		mDepthTexture = vtkTextureObject::New();
+		mDepthTexture->SetContext(renWin);
+		mDepthTexture->SetWrapS(vtkTextureObject::ClampToEdge);
+		mDepthTexture->SetWrapT(vtkTextureObject::ClampToEdge);
+		mDepthTexture->SetMinificationFilter(vtkTextureObject::Nearest);
+		mDepthTexture->SetMagnificationFilter(vtkTextureObject::Nearest);
+		// As vtkOpenGLRenderWindow::CreateFramebuffers and vtkOpenGLGPUVolumeRayCastMapper
+		if (renWin->GetStencilCapable())
+			mDepthTexture->AllocateDepthStencil(width, height);
+		else
+			mDepthTexture->AllocateDepth(width, height, vtkTextureObject::Fixed32);
+	}
+	else
+	{
+		mDepthTexture->Resize(width, height);
+	}
+	mFrameBufferObject->Bind();
+	mFrameBufferObject->AddDepthAttachment(mDepthTexture);
 }
 
 /** Supersampling factor, reduced if the scene texture would exceed the maximum texture size. */
@@ -243,6 +276,11 @@ void FisheyePass::ReleaseGraphicsResources(vtkWindow* w)
 	{
 		mColorTexture->Delete();
 		mColorTexture = nullptr;
+	}
+	if (mDepthTexture)
+	{
+		mDepthTexture->Delete();
+		mDepthTexture = nullptr;
 	}
 }
 

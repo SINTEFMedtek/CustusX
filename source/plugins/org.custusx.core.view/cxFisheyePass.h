@@ -70,6 +70,7 @@ private:
 
 	void updateTranslucentPass(vtkRenderer* renderer);
 	void createRenderTarget(vtkOpenGLRenderWindow* renWin);
+	void updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width, int height);
 	double getSceneScale(vtkOpenGLRenderWindow* renWin, int w, int h) const;
 	bool createWarpShader(vtkOpenGLRenderWindow* renWin);
 	void renderWarp(vtkRenderer* renderer, vtkOpenGLRenderWindow* renWin, int x, int y, int w, int h);
@@ -81,6 +82,7 @@ private:
 	vtkSmartPointer<vtkOverlayPass> mOverlayPass;
 	vtkOpenGLFramebufferObject* mFrameBufferObject;
 	vtkTextureObject* mColorTexture;
+	vtkTextureObject* mDepthTexture;
 	vtkOpenGLQuadHelper* mQuadHelper;
 	bool mWarpShaderFailed = false; ///< then render without distortion
 };
