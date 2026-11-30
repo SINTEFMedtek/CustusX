@@ -119,14 +119,14 @@ LiverRegistrationWidget::LiverRegistrationWidget(VisServicesPtr services, RegSer
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(help);
 	layout->addLayout(selectorLayout);
-	layout->addWidget(new QLabel("Volumes to register:"));
-	layout->addWidget(mVolumes, 1);
 	layout->addLayout(typeLayout);
 	layout->addWidget(mDeformSegmentations);
 	layout->addWidget(mRegisterButton);
 	layout->addWidget(mStatus);
 	layout->addWidget(mProgress);
 	layout->addWidget(mResults);
+	layout->addWidget(new QLabel("Volumes to register:"));
+	layout->addWidget(mVolumes, 1);
 	this->updateVolumeList();
 }
 

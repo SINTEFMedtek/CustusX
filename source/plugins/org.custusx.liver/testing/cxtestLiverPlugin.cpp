@@ -445,6 +445,31 @@ TEST_CASE("LiverRegistrationRunner: a PET CT is registered also in the frame of 
 	CHECK(std::find(registered.begin(), registered.end(), otherPetCt) != registered.end());
 }
 
+TEST_CASE("LiverVisibilityWidget: a PET is shown on top of its CT in the same view group", "[unit][plugins][org.custusx.liver]")
+{
+	std::vector<cx::LiverExamEntry> exam(4);
+	exam[0].volume = createVolume("ct", cx::imCT, "ct1");
+	exam[1].volume = createVolume("petCt", cx::imCT, "pet1");
+	exam[2].volume = createVolume("pet", cx::imPET, "pet1");
+	exam[2].volume->get_rMd_History()->setParentSpace(exam[1].volume->getUid());
+	exam[3].volume = createVolume("mr", cx::imMR, "mr1");
+
+	std::vector<cx::LiverExamEntry> entries = {exam[0], exam[2], exam[3]};
+	std::vector<std::vector<cx::LiverExamEntry> > groups = cx::LiverVisibilityWidget::groupOverlays(exam, entries);
+	REQUIRE(groups.size() == 3);
+	CHECK(groups[0].size() == 1);
+	REQUIRE(groups[1].size() == 2);
+	CHECK(groups[1][0].volume == exam[1].volume);
+	CHECK(groups[1][1].volume == exam[2].volume);
+	CHECK(groups[2][0].volume == exam[3].volume);
+
+	entries = {exam[0], exam[1], exam[2]};
+	groups = cx::LiverVisibilityWidget::groupOverlays(exam, entries);
+	REQUIRE(groups.size() == 2);
+	REQUIRE(groups[1].size() == 2);
+	CHECK(groups[1][1].volume == exam[2].volume);
+}
+
 TEST_CASE("LiverRegistrationRunner: the liver parameter files exist", "[unit][plugins][org.custusx.liver]")
 {
 	REQUIRE(cx::LiverRegistrationRunner::getParameterFiles().size() == 1);

@@ -647,9 +647,37 @@ void LiverVisibilityWidget::focusViewGroup(int index)
 	});
 }
 
+std::vector<std::vector<LiverExamEntry> > LiverVisibilityWidget::groupOverlays(const std::vector<LiverExamEntry>& exam, const std::vector<LiverExamEntry>& entries)
+{
+	std::vector<std::vector<LiverExamEntry> > retval;
+	for (const LiverExamEntry& entry : entries)
+	{
+		bool isPet = (entry.volume->getModality() == imPET);
+		std::vector<LiverExamEntry>::const_iterator base = std::find_if(exam.begin(), exam.end(), [&entry, isPet](const LiverExamEntry& other)
+		{
+			return isPet && (other.volume->getModality() != imPET) && (other.volume->getUid() == entry.volume->getParentSpace());
+		});
+		ImagePtr baseVolume = (base != exam.end()) ? base->volume : entry.volume;
+		std::vector<std::vector<LiverExamEntry> >::iterator group = std::find_if(retval.begin(), retval.end(), [baseVolume](const std::vector<LiverExamEntry>& existing)
+		{
+			return existing.front().volume == baseVolume;
+		});
+		if (group == retval.end())
+		{
+			retval.push_back(std::vector<LiverExamEntry>(1, (base != exam.end()) ? *base : entry));
+			group = retval.end() - 1;
+		}
+		if (base != exam.end())
+		{
+			group->push_back(entry);
+		}
+	}
+	return retval;
+}
+
 void LiverVisibilityWidget::showSideBySide()
 {
-	std::vector<LiverExamEntry> entries = this->getSelectedEntries();
+	std::vector<std::vector<LiverExamEntry> > entries = groupOverlays(mExam, this->getSelectedEntries());
 	QString layoutUid = chooseLayout(int(entries.size()));
 	if (mChooseLayout->isChecked() && !layoutUid.isEmpty() && (layoutUid != mServices->view()->getActiveLayout()))
 	{
@@ -669,8 +697,13 @@ void LiverVisibilityWidget::showSideBySide()
 			setShown(group, this->getVersionData(other, false), false);
 			setShown(group, this->getVersionData(other, true), false);
 		}
-		bool deformed = entries[i].deformed && mUseDeformed[entries[i].volume->getUid()];
-		std::vector<DataPtr> datas = this->getVersionData(entries[i], deformed);
+		std::vector<DataPtr> datas;
+		for (const LiverExamEntry& entry : entries[i])
+		{
+			bool deformed = entry.deformed && mUseDeformed[entry.volume->getUid()];
+			std::vector<DataPtr> version = this->getVersionData(entry, deformed);
+			datas.insert(datas.end(), version.begin(), version.end());
+		}
 		setShown(group, datas, true);
 		if (group)
 		{
@@ -678,7 +711,7 @@ void LiverVisibilityWidget::showSideBySide()
 		}
 		else
 		{
-			notShown << entries[i].volume->getName();
+			notShown << entries[i].front().volume->getName();
 		}
 		for (const DataPtr& data : datas)
 		{

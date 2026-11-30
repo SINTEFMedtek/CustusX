@@ -145,9 +145,10 @@ it first switches to a layout for the number of volumes: 3D ACS x2 for two
 volumes, ACS x3 for three and ACS x4 for four or more. Select
 volumes in the list (Ctrl or Shift and click) to show those. With nothing
 selected, it shows the CT that the other volumes are registered to, and the
-volumes that are not series of the same CT exam, like the MR series and the PET,
-but not the CT of a PET exam. The Shown in column lists the view groups that
-show each item.
+volumes that are not series of the same CT exam, like the MR series and the PET.
+A PET is shown on top of the CT it follows, usually the CT of its PET/CT exam, in
+the same view group, and not in a view group of its own. The Shown in column lists
+the view groups that show each item.
 
 When an import or a registration on the Registration tab is finished, the
 Visibility tab opens and shows the fixed volume and the registered volumes side
