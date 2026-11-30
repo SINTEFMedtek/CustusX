@@ -236,9 +236,9 @@ void DataTreeNode::setViewGroupVisibility(int index, bool value)
 void DataTreeNode::focusViewGroup(int index)
 {
 	ViewServicePtr view = this->getServices()->view();
-	view->getNavigation(index)->centerToDataInViewGroup(view->getGroup(index));
 	QTimer::singleShot(0, [view, index]()
 	{
+		view->getNavigation(index)->centerToDataInViewGroup(view->getGroup(index));
 		ViewPtr view3D = view->get3DView(index, 0);
 		if (view3D && view3D->getRenderer())
 		{
