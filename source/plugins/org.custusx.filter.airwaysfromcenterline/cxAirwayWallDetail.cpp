@@ -80,16 +80,49 @@ double uniform(std::mt19937& rng)
 	return double(rng())/4294967296.0;
 }
 
-/** Direction perpendicular to the branch that points posterior. Falls back to the left axis when the branch is nearly anterior-posterior. */
-Vector3D findPosteriorAxis(Vector3D tangent, Vector3D posterior, Vector3D left)
+Vector3D projectPerpendicular(Vector3D v, Vector3D tangent)
 {
-	Vector3D retval = posterior - dot(posterior, tangent)*tangent;
-	if(retval.length() < 0.2)
-	{
-		retval = left - dot(left, tangent)*tangent;
-	}
-	return retval.normal();
+	return v - dot(v, tangent)*tangent;
 }
+
+/** Direction perpendicular to the branch that points posterior: theta = 0, for each sample along a branch.
+ *  Where the branch runs nearly anterior-posterior, posterior is not defined. A frame is therefore carried along the branch
+ *  (parallel transport), and the axis is that frame turned towards posterior by an angle that is only partly applied where
+ *  posterior is poorly defined. So theta changes smoothly: a branch that turns through the anterior-posterior direction has
+ *  posterior on the opposite side afterwards, and the axis turns half a round over the part where posterior is poorly defined. */
+class PosteriorAxis
+{
+public:
+	PosteriorAxis(Vector3D posterior, Vector3D left) : mPosterior(posterior), mLeft(left) {}
+	Vector3D next(Vector3D tangent)
+	{
+		Vector3D projected = projectPerpendicular(mPosterior, tangent);
+		double posteriorWeight = smoothstep(0.2, 0.5, projected.length());
+		Vector3D carried = mStarted ? projectPerpendicular(mCarried, tangent) : Vector3D(Vector3D::Zero());
+		if(carried.length() < 1e-6)
+			carried = (posteriorWeight > 0) ? projected : projectPerpendicular(mLeft, tangent);
+		if(carried.length() < 1e-6)
+			carried = projectPerpendicular(Vector3D::UnitX(), tangent).length() > 1e-6 ? projectPerpendicular(Vector3D::UnitX(), tangent) : projectPerpendicular(Vector3D::UnitY(), tangent);
+		mCarried = carried.normal();
+		Vector3D carriedNormal = cross(tangent, mCarried);
+		if(projected.length() > 1e-6)
+		{
+			double angle = std::atan2(dot(projected, carriedNormal), dot(projected, mCarried));
+			// The same turn as for the previous sample, not the other way round
+			angle += 2.0*M_PI*std::round((mAngle - angle)/(2.0*M_PI));
+			mAngle = mStarted ? angle : std::remainder(angle, 2.0*M_PI);
+		}
+		mStarted = true;
+		double turn = posteriorWeight*mAngle;
+		return (std::cos(turn)*mCarried + std::sin(turn)*carriedNormal).normal();
+	}
+private:
+	Vector3D mPosterior;
+	Vector3D mLeft;
+	bool mStarted = false;
+	Vector3D mCarried = Vector3D::Zero();
+	double mAngle = 0;
+};
 
 double branchLength(BranchPtr branch)
 {
@@ -154,6 +187,7 @@ void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segme
 	Vector3D posterior_d = dMr.vector(Vector3D(0, 1, 0)).normal(); // reference space is LPS
 	Vector3D left_d = dMr.vector(Vector3D(1, 0, 0)).normal();
 	double s = 0;
+	PosteriorAxis posteriorAxis(posterior_d, left_d);
 	for(int j = 0; j < positions.cols(); ++j)
 	{
 		CenterlineSample sample;
@@ -165,7 +199,7 @@ void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segme
 		sample.s = segment.sOffset + s;
 		Vector3D tangent = (j < orientations.cols()) ? dMr.vector(Vector3D(orientations.col(j))) : Vector3D::Zero();
 		sample.tangent = (tangent.length() > 1e-10) ? tangent.normal() : Vector3D::UnitZ();
-		sample.posteriorAxis = findPosteriorAxis(sample.tangent, posterior_d, left_d);
+		sample.posteriorAxis = posteriorAxis.next(sample.tangent);
 		sample.radius = (radius.size() == positions.cols()) ? radius(j) : 0.0;
 		sample.hasParent = segment.hasParent;
 		sample.hasChildren = segment.hasChildren;
@@ -1149,7 +1183,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 22;
+	return 24;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown

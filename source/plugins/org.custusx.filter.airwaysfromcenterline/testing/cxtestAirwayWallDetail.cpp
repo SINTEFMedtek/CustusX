@@ -412,6 +412,113 @@ TEST_CASE("AirwayWallDetail: an empty airway wall mesh gives an empty detailed m
 	CHECK(detailed->GetNumberOfPoints() == 0);
 }
 
+namespace
+{
+const double bendRadius = 40.0;
+const double bendAngle = 2.0*M_PI/3.0;
+const double bendTop = 100.0;
+
+/** Centerline that starts going inferior (-z) and bends towards posterior (+y), through the anterior-posterior direction at 90 degrees */
+cx::Vector3D bendPosition(double phi)
+{
+	return cx::Vector3D(0, bendRadius*(1.0 - std::cos(phi)), bendTop - bendRadius*std::sin(phi));
+}
+cx::Vector3D bendTangent(double phi)
+{
+	return cx::Vector3D(0, std::sin(phi), -std::cos(phi));
+}
+cx::Vector3D bendNormal(double phi)
+{
+	return cx::Vector3D(0, std::cos(phi), std::sin(phi));
+}
+
+/** Tube around the bent centerline. The first point of each ring is on the +x side, which is perpendicular to the bend all along. */
+vtkPolyDataPtr createBentTube_d(int numberOfRings, int numberOfSides)
+{
+	vtkPointsPtr points = vtkPointsPtr::New();
+	for(int i = 0; i < numberOfRings; ++i)
+	{
+		double phi = bendAngle*i/(numberOfRings - 1);
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			double angle = 2.0*M_PI*j/numberOfSides;
+			cx::Vector3D p = bendPosition(phi) + tubeRadius*(std::cos(angle)*cx::Vector3D::UnitX() + std::sin(angle)*bendNormal(phi));
+			points->InsertNextPoint(p.data());
+		}
+	}
+	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
+	for(int i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j;
+			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
+			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
+			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
+			polys->InsertNextCell(3, triangle1);
+			polys->InsertNextCell(3, triangle2);
+		}
+	}
+	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
+	retval->SetPoints(points);
+	retval->SetPolys(polys);
+	return retval;
+}
+
+cx::BranchListPtr createBentBranch_r()
+{
+	const int samples = 85;
+	Eigen::MatrixXd positions(3, samples);
+	Eigen::MatrixXd orientations(3, samples);
+	for(int i = 0; i < samples; ++i)
+	{
+		double phi = bendAngle*i/(samples - 1);
+		positions.col(i) = Eigen::Vector3d(bendPosition(phi));
+		orientations.col(i) = Eigen::Vector3d(bendTangent(phi));
+	}
+	cx::BranchPtr branch(new cx::Branch());
+	branch->setPositions(positions);
+	branch->setOrientations(orientations);
+	branch->setRadius(Eigen::VectorXd::Constant(samples, tubeRadius));
+	cx::BranchListPtr retval(new cx::BranchList());
+	retval->addBranch(branch);
+	return retval;
+}
+}
+
+TEST_CASE("AirwayWallDetail: theta turns smoothly where an airway turns through the anterior-posterior direction", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	const int numberOfRings = 241;
+	const int numberOfSides = 36;
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	cx::AirwayWallDetailParameters parameters;
+	parameters.surfaceSmoothing = 0;
+	parameters.ringAmplitude = 0;
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(createBentTube_d(numberOfRings, numberOfSides), rMd, createBentBranch_r(), parameters);
+	REQUIRE(detailed->GetNumberOfPoints() == numberOfRings*numberOfSides);
+
+	// The +x side, perpendicular to the bend all along
+	std::vector<double> thetas;
+	for(int i = 0; i < numberOfRings; ++i)
+	{
+		double phi = bendAngle*i/(numberOfRings - 1);
+		vtkIdType id = findClosestPoint(detailed, bendPosition(phi) + tubeRadius*cx::Vector3D::UnitX());
+		thetas.push_back(arrayValue(detailed, cx::AirwayWallDetail::thetaArrayName(), id));
+	}
+	double maxJump = 0;
+	for(size_t i = 1; i < thetas.size(); ++i)
+	{
+		maxJump = std::max(maxJump, std::abs(std::remainder(thetas[i] - thetas[i-1], 2.0*M_PI)));
+	}
+	// Posterior is on the other side after the turn through anterior-posterior: half a round, spread over the part where
+	// posterior is poorly defined. A jump of a quarter round where posterior was replaced by left was visible as a seam.
+	CHECK(maxJump < 0.5);
+	CHECK(std::abs(std::remainder(thetas.back() - thetas.front(), 2.0*M_PI)) == Approx(M_PI).epsilon(0.03));
+
+	// Posterior is theta = 0 at the start, where the airway runs inferior: the +x side, the patient's left, is at +90 degrees
+	CHECK(thetas.front() == Approx(M_PI/2).epsilon(0.03));
+}
+
 TEST_CASE("AirwayWallDetail: corrugations of the segmented surface are smoothed", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	cx::Transform3D rMd = cx::Transform3D::Identity();
