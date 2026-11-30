@@ -136,6 +136,7 @@ private:
 	double mScopeExposure = 1.0; ///< factor on the scope light intensity
 	vtkSmartPointer<FisheyePass> mFisheyePass; ///< lens distortion, used in the fly-through style
 	vtkSmartPointer<MaterialOverridePass> mScopeMaterialPass; ///< airway wall material, used in the fly-through style
+	int mWindowMultiSamples = 0; ///< of the render window before the fly-through style, which turns it off
 
 //	Vector3D mPreviousZoomCameraPos;
 	JitterFilter mZoomJitterFilter;

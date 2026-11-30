@@ -410,6 +410,13 @@ void CameraStyleForView::enableScopeRendering(vtkRendererPtr renderer)
 	if (renderer->GetPass() != mScopeMaterialPass)
 	{
 		renderer->SetPass(mScopeMaterialPass);
+		// The scene is supersampled into a framebuffer without multisampling. Set once, as the window is modified when it changes.
+		vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
+		if (renderWindow && renderWindow->GetMultiSamples())
+		{
+			mWindowMultiSamples = renderWindow->GetMultiSamples();
+			renderWindow->SetMultiSamples(0);
+		}
 	}
 }
 
@@ -426,6 +433,11 @@ void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
 		// The renderer only releases the pass that is set
 		mScopeMaterialPass->ReleaseGraphicsResources(renderer->GetRenderWindow());
 		renderer->SetPass(nullptr);
+		if (mWindowMultiSamples && renderer->GetRenderWindow())
+		{
+			renderer->GetRenderWindow()->SetMultiSamples(mWindowMultiSamples);
+		}
+		mWindowMultiSamples = 0;
 	}
 }
 

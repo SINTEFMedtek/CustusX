@@ -112,12 +112,12 @@ void FisheyePass::Render(const vtkRenderState* s)
 		int sceneHeight = static_cast<int>(h * scale);
 		ostate->PushFramebufferBindings();
 		this->updateDepthAttachment(renWin, sceneWidth, sceneHeight);
-		// The scene framebuffer is not multisampled. Tell the passes, as the depth peeling would otherwise resolve its depth through
-		// a multisampled depth buffer: GL_INVALID_OPERATION, as the depth formats differ.
 		int multiSamples = renWin->GetMultiSamples();
-		renWin->SetMultiSamples(0);
-		this->RenderDelegate(s, sceneWidth, sceneHeight, sceneWidth, sceneHeight, mFrameBufferObject, mColorTexture);
-		renWin->SetMultiSamples(multiSamples);
+		if(multiSamples) // Normally 0 already, set by the camera style
+			renWin->SetMultiSamples(0);
+		this->renderScene(s, sceneWidth, sceneHeight);
+		if(multiSamples)
+			renWin->SetMultiSamples(multiSamples);
 		ostate->PopFramebufferBindings();
 
 		this->renderWarp(r, renWin, x, y, w, h);
@@ -182,6 +182,39 @@ void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width
 	}
 	mFrameBufferObject->Bind();
 	mFrameBufferObject->AddDepthAttachment(mDepthTexture);
+}
+
+/** Render the scene into the scene framebuffer. As vtkImageProcessingPass::RenderDelegate, but without its temporary copy of the
+ *  camera, which is only needed for another view angle: setting the active camera modifies the renderer every frame, so the view
+ *  was redrawn all the time. The scene framebuffer is not multisampled, which the window must also say: else the depth peeling
+ *  resolves its depth through a multisampled depth buffer (GL_INVALID_OPERATION). Set by the camera style, as changing it
+ *  modifies the window. */
+void FisheyePass::renderScene(const vtkRenderState* s, int width, int height)
+{
+	vtkRenderer* r = s->GetRenderer();
+	vtkOpenGLState* ostate = static_cast<vtkOpenGLRenderWindow*>(r->GetVTKWindow())->GetState();
+	vtkRenderState sceneState(r);
+	sceneState.SetPropArrayAndCount(s->GetPropArray(), s->GetPropArrayCount());
+	sceneState.SetFrameBuffer(mFrameBufferObject);
+
+	if(mColorTexture->GetWidth() != static_cast<unsigned int>(width) || mColorTexture->GetHeight() != static_cast<unsigned int>(height))
+	{
+		mColorTexture->Create2D(width, height, 4, VTK_UNSIGNED_CHAR, false);
+	}
+	mFrameBufferObject->Bind();
+	mFrameBufferObject->AddColorAttachment(0, mColorTexture);
+	mFrameBufferObject->ActivateBuffer(0);
+	mFrameBufferObject->StartNonOrtho(width, height);
+	if(r->Transparent())
+	{
+		ostate->vtkglClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+		ostate->vtkglClear(GL_COLOR_BUFFER_BIT);
+	}
+	ostate->vtkglViewport(0, 0, width, height);
+	ostate->vtkglScissor(0, 0, width, height);
+	ostate->vtkglEnable(GL_DEPTH_TEST);
+	this->DelegatePass->Render(&sceneState);
+	this->NumberOfRenderedProps += this->DelegatePass->GetNumberOfRenderedProps();
 }
 
 /** Supersampling factor, reduced if the scene texture would exceed the maximum texture size. */

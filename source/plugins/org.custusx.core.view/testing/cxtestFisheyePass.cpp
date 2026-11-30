@@ -177,6 +177,29 @@ TEST_CASE("FisheyePass: Translucent actors are hidden behind opaque ones, withou
 	}
 }
 
+TEST_CASE("FisheyePass: Rendering does not modify the renderer or the window", "[integration][org.custusx.core.view][visualization]")
+{
+	// The views are only redrawn when these are modified
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	renderer->AddActor(createSphereActor(2, 0, 1, 0, 0, 1.0));
+	renderer->GetActiveCamera()->SetPosition(0, 0, 20);
+	renderer->SetPass(vtkSmartPointer<cx::FisheyePass>::New());
+	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+	renderWindow->SetOffScreenRendering(true);
+	renderWindow->SetSize(160, 100);
+	renderWindow->SetMultiSamples(0); // as set by the camera style
+	renderWindow->AddRenderer(renderer);
+	renderWindow->Render();
+	renderWindow->Render();
+	vtkMTimeType rendererTime = renderer->GetMTime();
+	vtkMTimeType windowTime = renderWindow->GetMTime();
+	renderWindow->Render();
+	CHECK(renderer->GetMTime() == rendererTime);
+	CHECK(renderWindow->GetMTime() == windowTime);
+	renderer->SetPass(nullptr);
+	renderWindow->Finalize();
+}
+
 TEST_CASE("FisheyePass: Magnifies the center of the view", "[integration][org.custusx.core.view][visualization]")
 {
 	int litRectilinear = renderSphereAndCountLitPixels(false);

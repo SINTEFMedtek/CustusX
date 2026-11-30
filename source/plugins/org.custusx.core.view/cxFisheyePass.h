@@ -20,6 +20,8 @@ class vtkOpenGLQuadHelper;
 class vtkTextureObject;
 class vtkRenderStepsPass;
 class vtkDualDepthPeelingPass;
+class vtkOrderIndependentTranslucentPass;
+class vtkRenderState;
 class vtkOverlayPass;
 class vtkOpenGLRenderWindow;
 
@@ -71,6 +73,7 @@ private:
 	void updateTranslucentPass(vtkRenderer* renderer);
 	void createRenderTarget(vtkOpenGLRenderWindow* renWin);
 	void updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width, int height);
+	void renderScene(const vtkRenderState* s, int width, int height);
 	double getSceneScale(vtkOpenGLRenderWindow* renWin, int w, int h) const;
 	bool createWarpShader(vtkOpenGLRenderWindow* renWin);
 	void renderWarp(vtkRenderer* renderer, vtkOpenGLRenderWindow* renWin, int x, int y, int w, int h);
