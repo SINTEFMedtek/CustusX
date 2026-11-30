@@ -520,20 +520,26 @@ std::vector<LiverExamEntry> LiverVisibilityWidget::getSelectedEntries() const
 	return selected.empty() ? chooseDefaultEntries(mExam) : retval;
 }
 
-std::vector<LiverExamEntry> LiverVisibilityWidget::chooseDefaultEntries(const std::vector<LiverExamEntry>& exam)
+int LiverVisibilityWidget::findMainVolume(const std::vector<LiverExamEntry>& exam)
 {
 	std::map<QString, int> children;
 	for (const LiverExamEntry& entry : exam)
 	{
 		children[entry.volume->getParentSpace()] += 1;
 	}
-	int main = -1;
+	int retval = -1;
 	for (unsigned i = 0; i < exam.size(); ++i)
 	{
 		bool isCt = exam[i].volume->getModality() == imCT;
-		bool more = (main < 0) || (children[exam[i].volume->getUid()] > children[exam[main].volume->getUid()]);
-		main = (isCt && more) ? int(i) : main;
+		bool more = (retval < 0) || (children[exam[i].volume->getUid()] > children[exam[retval].volume->getUid()]);
+		retval = (isCt && more) ? int(i) : retval;
 	}
+	return retval;
+}
+
+std::vector<LiverExamEntry> LiverVisibilityWidget::chooseDefaultEntries(const std::vector<LiverExamEntry>& exam)
+{
+	int main = findMainVolume(exam);
 	std::vector<LiverExamEntry> retval;
 	if (main >= 0)
 	{
@@ -672,6 +678,11 @@ std::vector<std::vector<LiverExamEntry> > LiverVisibilityWidget::groupOverlays(c
 			group->push_back(entry);
 		}
 	}
+	int main = findMainVolume(exam);
+	std::stable_partition(retval.begin(), retval.end(), [&exam, main](const std::vector<LiverExamEntry>& group)
+	{
+		return (main >= 0) && (group.front().volume == exam[main].volume);
+	});
 	return retval;
 }
 

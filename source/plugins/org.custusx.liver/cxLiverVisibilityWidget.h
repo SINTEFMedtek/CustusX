@@ -68,7 +68,8 @@ public:
 	static bool isOverviewStructure(MeshPtr mesh); ///< Liver, pancreas and lesions, shown in 3D for side by side
 	void present(std::vector<ImagePtr> volumes, bool deformed); ///< Side by side, with the deformed copies if deformed
 	static std::vector<LiverExamEntry> chooseDefaultEntries(const std::vector<LiverExamEntry>& exam); ///< The CT the others are registered to, and the volumes that are not series of its exam or the CT of a PET
-	static std::vector<std::vector<LiverExamEntry> > groupOverlays(const std::vector<LiverExamEntry>& exam, const std::vector<LiverExamEntry>& entries); ///< The entries of each view group: a PET is drawn on top of the volume it follows, last
+	static int findMainVolume(const std::vector<LiverExamEntry>& exam); ///< The CT with most volumes under it, the one the others are registered to, or -1
+	static std::vector<std::vector<LiverExamEntry> > groupOverlays(const std::vector<LiverExamEntry>& exam, const std::vector<LiverExamEntry>& entries); ///< The entries of each view group, the main volume first: a PET is drawn on top of the volume it follows, last
 	static QString getShortName(QString name, QString prefix); ///< The name without the volume name in front
 	static DataPtr findCounterpart(DataPtr data, const LiverExamEntry& entry, bool deformed); ///< The same data in the original or deformed version, if any
 

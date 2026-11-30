@@ -453,6 +453,8 @@ TEST_CASE("LiverVisibilityWidget: a PET is shown on top of its CT in the same vi
 	exam[2].volume = createVolume("pet", cx::imPET, "pet1");
 	exam[2].volume->get_rMd_History()->setParentSpace(exam[1].volume->getUid());
 	exam[3].volume = createVolume("mr", cx::imMR, "mr1");
+	exam[1].volume->get_rMd_History()->setParentSpace(exam[0].volume->getUid());
+	exam[3].volume->get_rMd_History()->setParentSpace(exam[0].volume->getUid());
 
 	std::vector<cx::LiverExamEntry> entries = {exam[0], exam[2], exam[3]};
 	std::vector<std::vector<cx::LiverExamEntry> > groups = cx::LiverVisibilityWidget::groupOverlays(exam, entries);
@@ -468,6 +470,13 @@ TEST_CASE("LiverVisibilityWidget: a PET is shown on top of its CT in the same vi
 	REQUIRE(groups.size() == 2);
 	REQUIRE(groups[1].size() == 2);
 	CHECK(groups[1][1].volume == exam[2].volume);
+
+	entries = {exam[3], exam[2], exam[0]};
+	groups = cx::LiverVisibilityWidget::groupOverlays(exam, entries);
+	REQUIRE(groups.size() == 3);
+	CHECK(groups[0][0].volume == exam[0].volume);
+	CHECK(groups[1][0].volume == exam[3].volume);
+	CHECK(groups[2][0].volume == exam[1].volume);
 }
 
 TEST_CASE("LiverRegistrationRunner: the liver parameter files exist", "[unit][plugins][org.custusx.liver]")

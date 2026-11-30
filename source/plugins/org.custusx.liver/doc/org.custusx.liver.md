@@ -138,8 +138,8 @@ show its volume, and a volume to show it in the active view group, the group of
 the last clicked view. Uncheck an item to hide it in all view groups.
 
 **Side by side** shows each volume with its segmentations in its own view
-group: the first volume in the first view group with 2D views, the next in the
-next, and so on, centered in the views. View groups with only 3D views show the
+group: the main CT, the one the others are registered to, in the first view group
+with 2D views, the next volume in the next, and so on, centered in the views. View groups with only 3D views show the
 liver, pancreas and lesions of the first volume. With **Choose layout** checked,
 it first switches to a layout for the number of volumes: 3D ACS x2 for two
 volumes, ACS x3 for three and ACS x4 for four or more. Select
