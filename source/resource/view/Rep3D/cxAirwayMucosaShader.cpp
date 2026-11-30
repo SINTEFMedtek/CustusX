@@ -27,7 +27,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkOpenGLPolyDataMapper.h>
 #include <vtkOpenGLVertexBufferObject.h>
 #include <QImage>
-#include <QDir>
+#include "cxLogger.h"
 #include <QFile>
 #include <QFileInfo>
 #include "cxSettings.h"
@@ -279,17 +279,28 @@ vtkTexturePtr createVesselTexture(const AirwayMucosaShaderParameters& parameters
 }
 } // namespace
 
-/** PROTOTYPE: use $CX_VESSEL_VIDEO_TEXTURE or ~/Fraxinus/VesselTexturePrototype/vessel_texture.png if it exists.
- *  The tile size in mm can be given in a .txt file with the same base name. */
-AirwayMucosaShaderParameters AirwayMucosaShaderParameters::withLocalVideoTexture()
+QString AirwayMucosaShaderParameters::builtInVideoTexture()
+{
+	return ":/Rep3D/textures/airway_vessels.png";
+}
+
+/** The built-in vessel texture, or $CX_VESSEL_VIDEO_TEXTURE for trying out another one. The tile size in mm of
+ *  the latter can be given in a .txt file with the same base name. The generated vessels if the texture can't be loaded. */
+AirwayMucosaShaderParameters AirwayMucosaShaderParameters::withVideoTexture()
 {
 	AirwayMucosaShaderParameters parameters;
 	QString fileName = qEnvironmentVariable("CX_VESSEL_VIDEO_TEXTURE");
-	if(fileName.isEmpty())
-		fileName = QDir::homePath() + "/Fraxinus/VesselTexturePrototype/vessel_texture.png";
-	if(!QFileInfo::exists(fileName) || !loadVideoVesselImage(fileName))
+	bool builtIn = fileName.isEmpty();
+	if(builtIn)
+		fileName = builtInVideoTexture();
+	if(!loadVideoVesselImage(fileName))
+	{
+		CX_LOG_WARNING() << "Could not load the airway vessel texture " << fileName << ". Using generated vessels.";
 		return parameters;
+	}
 	parameters.videoTexture = fileName;
+	if(builtIn)
+		return parameters;
 	QFile sizeFile(QFileInfo(fileName).path() + "/" + QFileInfo(fileName).completeBaseName() + ".txt");
 	if(sizeFile.open(QIODevice::ReadOnly))
 	{
@@ -334,7 +345,7 @@ bool AirwayMucosaShaderParameters::isSettingKey(QString key)
 
 AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
 {
-	AirwayMucosaShaderParameters parameters = withLocalVideoTexture();
+	AirwayMucosaShaderParameters parameters = withVideoTexture();
 	parameters.vesselStrength = std::min(std::max(settings()->value(vesselStrengthSettingKey(), parameters.vesselStrength).toDouble(), 0.0), 2.0);
 	double& tileSize = parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize;
 	double settingsTileSize = settings()->value(vesselTileSizeSettingKey(), tileSize).toDouble();

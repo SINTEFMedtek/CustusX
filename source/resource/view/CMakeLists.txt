@@ -162,7 +162,9 @@ if(CX_BUILD_MEHDI_VTKMULTIVOLUME)
     )
 endif()
 
-add_library(cxResourceVisualization ${CX_RESOURCE_VISUALIZATION_FILES})
+qt5_add_resources(CX_RESOURCE_VISUALIZATION_QRC_FILES cxResourceVisualization.qrc)
+
+add_library(cxResourceVisualization ${CX_RESOURCE_VISUALIZATION_FILES} ${CX_RESOURCE_VISUALIZATION_QRC_FILES})
 target_include_directories(cxResourceVisualization
     PUBLIC
     .

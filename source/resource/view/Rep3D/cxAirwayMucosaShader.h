@@ -52,12 +52,13 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 	double carinaHighlight = 0.8; ///< 0 off, 1 paler and without vessels on the middle of the ridge, up to 2 for a wider and stronger effect
 	Vector3D carinaColorFactor = Vector3D(1.08, 1.4, 1.55); ///< color on the ridge relative to the mucosa: brighter and paler
 
-	// PROTOTYPE: vessel texture made from bronchoscopy video, kept outside the repository.
+	// Vessel texture made from bronchoscopy video, built in as a Qt resource.
 	// RGB = color factor relative to the mucosa divided by videoTextureScale. Empty: the generated vessels are used.
 	QString videoTexture;
 	double videoTextureTileSize = 5.0;
 	double videoTextureScale = 1.25;
-	static AirwayMucosaShaderParameters withLocalVideoTexture();
+	static QString builtInVideoTexture();
+	static AirwayMucosaShaderParameters withVideoTexture();
 
 	/// The defaults, with vessel strength and size from the settings, which apply at once.
 	static AirwayMucosaShaderParameters fromSettings();

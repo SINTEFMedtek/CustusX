@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Rep3D/textures/airway_vessels.png</file>
+    </qresource>
+</RCC>
