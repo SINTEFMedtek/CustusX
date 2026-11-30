@@ -95,6 +95,7 @@ struct TranslucentRenderResult
 	int glErrors = 0;
 	double centerRed = 0;
 	double centerGreen = 0;
+	bool translucentVisible = false; ///< green somewhere around the red sphere
 };
 
 vtkSmartPointer<vtkActor> createSphereActor(double radius, double z, double r, double g, double b, double opacity)
@@ -134,6 +135,7 @@ TranslucentRenderResult renderTranslucentBehindOpaque(bool useFisheye, bool useD
 	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
 	renderWindow->SetOffScreenRendering(true);
 	renderWindow->SetSize(320, 200);
+	renderWindow->SetMultiSamples(0); // as the camera style sets it, and needed by depth peeling
 	renderWindow->AddRenderer(renderer);
 
 	TranslucentRenderResult retval;
@@ -156,6 +158,11 @@ TranslucentRenderResult renderTranslucentBehindOpaque(bool useFisheye, bool useD
 	image->GetDimensions(dims);
 	retval.centerRed = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
 	retval.centerGreen = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 1);
+	for (int x = 0; x < dims[0]; ++x)
+	{
+		if (image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 1) > 50 && image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 0) < 50)
+			retval.translucentVisible = true;
+	}
 
 	renderer->SetPass(nullptr);
 	renderWindow->Finalize();
@@ -174,6 +181,7 @@ TEST_CASE("FisheyePass: Translucent actors are hidden behind opaque ones, withou
 		CHECK(result.glErrors <= withoutFisheye.glErrors);
 		CHECK(result.centerRed > 200);
 		CHECK(result.centerGreen < 50);
+		CHECK(result.translucentVisible);
 	}
 }
 

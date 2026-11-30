@@ -103,6 +103,10 @@ double CameraStyleForView::scopeAmbient()
 
 void CameraStyleForView::settingChangedSlot(QString key)
 {
+	if (key == "View3D/depthPeeling" && mScopeLight)
+	{
+		this->setModified(); // check the window's multisampling, which the views set with the depth peeling
+	}
 	if ((key == scopeLightFalloffKey || key == scopeAmbientKey) && mScopeLight)
 	{
 		this->updateScopeLightIntensity();
@@ -419,13 +423,14 @@ void CameraStyleForView::enableScopeRendering(vtkRendererPtr renderer)
 	if (renderer->GetPass() != mScopeMaterialPass)
 	{
 		renderer->SetPass(mScopeMaterialPass);
-		// The scene is supersampled into a framebuffer without multisampling. Set once, as the window is modified when it changes.
-		vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
-		if (renderWindow && renderWindow->GetMultiSamples())
-		{
-			mWindowMultiSamples = renderWindow->GetMultiSamples();
-			renderWindow->SetMultiSamples(0);
-		}
+	}
+	// The scene is supersampled into a framebuffer without multisampling. Turned off here, not by FisheyePass for each frame, as the
+	// window is modified when it changes. Checked again when the depth peeling setting changes, which also sets it.
+	vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
+	if (renderWindow && renderWindow->GetMultiSamples())
+	{
+		mWindowMultiSamples = renderWindow->GetMultiSamples();
+		renderWindow->SetMultiSamples(0);
 	}
 }
 
@@ -442,9 +447,11 @@ void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
 		// The renderer only releases the pass that is set
 		mScopeMaterialPass->ReleaseGraphicsResources(renderer->GetRenderWindow());
 		renderer->SetPass(nullptr);
-		if (mWindowMultiSamples && renderer->GetRenderWindow())
+		// Not with depth peeling, which needs the window without multisampling, as the depth peeling setting may have changed since
+		vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
+		if (mWindowMultiSamples && renderWindow && renderWindow->GetMultiSamples() == 0 && !renderer->GetUseDepthPeeling())
 		{
-			renderer->GetRenderWindow()->SetMultiSamples(mWindowMultiSamples);
+			renderWindow->SetMultiSamples(mWindowMultiSamples);
 		}
 		mWindowMultiSamples = 0;
 	}
