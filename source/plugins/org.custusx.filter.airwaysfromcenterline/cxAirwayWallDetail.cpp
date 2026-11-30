@@ -64,7 +64,8 @@ struct VertexParameters
 	double theta = 0;
 	double rLocal = 0;
 	double airwayRadius = 0; ///< smooth radius from the centerline, rLocal if unknown
-	double bifurcationWeight = 0;
+	double bifurcationWeight = 0; ///< junctionWeight, and 0 where the wall is far from the centerline
+	double junctionWeight = 0; ///< fades out smoothly along the airway at bifurcations
 	Vector3D inward = Vector3D::Zero();
 };
 
@@ -250,7 +251,8 @@ VertexParameters parametrizeVertex(Vector3D position, const CenterlineSample& sa
 	retval.theta = std::atan2(dot(perpendicular, e1), dot(perpendicular, sample.posteriorAxis));
 	retval.inward = (retval.rLocal > 1e-10) ? Vector3D(-perpendicular/retval.rLocal) : Vector3D(Vector3D::Zero());
 	retval.airwayRadius = (sample.radius > 0) ? sample.radius : retval.rLocal;
-	retval.bifurcationWeight = AirwayWallDetail::bifurcationWeight(retval.s, sample.branchLength, retval.airwayRadius, sample.hasParent, sample.hasChildren, parameters);
+	retval.junctionWeight = AirwayWallDetail::bifurcationWeight(retval.s, sample.branchLength, retval.airwayRadius, sample.hasParent, sample.hasChildren, parameters);
+	retval.bifurcationWeight = retval.junctionWeight;
 	if(sample.radius > 0 && retval.rLocal > parameters.maxDistanceFactor*sample.radius)
 	{
 		retval.bifurcationWeight = 0;
@@ -512,7 +514,6 @@ void filterRadius(vtkPolyDataPtr polyData, const std::vector<VertexParameters>& 
 	points->Modified();
 }
 
-typedef std::map<std::pair<int, int>, std::pair<double, int> > ShiftBins; ///< (segment, s bin) -> (sum of inward shifts, count)
 const double shiftBinSize = 1.0; //mm
 
 int shiftBin(double s)
@@ -520,42 +521,88 @@ int shiftBin(double s)
 	return int(std::floor(s/shiftBinSize));
 }
 
-ShiftBins collectInwardShifts(const std::vector<Vector3D>& shifts, const std::vector<VertexParameters>& vertices)
+/** Inward shift along an airway segment, in bins of shiftBinSize along s */
+struct SegmentShifts
 {
-	ShiftBins retval;
+	int firstBin = 0;
+	std::vector<double> sums;
+	std::vector<int> counts;
+	std::vector<double> averages; ///< smoothed along the segment
+
+	void add(int bin, double shift)
+	{
+		if(sums.empty())
+			firstBin = bin;
+		if(bin < firstBin)
+		{
+			sums.insert(sums.begin(), firstBin - bin, 0.0);
+			counts.insert(counts.begin(), firstBin - bin, 0);
+			firstBin = bin;
+		}
+		if(bin - firstBin >= int(sums.size()))
+		{
+			sums.resize(bin - firstBin + 1, 0.0);
+			counts.resize(bin - firstBin + 1, 0);
+		}
+		sums[bin - firstBin] += shift;
+		counts[bin - firstBin] += 1;
+	}
+
+	/** Gaussian average along the segment. Corrugations average out around the airway, shrinkage does not. */
+	void smooth(double sigma)
+	{
+		int range = int(std::ceil(3.0*sigma/shiftBinSize));
+		averages.assign(sums.size(), 0.0);
+		for(int k = 0; k < int(sums.size()); ++k)
+		{
+			double sum = 0;
+			double weights = 0;
+			for(int l = std::max(0, k - range); l <= std::min(int(sums.size()) - 1, k + range); ++l)
+			{
+				double distance = (l - k)*shiftBinSize;
+				double weight = std::exp(-0.5*distance*distance/(sigma*sigma));
+				sum += weight*sums[l];
+				weights += weight*counts[l];
+			}
+			averages[k] = (weights > 0) ? sum/weights : 0.0;
+		}
+	}
+
+	/** Linear between the bin centers */
+	double average(double s) const
+	{
+		if(averages.empty())
+			return 0.0;
+		double x = s/shiftBinSize - 0.5 - firstBin;
+		int k = int(std::floor(x));
+		double t = x - k;
+		k = std::min(std::max(k, 0), int(averages.size()) - 1);
+		int k1 = std::min(k + 1, int(averages.size()) - 1);
+		t = std::min(std::max(t, 0.0), 1.0);
+		return (1.0 - t)*averages[k] + t*averages[k1];
+	}
+};
+
+/** The inward shifts per airway segment. Only away from bifurcations, where inward towards the centerline is well defined. */
+std::map<int, SegmentShifts> collectInwardShifts(const std::vector<Vector3D>& shifts, const std::vector<VertexParameters>& vertices, double sigma)
+{
+	std::map<int, SegmentShifts> retval;
 	for(size_t i = 0; i < vertices.size(); ++i)
 	{
-		if(vertices[i].branchId >= 0)
+		if(vertices[i].branchId >= 0 && vertices[i].bifurcationWeight > 0.5)
 		{
-			std::pair<double, int>& bin = retval[std::make_pair(vertices[i].segmentId, shiftBin(vertices[i].s))];
-			bin.first += dot(shifts[i], vertices[i].inward);
-			bin.second += 1;
+			retval[vertices[i].segmentId].add(shiftBin(vertices[i].s), dot(shifts[i], vertices[i].inward));
 		}
+	}
+	for(std::map<int, SegmentShifts>::iterator iter = retval.begin(); iter != retval.end(); ++iter)
+	{
+		iter->second.smooth(sigma);
 	}
 	return retval;
 }
 
-/** Inward shift averaged around the airway segment and, with a Gaussian, along it. Corrugations average out, shrinkage does not. */
-double averageInwardShift(const ShiftBins& bins, int segmentId, double s, double sigma)
-{
-	double sum = 0;
-	double weights = 0;
-	int range = int(std::ceil(3.0*sigma/shiftBinSize));
-	for(int k = shiftBin(s) - range; k <= shiftBin(s) + range; ++k)
-	{
-		ShiftBins::const_iterator bin = bins.find(std::make_pair(segmentId, k));
-		if(bin != bins.end())
-		{
-			double distance = (k + 0.5)*shiftBinSize - s;
-			double weight = std::exp(-0.5*distance*distance/(sigma*sigma));
-			sum += weight*bin->second.first;
-			weights += weight*bin->second.second;
-		}
-	}
-	return (weights > 0) ? sum/weights : 0.0;
-}
-
-/** Smooth away the corrugations of the segmented airway wall without shrinking the airways, blended with the original surface by surfaceSmoothing */
+/** Smooth away the corrugations of the segmented airway wall without shrinking the airways, blended with the original surface by surfaceSmoothing.
+ *  The shrinkage compensation fades out at bifurcations, where the segments meet, so that it doesn't make steps there. */
 void smoothAirwayWall(vtkPolyDataPtr polyData, const std::vector<VertexParameters>& vertices, const AirwayWallDetailParameters& parameters)
 {
 	vtkPolyDataPtr smoothed = smoothSurface(polyData);
@@ -568,10 +615,15 @@ void smoothAirwayWall(vtkPolyDataPtr polyData, const std::vector<VertexParameter
 		{
 			shifts[i] = weight*(Vector3D(smoothed->GetPoint(i)) - Vector3D(points->GetPoint(i)));
 		}
-		ShiftBins bins = collectInwardShifts(shifts, vertices);
+		std::map<int, SegmentShifts> segmentShifts = collectInwardShifts(shifts, vertices, parameters.shrinkageCompensationDistance);
 		for(size_t i = 0; i < vertices.size(); ++i)
 		{
-			double shrinkage = averageInwardShift(bins, vertices[i].segmentId, vertices[i].s, parameters.shrinkageCompensationDistance);
+			// Faded with the smooth junction weight only: the cut where the wall is far from the centerline varies from vertex to vertex
+			// in the thin airways, whose centerline radius is too small, and gave rings of shrunk and compensated vertices.
+			double shrinkage = 0;
+			std::map<int, SegmentShifts>::const_iterator segment = segmentShifts.find(vertices[i].segmentId);
+			if(vertices[i].branchId >= 0 && segment != segmentShifts.end())
+				shrinkage = vertices[i].junctionWeight*segment->second.average(vertices[i].s);
 			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] - shrinkage*vertices[i].inward;
 			points->SetPoint(i, position.data());
 		}

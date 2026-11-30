@@ -598,6 +598,48 @@ TEST_CASE("AirwayWallDetail: smoothing does not shrink thin peripheral airways",
 	CHECK(meanRadius == Approx(radius).epsilon(0.03));
 }
 
+TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerline radius is too small in places", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	// In thin airways the centerline radius is often too small, so that the wall is beyond maxDistanceFactor times it in places
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	double radius = 1.0;
+	vtkPolyDataPtr tube = createTube_d(rMd, 0.1, radius, 16);
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+	cx::BranchListPtr branches = createTrachea_r(radius);
+	cx::BranchPtr branch = branches->getBranches()[0];
+	Eigen::VectorXd centerlineRadius = branch->getRadius();
+	for(int i = 0; i < centerlineRadius.size(); ++i)
+		centerlineRadius(i) = ((i/3) % 2) ? radius : 0.6*radius/parameters.maxDistanceFactor; // too small every other 3 mm
+	branch->setRadius(centerlineRadius);
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, branches, parameters);
+
+	// Mean radius of each mm along the airway
+	std::map<int, std::pair<double, int> > rings;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		if(p[2] > 20 && p[2] < 80)
+		{
+			std::pair<double, int>& ring = rings[int(p[2])];
+			ring.first += std::sqrt(p[0]*p[0] + p[1]*p[1]);
+			ring.second += 1;
+		}
+	}
+	double minRadius = 1e6;
+	double maxRadius = 0;
+	for(std::map<int, std::pair<double, int> >::iterator iter = rings.begin(); iter != rings.end(); ++iter)
+	{
+		double mean = iter->second.first/iter->second.second;
+		minRadius = std::min(minRadius, mean);
+		maxRadius = std::max(maxRadius, mean);
+	}
+	double variation = maxRadius - minRadius;
+	CHECK(variation < 0.03*radius);
+}
+
 TEST_CASE("AirwayWallDetail: pits in the segmented wall are limited, the rest of the wall is kept", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	cx::Transform3D rMd = cx::Transform3D::Identity();
