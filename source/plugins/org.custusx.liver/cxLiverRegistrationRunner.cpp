@@ -176,6 +176,7 @@ QStringList LiverRegistrationRunner::getParameterFiles()
 std::vector<ImagePtr> LiverRegistrationRunner::findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes)
 {
 	std::map<QString, std::vector<ImagePtr> > ctFrames;
+	std::set<QString> others;
 	std::vector<ImagePtr> retval;
 	for (const ImagePtr& volume : volumes)
 	{
@@ -188,6 +189,7 @@ std::vector<ImagePtr> LiverRegistrationRunner::findVolumesToRegister(ImagePtr fi
 		else if (!isFixed)
 		{
 			ctFrames[frame.isEmpty() ? "uid:" + volume->getUid() : frame].push_back(volume);
+			others.insert(volume->getUid());
 		}
 	}
 	QString fixedFrame = fixed ? fixed->getDicomFrameOfReferenceUid() : QString();
@@ -201,7 +203,9 @@ std::vector<ImagePtr> LiverRegistrationRunner::findVolumesToRegister(ImagePtr fi
 		bool sameFrameAsFixed = !fixedFrame.isEmpty() && (iter->first == fixedFrame);
 		for (const ImagePtr& volume : iter->second)
 		{
-			if (!sameFrameAsFixed && !members.count(volume->getParentSpace()))
+			bool isPetCt = (volume->getImageType() == istPET_CT);
+			bool followsItsCt = (volume->getModality() == imPET) && others.count(volume->getParentSpace());
+			if ((!sameFrameAsFixed || isPetCt) && !members.count(volume->getParentSpace()) && !followsItsCt)
 			{
 				retval.push_back(volume);
 			}

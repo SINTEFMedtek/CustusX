@@ -561,9 +561,48 @@ TEST_CASE("ImportSeriesSelection: for the liver, one CT, more MR series, and eac
 	CHECK_FALSE(recommended[6].selected);
 
 	series[7].frameOfReferenceUid = "other";
+	series[7].slices = 150;
 	choice = cx::ImportSeriesSelection::chooseLiverSeries(series, 1, 0);
 	CHECK(choice.petCts == std::vector<int>({-1}));
 	CHECK(std::find(choice.all.begin(), choice.all.end(), 5) != choice.all.end());
+}
+
+TEST_CASE("ImportSeriesSelection: a PET CT sharing the frame of reference of the main CT is chosen for the PET", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "session", 400));
+	series.push_back(createSeries("CT", "session", 200, 256));
+	series.push_back(createSeries("PET", "session", 200, 200));
+
+	cx::ImportLiverChoice choice = cx::ImportSeriesSelection::chooseLiverSeries(series);
+	CHECK(choice.ct == 0);
+	CHECK(choice.petCts == std::vector<int>({1}));
+	CHECK(choice.all == std::vector<int>({0, 2, 1}));
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, std::vector<bool>(series.size(), true));
+	CHECK(parents[0] == -1);
+	CHECK(parents[1] == 0);
+	CHECK(parents[2] == 1);
+}
+
+TEST_CASE("ImportSeriesSelection: a PET CT in another frame of reference is found by its slices and coverage", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "ctExam", 400));
+	series.push_back(createSeries("CT", "petCtFrame", 200, 256));
+	series.push_back(createSeries("PET", "petFrame", 200, 200));
+	series[0].coverage = 400;
+	series[1].coverage = 600;
+	series[2].coverage = 600;
+
+	cx::ImportLiverChoice choice = cx::ImportSeriesSelection::chooseLiverSeries(series);
+	CHECK(choice.ct == 0);
+	CHECK(choice.petCts == std::vector<int>({1}));
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, std::vector<bool>(series.size(), true));
+	CHECK(parents[1] == 0);
+	CHECK(parents[2] == 1);
+
+	series[1].coverage = 300;
+	CHECK(cx::ImportSeriesSelection::chooseLiverSeries(series).petCts == std::vector<int>({-1}));
 }
 
 TEST_CASE("ImportSeriesSelection: no liver series without CT or MR", "[unit][org.custusx.core.filemanager]")
@@ -688,4 +727,13 @@ TEST_CASE("ImportSeriesSelection: a CT with the frame of reference of a PET is a
 	CHECK_FALSE(infos[0].isPetCT);
 	CHECK(infos[1].isPetCT);
 	CHECK_FALSE(infos[2].isPetCT);
+
+	std::static_pointer_cast<cx::Image>(datas[2])->setDicomFrameOfReferenceUid("petframe");
+	datas.push_back(cxtest::Utilities::create3DImage(Eigen::Array3i(5,5,40), 100));
+	std::static_pointer_cast<cx::Image>(datas[3])->setModality(cx::imCT);
+	std::static_pointer_cast<cx::Image>(datas[3])->setDicomFrameOfReferenceUid("petframe");
+	infos = cx::ImportSeriesSelection::createInfos(datas);
+	CHECK(infos[1].isPetCT);
+	CHECK_FALSE(infos[2].isPetCT);
+	CHECK_FALSE(infos[3].isPetCT);
 }

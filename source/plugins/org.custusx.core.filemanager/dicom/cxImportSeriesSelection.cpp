@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <set>
 #include <algorithm>
+#include <cmath>
 #include <vtkImageData.h>
 #include "cxImage.h"
 #include "cxDefinitionStrings.h"
@@ -52,19 +53,17 @@ ImportSeriesInfo ImportSeriesSelection::createInfo(DataPtr data)
 std::vector<ImportSeriesInfo> ImportSeriesSelection::createInfos(const std::vector<DataPtr>& datas)
 {
 	std::vector<ImportSeriesInfo> retval;
-	std::set<QString> petFrames;
 	for (const DataPtr& data : datas)
 	{
 		retval.push_back(createInfo(data));
-		if ((retval.back().modality == enum2string(imPET)) && !retval.back().frameOfReferenceUid.isEmpty())
-		{
-			petFrames.insert(retval.back().frameOfReferenceUid);
-		}
 	}
-	for (ImportSeriesInfo& info : retval)
+	std::vector<int> petCts = pairPetCts(retval);
+	for (int ct : petCts)
 	{
-		bool sharesPetFrame = petFrames.count(info.frameOfReferenceUid) > 0;
-		info.isPetCT = info.isPetCT || ((info.modality == enum2string(imCT)) && sharesPetFrame);
+		if (ct >= 0)
+		{
+			retval[ct].isPetCT = true;
+		}
 	}
 	return retval;
 }
@@ -130,6 +129,7 @@ std::vector<int> ImportSeriesSelection::findParents(const std::vector<ImportSeri
 	{
 		setParents(retval, roots, findPreferredParent(series, roots));
 	}
+	setPetParents(retval, series, selected);
 	return retval;
 }
 
@@ -286,11 +286,12 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 	std::vector<int> cts;
 	std::vector<int> mrs;
 	std::vector<int> pets;
-	std::vector<int> allCts;
+	std::vector<int> petCts = pairPetCts(series);
 	for (unsigned i = 0; i < series.size(); ++i)
 	{
 		bool candidate = series[i].isImage && (series[i].slices >= mMinimumSlices) && !series[i].isDerived;
-		if (candidate && (series[i].modality == enum2string(imCT)) && !series[i].isPetCT)
+		bool isPetCt = series[i].isPetCT || (std::find(petCts.begin(), petCts.end(), int(i)) != petCts.end());
+		if (candidate && (series[i].modality == enum2string(imCT)) && !isPetCt)
 		{
 			cts.push_back(i);
 		}
@@ -301,10 +302,6 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 		if (candidate && (series[i].modality == enum2string(imPET)))
 		{
 			pets.push_back(i);
-		}
-		if (candidate && (series[i].modality == enum2string(imCT)))
-		{
-			allCts.push_back(i);
 		}
 	}
 	std::function<int(const ImportSeriesInfo&)> ctScore = [](const ImportSeriesInfo& info)
@@ -326,15 +323,7 @@ ImportLiverChoice ImportSeriesSelection::chooseLiverSeries(const std::vector<Imp
 	retval.pets = findBestPerFrame(series, pets, [](const ImportSeriesInfo&) { return 0; });
 	for (int pet : retval.pets)
 	{
-		std::vector<int> sameFrame;
-		for (int ct : allCts)
-		{
-			if (!series[pet].frameOfReferenceUid.isEmpty() && (series[ct].frameOfReferenceUid == series[pet].frameOfReferenceUid))
-			{
-				sameFrame.push_back(ct);
-			}
-		}
-		int petCt = findLargest(series, sameFrame);
+		int petCt = petCts[pet];
 		retval.petCts.push_back(petCt);
 		retval.all.push_back(pet);
 		if ((petCt >= 0) && (std::find(retval.all.begin(), retval.all.end(), petCt) == retval.all.end()))
@@ -442,6 +431,75 @@ int ImportSeriesSelection::findPetCt(const std::vector<ImportSeriesInfo>& series
 		retval = sameSlices.front();
 	}
 	return retval;
+}
+
+std::vector<int> ImportSeriesSelection::pairPetCts(const std::vector<ImportSeriesInfo>& series)
+{
+	std::vector<int> cts;
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		if (series[i].isImage && (series[i].modality == enum2string(imCT)) && (series[i].slices >= mMinimumSlices))
+		{
+			cts.push_back(i);
+		}
+	}
+	std::vector<int> retval(series.size(), -1);
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		if (series[i].isImage && (series[i].modality == enum2string(imPET)))
+		{
+			retval[i] = matchPetCt(series, cts, i);
+		}
+	}
+	return retval;
+}
+
+int ImportSeriesSelection::matchPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet)
+{
+	const ImportSeriesInfo& info = series[pet];
+	std::vector<int> sameFrame;
+	std::vector<int> sameExtent;
+	for (int ct : cts)
+	{
+		bool knownCoverage = (info.coverage > 0) && (series[ct].coverage > 0);
+		bool sameCoverage = !knownCoverage || (std::abs(series[ct].coverage - info.coverage) <= mPetCtCoverageTolerance);
+		if (!info.frameOfReferenceUid.isEmpty() && (series[ct].frameOfReferenceUid == info.frameOfReferenceUid))
+		{
+			sameFrame.push_back(ct);
+		}
+		if ((series[ct].slices == info.slices) && sameCoverage)
+		{
+			sameExtent.push_back(ct);
+		}
+	}
+	std::function<double(int)> mismatch = [&series, &info](int ct)
+	{
+		return (series[ct].isPetCT ? 0 : 1e9) + ((series[ct].slices == info.slices) ? 0 : 1e6) + std::abs(series[ct].coverage - info.coverage);
+	};
+	int retval = -1;
+	for (int ct : sameFrame)
+	{
+		bool better = (retval < 0) || (mismatch(ct) < mismatch(retval)) || ((mismatch(ct) == mismatch(retval)) && (series[ct].voxels < series[retval].voxels));
+		retval = better ? ct : retval;
+	}
+	if (sameFrame.empty() && (sameExtent.size() == 1))
+	{
+		retval = sameExtent.front();
+	}
+	return retval;
+}
+
+void ImportSeriesSelection::setPetParents(std::vector<int>& parents, const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected)
+{
+	std::vector<int> petCts = pairPetCts(series);
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		int ct = petCts[i];
+		if (selected[i] && (ct >= 0) && selected[ct])
+		{
+			parents[i] = ct;
+		}
+	}
 }
 
 void ImportSeriesSelection::setParents(std::vector<int>& parents, const std::vector<int>& indices, int root)

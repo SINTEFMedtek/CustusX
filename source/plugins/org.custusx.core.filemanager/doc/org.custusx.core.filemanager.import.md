@@ -64,14 +64,16 @@ list. **Cancel** stops the reading and imports nothing.
 The series selected for import are connected, so they move together in registrations:
 
 * Series that share a DICOM frame of reference, like the series of one exam, get the largest of
-  them as parent. A CT is preferred, so a PET is placed under the CT from the same PET/CT exam.
+  them as parent. A CT is preferred, but a PET is placed under the CT of its PET/CT exam.
 * Then the largest series of each modality is the parent of the other series of that modality,
   for example all CTs under one CT and all MRs under one MR.
 * The largest CT, not counting the CT of a PET/CT exam, is the parent of the other modalities.
   Without a CT, the largest series is used. This top series gets the parent chosen in
   **Set parent**.
-* A CT that shares the frame of reference of a PET is the CT of a PET/CT exam. So a high
-  resolution CT is the top series, the PET CT is under it, and the PET is under the PET CT.
+* The CT of a PET/CT exam is the CT in the frame of reference of the PET. When several CTs share
+  it, it is the one with the slice count and coverage of the PET. When none shares it, it is the
+  only CT with the slice count of the PET and the same coverage within 10 mm. So a high resolution
+  CT is the top series, the PET CT is under it, and the PET is under the PET CT.
 * The series selected in all the folders in the list form one hierarchy, so a CT in one folder
   can be the parent of the PET/CT exam in another folder.
 * **Set parent** suggests data that is already in the patient. When you choose a parent in

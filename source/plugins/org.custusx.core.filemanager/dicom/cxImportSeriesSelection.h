@@ -27,7 +27,7 @@ struct org_custusx_core_filemanager_EXPORT ImportSeriesInfo
 {
 	bool isImage = false;
 	QString modality;
-	bool isPetCT = false; ///< The CT of a PET/CT exam: its type, or a CT with the frame of reference of a PET
+	bool isPetCT = false; ///< The CT of a PET/CT exam: its type, or the CT paired with a PET by pairPetCts()
 	QString frameOfReferenceUid;
 	int slices = 0;
 	double voxels = 0;
@@ -109,6 +109,7 @@ class org_custusx_core_filemanager_EXPORT ImportSeriesSelection
 {
 public:
 	static const int mMinimumSlices = 10;
+	static constexpr double mPetCtCoverageTolerance = 10; ///< mm
 
 	static ImportSeriesInfo createInfo(DataPtr data);
 	static std::vector<ImportSeriesInfo> createInfos(const std::vector<DataPtr>& datas);
@@ -121,6 +122,7 @@ public:
 	static bool isUseful(const ImportSeriesInfo& info); ///< Meets the requirements of its modality. Unknown values pass
 	static std::vector<int> preferUseful(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< The useful series, or all if none are
 	static QString getLiverSeriesSettingKey(IMAGE_MODALITY modality); ///< The number of liver CT or MR series to select, as ctCount and mrCount
+	static std::vector<int> pairPetCts(const std::vector<ImportSeriesInfo>& series); ///< For each PET the CT of its exam, else -1. See the user manual
 	static QString resolveParent(int row, QString chosenParent, const std::vector<QString>& uids, const std::vector<int>& parents); ///< Parent uid for a row, never a cycle
 
 private:
@@ -134,6 +136,8 @@ private:
 	static int findPreferredParent(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& indices); ///< Largest CT that is not a PET CT, else largest CT, else largest
 	static int findPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet);
 	static void setParents(std::vector<int>& parents, const std::vector<int>& indices, int root);
+	static int matchPetCt(const std::vector<ImportSeriesInfo>& series, const std::vector<int>& cts, int pet); ///< In the frame of the PET the best match, else the only CT with its slices and coverage
+	static void setPetParents(std::vector<int>& parents, const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected); ///< Each PET under its CT
 	static int countImages(const std::vector<ImportSeriesInfo>& series);
 };
 

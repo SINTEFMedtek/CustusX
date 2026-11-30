@@ -46,7 +46,7 @@ class org_custusx_liver_EXPORT LiverRegistrationRunner : public QObject
 public:
 	explicit LiverRegistrationRunner(RegServicesPtr services, QObject* parent = 0);
 	QString findElastix(); ///< The executable in the Elastix settings, else elastix on the PATH. Empty if not found
-	static std::vector<ImagePtr> findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes); ///< Every MR series, and the top CT of each other frame of reference
+	static std::vector<ImagePtr> findVolumesToRegister(ImagePtr fixed, std::vector<ImagePtr> volumes); ///< Every MR series, the top CT of each other frame of reference, and each PET CT. A PET follows its CT
 	static QStringList getParameterFiles(); ///< Rigid and B-spline inside liver masks, relative to the Elastix config folder
 	static MeshPtr findLiverMesh(PatientModelServicePtr patient, ImagePtr image); ///< The segmented liver of the image
 	static vtkPolyDataPtr getLiverInRefSpace(MeshPtr liver); ///< A copy of the liver surface in r

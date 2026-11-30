@@ -24,7 +24,8 @@ overview images or the CT of a PET/CT, with thin enough slices, fine enough pixe
 coverage: for CT at most 3 mm between slices, 1.2 mm pixels and 120 mm coverage, and for MR 6 mm,
 2 mm and 100 mm. If no CT or MR series meets this, the others are used. The best PET of each exam
 is always selected, with the CT of its exam. The PET follows that CT, which is registered by its
-liver like the other volumes, and a deformable registration deforms the PET too.
+liver like the other volumes, also when it shares the frame of reference of the main CT, and a
+deformable registration deforms the PET too.
 Check the selection, select more series if you want, and press **Import** in the Import widget.
 With **Fully automated** checked, the selected series are imported as soon as all are read, and
 the registration and segmentation follow without waiting for the user.

@@ -422,6 +422,27 @@ TEST_CASE("LiverRegistrationRunner: every MR series and the top CT of each other
 	CHECK(std::find(registered.begin(), registered.end(), mrChild) != registered.end());
 }
 
+TEST_CASE("LiverRegistrationRunner: a PET CT is registered also in the frame of reference of the fixed CT, and its PET follows it", "[unit][plugins][org.custusx.liver]")
+{
+	cx::ImagePtr fixed = createVolume("fixed", cx::imCT, "session");
+	cx::ImagePtr petCt = createVolume("petCt", cx::imCT, "session");
+	petCt->setImageType(cx::istPET_CT);
+	petCt->get_rMd_History()->setParentSpace(fixed->getUid());
+	cx::ImagePtr pet = createVolume("pet", cx::imPET, "session");
+	pet->get_rMd_History()->setParentSpace(petCt->getUid());
+	cx::ImagePtr otherPetCt = createVolume("otherPetCt", cx::imCT, "petCtFrame");
+	otherPetCt->setImageType(cx::istPET_CT);
+	otherPetCt->get_rMd_History()->setParentSpace(fixed->getUid());
+	cx::ImagePtr otherPet = createVolume("otherPet", cx::imPET, "petFrame");
+	otherPet->get_rMd_History()->setParentSpace(otherPetCt->getUid());
+
+	std::vector<cx::ImagePtr> volumes = {fixed, petCt, pet, otherPetCt, otherPet};
+	std::vector<cx::ImagePtr> registered = cx::LiverRegistrationRunner::findVolumesToRegister(fixed, volumes);
+	REQUIRE(registered.size() == 2);
+	CHECK(std::find(registered.begin(), registered.end(), petCt) != registered.end());
+	CHECK(std::find(registered.begin(), registered.end(), otherPetCt) != registered.end());
+}
+
 TEST_CASE("LiverRegistrationRunner: the liver parameter files exist", "[unit][plugins][org.custusx.liver]")
 {
 	REQUIRE(cx::LiverRegistrationRunner::getParameterFiles().size() == 1);
