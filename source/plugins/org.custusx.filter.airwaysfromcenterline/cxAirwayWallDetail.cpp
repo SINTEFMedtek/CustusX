@@ -51,6 +51,7 @@ struct CenterlineSample
 	bool hasParent = false;
 	bool hasChildren = false;
 	double radius = 0;
+	double branchRadius = 0; ///< median of the radius along the branch, less noisy
 	Vector3D position = Vector3D::Zero();
 	Vector3D tangent = Vector3D::UnitZ();
 	Vector3D posteriorAxis = Vector3D::UnitY();
@@ -65,9 +66,11 @@ struct VertexParameters
 	double theta = 0;
 	double rLocal = 0;
 	double airwayRadius = 0; ///< smooth radius from the centerline, rLocal if unknown
-	double bifurcationWeight = 0; ///< junctionWeight, and 0 where the wall is far from the centerline
+	double bifurcationWeight = 0; ///< junctionWeight*distanceWeight
 	double junctionWeight = 0; ///< fades out smoothly along the airway at bifurcations
+	double distanceWeight = 0; ///< fades out smoothly where the wall is far from the centerline
 	Vector3D inward = Vector3D::Zero();
+	Vector3D tangent = Vector3D::UnitZ(); ///< of the centerline
 };
 
 double smoothstep(double edge0, double edge1, double x)
@@ -202,6 +205,16 @@ void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segme
 	Vector3D left_d = dMr.vector(Vector3D(1, 0, 0)).normal();
 	double s = 0;
 	PosteriorAxis posteriorAxis(posterior_d, left_d);
+	std::vector<double> radii;
+	for(int j = 0; j < radius.size(); ++j)
+		if(radius(j) > 0)
+			radii.push_back(radius(j));
+	double branchRadius = 0;
+	if(!radii.empty())
+	{
+		std::nth_element(radii.begin(), radii.begin() + radii.size()/2, radii.end());
+		branchRadius = radii[radii.size()/2];
+	}
 	for(int j = 0; j < positions.cols(); ++j)
 	{
 		CenterlineSample sample;
@@ -215,6 +228,7 @@ void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segme
 		sample.tangent = (tangent.length() > 1e-10) ? tangent.normal() : Vector3D::UnitZ();
 		sample.posteriorAxis = posteriorAxis.next(sample.tangent);
 		sample.radius = (radius.size() == positions.cols()) ? radius(j) : 0.0;
+		sample.branchRadius = branchRadius;
 		sample.hasParent = segment.hasParent;
 		sample.hasChildren = segment.hasChildren;
 		sample.branchLength = segment.length;
@@ -263,13 +277,13 @@ VertexParameters parametrizeVertex(Vector3D position, const CenterlineSample& sa
 	retval.rLocal = perpendicular.length();
 	retval.theta = std::atan2(dot(perpendicular, e1), dot(perpendicular, sample.posteriorAxis));
 	retval.inward = (retval.rLocal > 1e-10) ? Vector3D(-perpendicular/retval.rLocal) : Vector3D(Vector3D::Zero());
+	retval.tangent = sample.tangent;
 	retval.airwayRadius = (sample.radius > 0) ? sample.radius : retval.rLocal;
 	retval.junctionWeight = AirwayWallDetail::bifurcationWeight(retval.s, sample.branchLength, retval.airwayRadius, sample.hasParent, sample.hasChildren, parameters);
-	retval.bifurcationWeight = retval.junctionWeight;
-	if(sample.radius > 0 && retval.rLocal > parameters.maxDistanceFactor*sample.radius)
-	{
-		retval.bifurcationWeight = 0;
-	}
+	// Smooth, as the centerline radius is noisy and often too small in thin airways: a hard cut changed from vertex to vertex there
+	double radius = std::max(sample.radius, sample.branchRadius);
+	retval.distanceWeight = (radius > 0) ? 1.0 - smoothstep(parameters.maxDistanceFactor*radius, 1.6*parameters.maxDistanceFactor*radius, retval.rLocal) : 1.0;
+	retval.bifurcationWeight = retval.junctionWeight*retval.distanceWeight;
 	return retval;
 }
 
@@ -284,7 +298,8 @@ std::vector<VertexParameters> parametrize(vtkPolyDataPtr polyData_d, Transform3D
 		{
 			Vector3D position(polyData_d->GetPoint(i));
 			vtkIdType closest = locator->FindClosestPoint(position.data());
-			retval[i] = parametrizeVertex(position, samples[closest], parameters);
+			if(closest >= 0 && closest < vtkIdType(samples.size())) // not found for coordinates that are not numbers
+				retval[i] = parametrizeVertex(position, samples[closest], parameters);
 		}
 	}
 	return retval;
@@ -1302,7 +1317,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 24;
+	return 25;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown

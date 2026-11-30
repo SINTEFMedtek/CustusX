@@ -65,7 +65,7 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double carinaHighlightRidgeLength = 1.0; ///< along the ridge it reaches this far from the middle on each side, in units of child airway radius
 	double carinaHighlightMinimumWidth = 0.4; ///< mm, so that the highlight covers some vertices on the carinas of small airways
 	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius
-	double maxDistanceFactor = 2.5; ///< no detail on vertices further from the centerline than this times the airway radius
+	double maxDistanceFactor = 2.5; ///< the detail fades out on vertices further from the centerline than this times the airway radius, gone at 1.6 times that
 	// Colors sampled from bronchoscopy video of 24 patients (chroma at equal brightness). Ring brightness carries
 	// about half of the measured ring/inter-ring contrast of 1.4, as the relief shading adds the rest.
 	QColor mucosaColor = QColor(220, 112, 84); ///< between the rings, and beyond the trachea and main bronchi
