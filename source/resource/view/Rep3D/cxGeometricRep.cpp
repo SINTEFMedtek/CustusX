@@ -193,7 +193,10 @@ void GraphicalGeometric::updateMucosaShader(bool forceApply)
 	const MeshPropertyData& properties = mMesh->getProperties();
 	bool plainSurface = properties.mRepresentation->getValue().toInt() == VTK_SURFACE && !properties.mEdgeVisibility->getValue()
 			&& polyData && !polyData->GetPointData()->GetTCoords();
-	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface;
+	// The shader uses VTK's lighting code, which is left out without lighting or replaced by physically based rendering
+	vtkProperty* property = mGraphicalPolyDataPtr->getProperty();
+	bool lit = property->GetLighting() && property->GetInterpolation() != VTK_PBR;
+	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface && lit;
 	bool newPolyData = polyData.Get() != mMucosaShaderPolyData;
 	if(useMucosaShader != mUseMucosaShader || ((forceApply || newPolyData) && useMucosaShader))
 	{

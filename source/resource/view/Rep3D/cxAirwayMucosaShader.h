@@ -83,6 +83,7 @@ public:
 	static void apply(vtkActorPtr actor, const AirwayMucosaShaderParameters& parameters = AirwayMucosaShaderParameters());
 	static void remove(vtkActorPtr actor);
 
+	// Used by apply(). Public for the tests.
 	static vtkImageDataPtr createVesselImage(const AirwayMucosaShaderParameters& parameters);
 	static vtkImageDataPtr createBumpImage(const AirwayMucosaShaderParameters& parameters);
 	static QString vertexDeclarations(bool carinaHighlight);

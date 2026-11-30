@@ -24,6 +24,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkPointData.h>
 #include <vtkPolyData.h>
 #include <vtkShaderProperty.h>
+#include <vtkOpenGLShaderProperty.h>
+#include <vtkShader.h>
+#include <vtkUniforms.h>
 #include <vtkOpenGLPolyDataMapper.h>
 #include <vtkOpenGLVertexBufferObject.h>
 #include <QImage>
@@ -102,6 +105,57 @@ bool setCarinaHighlightInShader(vtkActorPtr actor, bool on)
 			mapper->MapDataArrayToVertexAttribute(attribute, AirwayMucosaShader::carinaHighlightArrayName(), vtkDataObject::FIELD_ASSOCIATION_POINTS, -1);
 	}
 	return retval;
+}
+
+bool hasCarinaHighlightArray(vtkActorPtr actor)
+{
+	vtkOpenGLPolyDataMapper* mapper = vtkOpenGLPolyDataMapper::SafeDownCast(actor->GetMapper());
+	vtkPolyData* polyData = mapper ? mapper->GetInput() : nullptr;
+	return polyData && polyData->GetPointData()->GetArray(AirwayMucosaShader::carinaHighlightArrayName());
+}
+
+// Uniforms for the values that are tuned live, so that a change doesn't compile the shader again
+const char* vesselStrengthUniform = "mucosaVesselStrength";
+const char* tileSizeUniform = "mucosaTileSize";
+const char* bumpStrengthUniform = "mucosaBumpStrength";
+const char* carinaStrengthUniform = "mucosaCarinaStrength";
+const char* cavityDarkeningUniform = "mucosaCavityDarkening";
+const char* specularPowerFactorUniform = "mucosaSpecularPowerFactor";
+const char* specularFactorUniform = "mucosaSpecularFactor";
+
+bool hasShaderReplacement(vtkShaderProperty* shaderProperty, vtkShader::Type type, const std::string& tag, const std::string& code)
+{
+	vtkOpenGLShaderProperty* openGLProperty = vtkOpenGLShaderProperty::SafeDownCast(shaderProperty);
+	if(!openGLProperty)
+		return false;
+	const vtkOpenGLShaderProperty::ReplacementMap& replacements = openGLProperty->GetAllShaderReplacements();
+	vtkOpenGLShaderProperty::ReplacementMap::const_iterator iter = replacements.find(vtkShader::ReplacementSpec{tag, type, true});
+	return iter != replacements.end() && iter->second.Replacement == code;
+}
+
+/** Replaces the earlier replacement of the tag, if the code differs */
+void setShaderReplacement(vtkShaderProperty* shaderProperty, vtkShader::Type type, const std::string& tag, const std::string& code)
+{
+	if(hasShaderReplacement(shaderProperty, type, tag, code))
+		return;
+	if(type == vtkShader::Vertex)
+		shaderProperty->AddVertexShaderReplacement(tag, true, code, false);
+	else
+		shaderProperty->AddFragmentShaderReplacement(tag, true, code, false);
+}
+
+vtkTexturePtr createMipmappedTexture(vtkImageDataPtr image);
+
+/** Sets a texture of the image, unless it has it already. Removes it if there is no image. */
+void setTexture(vtkProperty* property, const char* name, vtkImageDataPtr image)
+{
+	vtkTexture* current = property->GetTexture(name);
+	if(current && image && current->GetInput() == image.Get())
+		return;
+	if(current)
+		property->RemoveTexture(name); // SetTexture warns when replacing a texture
+	if(image)
+		property->SetTexture(name, createMipmappedTexture(image));
 }
 
 double smoothstep(double edge0, double edge1, double x)
@@ -206,7 +260,7 @@ double vesselDensity(double u, double v, const AirwayMucosaShaderParameters& par
 	return 1.0 - parameters.patchiness*(1.0 - smoothstep(0.25, 0.75, noise));
 }
 
-/** PROTOTYPE: RGB image with the color factor from bronchoscopy video. Seamless, as the generated one. */
+/** RGB image with the color factor from bronchoscopy video. Seamless, as the generated one. */
 vtkImageDataPtr loadVideoVesselImage(QString fileName)
 {
 	QImage qimage = QImage(fileName).convertToFormat(QImage::Format_RGB888);
@@ -236,7 +290,12 @@ vtkImageDataPtr cachedVesselImage(const AirwayMucosaShaderParameters& parameters
 	QString key = imageKey(parameters);
 	if(cache.find(key) == cache.end())
 	{
-		cache[key] = parameters.videoTexture.isEmpty() ? AirwayMucosaShader::createVesselImage(parameters) : loadVideoVesselImage(parameters.videoTexture);
+		vtkImageDataPtr image = parameters.videoTexture.isEmpty() ? AirwayMucosaShader::createVesselImage(parameters) : loadVideoVesselImage(parameters.videoTexture);
+		if(!image)
+			return image; // not cached, so that it is tried again
+		if(cache.size() >= 4) // the generated vessels depend on the tile size setting: don't keep all sizes tried
+			cache.clear();
+		cache[key] = image;
 	}
 	return cache[key];
 }
@@ -252,6 +311,8 @@ vtkImageDataPtr cachedBumpImage(const AirwayMucosaShaderParameters& parameters)
 	QString key = bumpImageKey(parameters);
 	if(cache.find(key) == cache.end())
 	{
+		if(cache.size() >= 4)
+			cache.clear();
 		cache[key] = AirwayMucosaShader::createBumpImage(parameters);
 	}
 	return cache[key];
@@ -273,10 +334,6 @@ bool hasRelief(const AirwayMucosaShaderParameters& parameters)
 	return parameters.bumpStrength > 0.0;
 }
 
-vtkTexturePtr createVesselTexture(const AirwayMucosaShaderParameters& parameters)
-{
-	return createMipmappedTexture(cachedVesselImage(parameters));
-}
 } // namespace
 
 QString AirwayMucosaShaderParameters::builtInVideoTexture()
@@ -293,7 +350,9 @@ AirwayMucosaShaderParameters AirwayMucosaShaderParameters::withVideoTexture()
 	bool builtIn = fileName.isEmpty();
 	if(builtIn)
 		fileName = builtInVideoTexture();
-	if(!loadVideoVesselImage(fileName))
+	AirwayMucosaShaderParameters loaded = parameters;
+	loaded.videoTexture = fileName;
+	if(!cachedVesselImage(loaded)) // loaded once, and kept for the textures
 	{
 		CX_LOG_WARNING() << "Could not load the airway vessel texture " << fileName << ". Using generated vessels.";
 		return parameters;
@@ -317,7 +376,7 @@ QString AirwayMucosaShaderParameters::vesselStrengthSettingKey()
 	return "View3D/airwayVesselStrength";
 }
 
-/// The vessel pattern repeats after this distance in mm. Larger values give larger and fewer vessels.
+/// The vessel texture repeats after this distance in mm: videoTextureTileSize for the texture from video, else tileSize. Larger values give larger and fewer vessels.
 QString AirwayMucosaShaderParameters::vesselTileSizeSettingKey()
 {
 	return "View3D/airwayVesselTileSize";
@@ -343,17 +402,25 @@ bool AirwayMucosaShaderParameters::isSettingKey(QString key)
 	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey() || key == bumpStrengthSettingKey() || key == wetnessSettingKey() || key == carinaHighlightSettingKey();
 }
 
+namespace
+{
+/** The setting limited to [min, max], or the default value if it isn't a number */
+double limitedSetting(QString key, double defaultValue, double min, double max)
+{
+	double value = settings()->value(key, defaultValue).toDouble();
+	return std::isfinite(value) ? std::min(std::max(value, min), max) : defaultValue;
+}
+}
+
 AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
 {
 	AirwayMucosaShaderParameters parameters = withVideoTexture();
-	parameters.vesselStrength = std::min(std::max(settings()->value(vesselStrengthSettingKey(), parameters.vesselStrength).toDouble(), 0.0), 2.0);
+	parameters.vesselStrength = limitedSetting(vesselStrengthSettingKey(), parameters.vesselStrength, 0.0, 2.0);
 	double& tileSize = parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize;
-	double settingsTileSize = settings()->value(vesselTileSizeSettingKey(), tileSize).toDouble();
-	if(settingsTileSize > 0.1)
-		tileSize = settingsTileSize;
-	parameters.bumpStrength = std::min(std::max(settings()->value(bumpStrengthSettingKey(), parameters.bumpStrength).toDouble(), 0.0), 3.0);
-	parameters.wetness = std::min(std::max(settings()->value(wetnessSettingKey(), parameters.wetness).toDouble(), 0.0), 2.0);
-	parameters.carinaHighlight = std::min(std::max(settings()->value(carinaHighlightSettingKey(), parameters.carinaHighlight).toDouble(), 0.0), 2.0);
+	tileSize = limitedSetting(vesselTileSizeSettingKey(), tileSize, 1.0, 100.0);
+	parameters.bumpStrength = limitedSetting(bumpStrengthSettingKey(), parameters.bumpStrength, 0.0, 3.0);
+	parameters.wetness = limitedSetting(wetnessSettingKey(), parameters.wetness, 0.0, 2.0);
+	parameters.carinaHighlight = limitedSetting(carinaHighlightSettingKey(), parameters.carinaHighlight, 0.0, 2.0);
 	return parameters;
 }
 
@@ -375,27 +442,39 @@ const char* AirwayMucosaShader::carinaHighlightArrayName()
 
 void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParameters& parameters)
 {
-	if(actor)
-	{
-		setMeshCoordinatesInShader(actor, true);
-		bool carinaHighlight = setCarinaHighlightInShader(actor, parameters.carinaHighlight > 0.0);
-		// SetTexture warns when replacing a texture
-		actor->GetProperty()->RemoveTexture(textureName());
-		actor->GetProperty()->SetTexture(textureName(), createVesselTexture(parameters));
-		actor->GetProperty()->RemoveTexture(bumpTextureName());
-		if(hasRelief(parameters))
-			actor->GetProperty()->SetTexture(bumpTextureName(), createMipmappedTexture(cachedBumpImage(parameters)));
-		vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
-		shaderProperty->ClearAllShaderReplacements();
-		AirwayMucosaShaderParameters shaderParameters = parameters;
-		if(!carinaHighlight)
-			shaderParameters.carinaHighlight = 0.0;
-		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Dec", true, vertexDeclarations(carinaHighlight).toStdString(), false);
-		shaderProperty->AddVertexShaderReplacement("//VTK::PositionVC::Impl", true, vertexImplementation(carinaHighlight).toStdString(), false);
-		shaderProperty->AddFragmentShaderReplacement("//VTK::TMap::Dec", true, fragmentDeclarations(shaderParameters).toStdString(), false);
-		shaderProperty->AddFragmentShaderReplacement("//VTK::Color::Impl", true, fragmentImplementation(shaderParameters).toStdString(), false);
-		shaderProperty->AddFragmentShaderReplacement("//VTK::Normal::Impl", true, normalImplementation().toStdString(), false);
-	}
+	if(!actor)
+		return;
+	// Only what has changed, as a new texture, attribute mapping or shader code makes VTK upload the textures, rebuild the buffers
+	// of the large mesh or compile the shader again. The values that are tuned live are uniforms.
+	AirwayMucosaShaderParameters shaderParameters = parameters;
+	if(!cachedVesselImage(shaderParameters))
+		shaderParameters.videoTexture.clear(); // the generated vessels
+	setMeshCoordinatesInShader(actor, true);
+	vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
+	bool carinaHighlight = parameters.carinaHighlight > 0.0 && hasCarinaHighlightArray(actor);
+	std::string vertexDeclarationCode = vertexDeclarations(carinaHighlight).toStdString();
+	if(!hasShaderReplacement(shaderProperty, vtkShader::Vertex, "//VTK::PositionVC::Dec", vertexDeclarationCode))
+		setCarinaHighlightInShader(actor, carinaHighlight);
+	if(!carinaHighlight)
+		shaderParameters.carinaHighlight = 0.0;
+
+	setTexture(actor->GetProperty(), textureName(), cachedVesselImage(shaderParameters));
+	setTexture(actor->GetProperty(), bumpTextureName(), hasRelief(shaderParameters) ? cachedBumpImage(shaderParameters) : vtkImageDataPtr());
+
+	setShaderReplacement(shaderProperty, vtkShader::Vertex, "//VTK::PositionVC::Dec", vertexDeclarationCode);
+	setShaderReplacement(shaderProperty, vtkShader::Vertex, "//VTK::PositionVC::Impl", vertexImplementation(carinaHighlight).toStdString());
+	setShaderReplacement(shaderProperty, vtkShader::Fragment, "//VTK::TMap::Dec", fragmentDeclarations(shaderParameters).toStdString());
+	setShaderReplacement(shaderProperty, vtkShader::Fragment, "//VTK::Color::Impl", fragmentImplementation(shaderParameters).toStdString());
+	setShaderReplacement(shaderProperty, vtkShader::Fragment, "//VTK::Normal::Impl", normalImplementation().toStdString());
+
+	vtkUniforms* uniforms = shaderProperty->GetFragmentCustomUniforms();
+	uniforms->SetUniformf(vesselStrengthUniform, shaderParameters.vesselStrength);
+	uniforms->SetUniformf(tileSizeUniform, shaderParameters.videoTexture.isEmpty() ? shaderParameters.tileSize : shaderParameters.videoTextureTileSize);
+	uniforms->SetUniformf(bumpStrengthUniform, shaderParameters.bumpStrength);
+	uniforms->SetUniformf(carinaStrengthUniform, shaderParameters.carinaHighlight);
+	uniforms->SetUniformf(cavityDarkeningUniform, shaderParameters.cavityDarkening*std::min(shaderParameters.bumpStrength, 1.0));
+	uniforms->SetUniformf(specularPowerFactorUniform, 1.0 + 2.0*shaderParameters.wetness);
+	uniforms->SetUniformf(specularFactorUniform, 1.0 + 0.7*shaderParameters.wetness);
 }
 
 void AirwayMucosaShader::remove(vtkActorPtr actor)
@@ -407,6 +486,7 @@ void AirwayMucosaShader::remove(vtkActorPtr actor)
 		actor->GetProperty()->RemoveTexture(textureName());
 		actor->GetProperty()->RemoveTexture(bumpTextureName());
 		actor->GetShaderProperty()->ClearAllShaderReplacements();
+		actor->GetShaderProperty()->GetFragmentCustomUniforms()->RemoveAllUniforms();
 	}
 }
 
@@ -531,7 +611,7 @@ VESSEL_FACTOR_CODE
 // At the mesh position p with normal n: the vessel color factor, the normal tilted by the fine relief and the height of the relief [0-1]
 void mucosaDetail(vec3 p, vec3 n, out vec3 colorFactor, out vec3 bumpedNormal, out float height)
 {
-  n = normalize(n);
+  n = (length(n) > 1e-6) ? normalize(n) : vec3(0.0, 0.0, 1.0); // interpolated normals can cancel on very sharp ridges
   vec3 q = p/TILE_SIZE;
   vec3 qb = p/BUMP_TILE_SIZE;
   // One mipmap level for all lookups, computed here because the derivatives are undefined inside the branches below
@@ -552,7 +632,9 @@ void mucosaDetail(vec3 p, vec3 n, out vec3 colorFactor, out vec3 bumpedNormal, o
       vec2 uv = vec2(dot(q, mucosaU[i]), dot(q, mucosaV[i])) + mucosaOffset[i];
       vessels += w*textureLod(TEXTURE_NAME, uv, lod).rgb;
 #if MUCOSA_RELIEF
-      if(w > 0.0009) // the relief is fine noise and needs no smooth blend: skip the directions with a small weight
+      // The relief is fine noise and needs no smooth blend: skip the directions with a small weight. The nearest direction
+      // has at least 0.0007, at 27.6 degrees from the normal.
+      if(w > 0.0005)
       {
         vec2 bumpUV = vec2(dot(qb, mucosaU[i]), dot(qb, mucosaV[i])) + mucosaOffset[i].yx;
         vec3 b = textureLod(BUMP_TEXTURE_NAME, bumpUV, bumpLod).rgb;
@@ -590,15 +672,17 @@ void mucosaDetail(vec3 p, vec3 n, out vec3 colorFactor, out vec3 bumpedNormal, o
 	code.replace("PROJECTION_CONSTANTS", projectionConstants());
 	code.replace("BUMP_TEXTURE_SIZE", glslNumber(parameters.bumpTextureSize));
 	code.replace("BUMP_TILE_SIZE", glslNumber(parameters.bumpTileSize));
-	code.replace("TEXTURE_SIZE", glslNumber(cachedVesselImage(parameters)->GetDimensions()[0]));
+	vtkImageDataPtr vesselImage = cachedVesselImage(parameters);
+	int* dimensions = vesselImage ? vesselImage->GetDimensions() : nullptr;
+	code.replace("TEXTURE_SIZE", glslNumber(dimensions ? std::max(dimensions[0], dimensions[1]) : parameters.textureSize));
 	code.replace("VIDEO_TEXTURE_SCALE", glslNumber(parameters.videoTextureScale));
 	code.replace("MUCOSA_RELIEF", hasRelief(parameters) ? "1" : "0");
 	code.replace("BUMP_TEXTURE_NAME", bumpTextureName());
-	code.replace("BUMP_STRENGTH", glslNumber(parameters.bumpStrength));
+	code.replace("BUMP_STRENGTH", bumpStrengthUniform);
 	code.replace("TEXTURE_NAME", textureName());
-	code.replace("TILE_SIZE", glslNumber(parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize));
+	code.replace("TILE_SIZE", tileSizeUniform);
 	code.replace("CAPILLARY_STRENGTH", glslNumber(parameters.capillaryStrength));
-	code.replace("VESSEL_STRENGTH", glslNumber(parameters.vesselStrength));
+	code.replace("VESSEL_STRENGTH", vesselStrengthUniform);
 	code.replace("VESSEL_COLOR_FACTOR", glslVector(parameters.vesselColorFactor));
 	return code;
 }
@@ -625,11 +709,11 @@ QString AirwayMucosaShader::fragmentImplementation(const AirwayMucosaShaderParam
   }
 )";
 	code.replace("MUCOSA_CARINA", parameters.carinaHighlight > 0.0 ? "1" : "0");
-	code.replace("CARINA_STRENGTH", glslNumber(parameters.carinaHighlight));
+	code.replace("CARINA_STRENGTH", carinaStrengthUniform);
 	code.replace("CARINA_COLOR_FACTOR", glslVector(parameters.carinaColorFactor));
-	code.replace("CAVITY_DARKENING", glslNumber(parameters.cavityDarkening*std::min(parameters.bumpStrength, 1.0)));
-	code.replace("SPECULAR_POWER_FACTOR", glslNumber(1.0 + 2.0*parameters.wetness));
-	code.replace("SPECULAR_FACTOR", glslNumber(1.0 + 0.7*parameters.wetness));
+	code.replace("CAVITY_DARKENING", cavityDarkeningUniform);
+	code.replace("SPECULAR_POWER_FACTOR", specularPowerFactorUniform);
+	code.replace("SPECULAR_FACTOR", specularFactorUniform);
 	return code;
 }
 
