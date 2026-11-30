@@ -64,6 +64,10 @@ QString DataGroupTreeNode::getType() const
 TreeNodePtr DataGroupTreeNode::getParent() const
 {
 	TreeNodePtr retval = this->repo()->getNode(mParentUid);
+	if (!retval && !mParentUid.isEmpty())
+	{
+		retval = this->repo()->getNode(CoordinateSystem(csDATA, mParentUid).toString());
+	}
 	if (!retval)
 	{
 		retval = this->repo()->getNode(CoordinateSystem(csREF).toString());

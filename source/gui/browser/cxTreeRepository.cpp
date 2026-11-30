@@ -210,11 +210,12 @@ void TreeRepository::rebuild()
 	this->insertSpaceNode(CoordinateSystem(csREF));
 
 	std::map<QString, DataPtr> source = this->getServices()->patient()->getDatas();
-	for (const DataPtr& data : this->getSortedData(source))
+	std::vector<DataPtr> sorted = this->getSortedData(source);
+	for (const DataPtr& data : sorted)
 	{
 		this->insertDataNode(data);
 	}
-	for (const DataPtr& data : this->getSortedData(source))
+	for (const DataPtr& data : sorted)
 	{
 		this->insertDataGroupNode(data);
 	}
