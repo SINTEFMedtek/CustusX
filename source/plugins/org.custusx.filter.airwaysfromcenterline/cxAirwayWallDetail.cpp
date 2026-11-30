@@ -1116,6 +1116,8 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 		retval->DeepCopy(airwayWalls_d);
 		retval->GetCellData()->Initialize(); // remove the cell colors and normals of the input
 		retval = mergeDuplicatePoints(retval);
+		if(retval->GetNumberOfPoints() == 0 || !retval->GetPoints())
+			return vtkPolyDataPtr::New(); // nothing to add detail to, and without a version as it is not a detailed mesh
 		std::vector<VertexParameters> vertices;
 		std::vector<std::function<void()> > steps = {
 			[&]() { vertices = parametrize(retval, rMd, branches_r, parameters); addParameterArrays(retval, vertices); },

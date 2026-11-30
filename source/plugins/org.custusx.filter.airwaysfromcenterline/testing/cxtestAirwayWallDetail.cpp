@@ -404,6 +404,14 @@ TEST_CASE("AirwayWallDetail: beyond the main bronchi the rings go all around the
 	CHECK(maxPosteriorDepth == Approx(cx::AirwayWallDetail::generationWeight(3)*parameters.ringAmplitude).epsilon(0.1));
 }
 
+TEST_CASE("AirwayWallDetail: an empty airway wall mesh gives an empty detailed mesh", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	vtkPolyDataPtr empty = vtkPolyDataPtr::New();
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(empty, cx::Transform3D::Identity(), createTrachea_r(), cx::AirwayWallDetailParameters());
+	REQUIRE(detailed);
+	CHECK(detailed->GetNumberOfPoints() == 0);
+}
+
 TEST_CASE("AirwayWallDetail: corrugations of the segmented surface are smoothed", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	cx::Transform3D rMd = cx::Transform3D::Identity();
