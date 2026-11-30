@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkRenderState.h>
 #include <vtkRenderStepsPass.h>
 #include <vtkDualDepthPeelingPass.h>
+#include <vtkOrderIndependentTranslucentPass.h>
 #include <vtkTranslucentPass.h>
 #include <vtkOverlayPass.h>
 #include <vtkOpenGLError.h>
@@ -49,13 +50,13 @@ FisheyePass::FisheyePass() :
 	mSceneSteps->SetOverlayPass(nullptr);
 	mOverlayPass = vtkSmartPointer<vtkOverlayPass>::New();
 
-	// Translucent actors always with dual depth peeling. vtkOrderIndependentTranslucentPass, which vtkOpenGLRenderer uses without
-	// depth peeling, copies the depth with glBlitFramebuffer into its own fixed-point depth buffer. The scene framebuffer of
-	// vtkImageProcessingPass has a float depth buffer, so the copy fails with GL_INVALID_OPERATION, and translucent actors are
-	// not hidden behind opaque ones.
+	// Translucent actors as vtkOpenGLRenderer renders them: with dual depth peeling if the renderer uses depth peeling,
+	// else order independent. Both copy the depth of the scene framebuffer, which therefore has the depth format of the window.
 	vtkSmartPointer<vtkTranslucentPass> translucent = vtkSmartPointer<vtkTranslucentPass>::New();
 	mDepthPeelingPass = vtkSmartPointer<vtkDualDepthPeelingPass>::New();
 	mDepthPeelingPass->SetTranslucentPass(translucent);
+	mOrderIndependentPass = vtkSmartPointer<vtkOrderIndependentTranslucentPass>::New();
+	mOrderIndependentPass->SetTranslucentPass(translucent);
 	mSceneSteps->SetTranslucentPass(mDepthPeelingPass);
 
 	this->SetDelegatePass(mSceneSteps);
@@ -78,9 +79,14 @@ FisheyePass::~FisheyePass()
 	}
 }
 
-/** The renderer's depth peeling settings, which apply also when its depth peeling is off */
+/** The translucent pass and depth peeling settings of the renderer */
 void FisheyePass::updateTranslucentPass(vtkRenderer* renderer)
 {
+	vtkRenderPass* translucentPass = renderer->GetUseDepthPeeling() ? static_cast<vtkRenderPass*>(mDepthPeelingPass) : mOrderIndependentPass;
+	if (mSceneSteps->GetTranslucentPass() != translucentPass)
+	{
+		mSceneSteps->SetTranslucentPass(translucentPass);
+	}
 	mDepthPeelingPass->SetMaximumNumberOfPeels(renderer->GetMaximumNumberOfPeels());
 	mDepthPeelingPass->SetOcclusionRatio(renderer->GetOcclusionRatio());
 }
@@ -295,6 +301,7 @@ void FisheyePass::ReleaseGraphicsResources(vtkWindow* w)
 	this->Superclass::ReleaseGraphicsResources(w);
 
 	mDepthPeelingPass->ReleaseGraphicsResources(w);
+	mOrderIndependentPass->ReleaseGraphicsResources(w);
 	mOverlayPass->ReleaseGraphicsResources(w);
 
 	delete mQuadHelper;

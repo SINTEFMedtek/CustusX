@@ -44,7 +44,7 @@ namespace cx
  * the "long hallway" look of a rectilinear projection.
  *
  * Overlays (2D actors) are rendered on top of the warped image, without distortion.
- * Translucent geometry always uses dual depth peeling, with the peeling settings of the renderer.
+ * Translucent geometry uses dual depth peeling if the renderer uses depth peeling, else order independent translucency.
  */
 class org_custusx_core_view_EXPORT FisheyePass : public vtkImageProcessingPass
 {
@@ -82,6 +82,7 @@ private:
 	int Supersampling; ///< render the scene at this multiple of the viewport size, as the center is magnified
 	vtkSmartPointer<vtkRenderStepsPass> mSceneSteps;
 	vtkSmartPointer<vtkDualDepthPeelingPass> mDepthPeelingPass;
+	vtkSmartPointer<vtkOrderIndependentTranslucentPass> mOrderIndependentPass;
 	vtkSmartPointer<vtkOverlayPass> mOverlayPass;
 	vtkOpenGLFramebufferObject* mFrameBufferObject;
 	vtkTextureObject* mColorTexture;
