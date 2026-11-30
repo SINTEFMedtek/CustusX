@@ -28,10 +28,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxViewGroupData.h"
 #include "cxVisServices.h"
 #include <QFont>
-#include <QTimer>
-#include <vtkRenderer.h>
 #include "cxNavigation.h"
-#include "cxView.h"
 #include "cxBrowserShortcuts.h"
 #include <QLabel>
 #include "cxMesh.h"
@@ -229,23 +226,8 @@ void DataTreeNode::setViewGroupVisibility(int index, bool value)
 		group->setProperties(mData->getUid(), DataViewProperties());
 	if (BrowserShortcuts::shouldFocusViewGroup(value, wasEmpty))
 	{
-		this->focusViewGroup(index);
+		Navigation::focusViewGroup(this->getServices()->view(), index);
 	}
-}
-
-void DataTreeNode::focusViewGroup(int index)
-{
-	ViewServicePtr view = this->getServices()->view();
-	QTimer::singleShot(0, [view, index]()
-	{
-		view->getNavigation(index)->centerToDataInViewGroup(view->getGroup(index));
-		ViewPtr view3D = view->get3DView(index, 0);
-		if (view3D && view3D->getRenderer())
-		{
-			view3D->getRenderer()->ResetCamera();
-			view3D->setModified();
-		}
-	});
 }
 
 std::shared_ptr<QWidget> DataTreeNode::createPropertiesWidget() const
