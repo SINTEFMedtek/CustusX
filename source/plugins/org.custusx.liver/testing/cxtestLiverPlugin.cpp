@@ -29,6 +29,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkTransformPolyDataFilter.h>
 #include <vtkTransform.h>
 #include <vtkSphereSource.h>
+#include <vtkPlane.h>
+#include <vtkClipPolyData.h>
 #include <QThread>
 #include <vtkImageData.h>
 #include "cxLiverRegistrationRunner.h"
@@ -458,7 +460,7 @@ TEST_CASE("LiverRegistrationRunner: the liver surfaces are registered rigidly", 
 	cx::Vector3D center(100, 120, 80);
 	cx::Vector3D radii(80, 60, 40);
 	cx::MeshPtr fixedLiver = createEllipsoid("fixed", center, radii);
-	cx::Transform3D moved = cx::createTransformTranslate(cx::Vector3D(12, -7, 5)) * cx::createTransformRotateZ(0.15) * cx::createTransformRotateX(-0.1);
+	cx::Transform3D moved = cx::createTransformTranslate(cx::Vector3D(30, -20, 15)) * cx::createTransformRotateZ(0.05) * cx::createTransformRotateX(-0.03);
 	cx::MeshPtr movingLiver = createEllipsoid("moving", center, radii, moved);
 
 	double distanceBefore = -1;
@@ -473,6 +475,28 @@ TEST_CASE("LiverRegistrationRunner: the liver surfaces are registered rigidly", 
 	{
 		CHECK((result.coord(point) - point).norm() < 1.0);
 	}
+}
+
+TEST_CASE("LiverRegistrationRunner: a partial liver is moved without large rotations", "[unit][plugins][org.custusx.liver]")
+{
+	cx::Vector3D center(100, 120, 80);
+	cx::Vector3D radii(80, 60, 40);
+	vtkPolyDataPtr fixedLiver = cx::LiverRegistrationRunner::getLiverInRefSpace(createEllipsoid("fixed", center, radii));
+	cx::Transform3D moved = cx::createTransformTranslate(cx::Vector3D(30, -20, 150));
+	vtkSmartPointer<vtkPlane> plane = vtkSmartPointer<vtkPlane>::New();
+	plane->SetOrigin(center.data());
+	plane->SetNormal(1, 0.3, 0.2);
+	vtkSmartPointer<vtkClipPolyData> clip = vtkSmartPointer<vtkClipPolyData>::New();
+	clip->SetInputData(fixedLiver);
+	clip->SetClipFunction(plane);
+	clip->Update();
+	vtkPolyDataPtr part = clip->GetOutput();
+	cx::MeshPtr movingLiver(new cx::Mesh("moving", "moving", part));
+	movingLiver->get_rMd_History()->setRegistration(moved);
+
+	cx::Transform3D delta = cx::LiverRegistrationRunner::registerSurfaces(fixedLiver, cx::LiverRegistrationRunner::getLiverInRefSpace(movingLiver), nullptr, nullptr);
+	CHECK(cx::LiverRegistrationRunner::getRotationAngle(delta) <= cx::LiverRegistrationRunner::mMaxRotation);
+	CHECK(((delta * moved).coord(center) - center).norm() < 3.0);
 }
 
 TEST_CASE("LiverRegistrationRunner: the liver mask is the liver grown by the dilation", "[unit][plugins][org.custusx.liver]")

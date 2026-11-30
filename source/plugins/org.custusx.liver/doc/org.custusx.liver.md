@@ -42,7 +42,10 @@ liver is segmented in the volumes where it is still missing. Then:
 * **None** - the volumes keep the position from DICOM.
 * **Rigid** - the surface of each segmented liver is registered rigidly to
   the liver surface of the best CT (ICP). This is independent of the modality, and fast once the
-  livers are segmented.
+  livers are segmented. The orientation from DICOM is trusted: the liver is first moved without
+  rotation, from the DICOM position or from the centre of the liver, whichever fits best. A
+  rotation of at most 5 degrees is then added if it makes the livers fit better, so a liver that
+  is only partly in a scan is not tilted.
 * **Rigid + deformable** - after the surface registration, Elastix registers
   each volume deformably (B-spline) inside masks made from the segmented livers, grown by 10 mm,
   starting from the surface registration. This adds a deformed copy of each registered volume,
@@ -59,7 +62,9 @@ the fixed volume. The
 
 Each MR series is registered by itself, as liver MR series are often acquired in different
 breath-holds. A CT exam is registered by its top volume, and its other series follow it, as the
-series of a CT exam share the DICOM frame of reference.
+series of a CT exam share the DICOM frame of reference. The CT of a PET/CT exam is registered by
+itself, and its PET follows it. The deformed copy of the PET is placed under the deformed copy of
+its CT.
 
 
 \addindex liver_registration_widget

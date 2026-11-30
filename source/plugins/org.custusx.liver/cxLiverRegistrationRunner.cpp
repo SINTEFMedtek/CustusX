@@ -60,6 +60,18 @@ vtkPolyDataPtr transformPolyData(vtkPolyDataPtr input, Transform3D M)
 	filter->Update();
 	return filter->GetOutput();
 }
+
+Vector3D getCentroid(vtkPolyDataPtr polydata)
+{
+	Vector3D sum(0, 0, 0);
+	vtkIdType count = polydata->GetNumberOfPoints();
+	for (vtkIdType i = 0; i < count; ++i)
+	{
+		double* point = polydata->GetPoint(i);
+		sum += Vector3D(point[0], point[1], point[2]);
+	}
+	return (count > 0) ? Vector3D(sum / double(count)) : sum;
+}
 }
 
 LiverRegistrationRunner::LiverRegistrationRunner(RegServicesPtr services, QObject* parent) :
@@ -267,20 +279,70 @@ double LiverRegistrationRunner::meanSurfaceDistance(vtkPolyDataPtr points, vtkPo
 	return used ? sum / used : 0;
 }
 
-Transform3D LiverRegistrationRunner::registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter)
+Vector3D LiverRegistrationRunner::registerTranslation(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, Vector3D start)
+{
+	vtkSmartPointer<vtkCellLocator> locator = vtkSmartPointer<vtkCellLocator>::New();
+	locator->SetDataSet(fixedLiver_r);
+	locator->BuildLocator();
+	vtkIdType count = movingLiver_r->GetNumberOfPoints();
+	vtkIdType step = std::max<vtkIdType>(1, count / 5000);
+	Vector3D retval = start;
+	bool converged = (fixedLiver_r->GetNumberOfCells() == 0) || (count == 0);
+	for (int iteration = 0; (iteration < 200) && !converged; ++iteration)
+	{
+		Vector3D sum(0, 0, 0);
+		int used = 0;
+		for (vtkIdType i = 0; i < count; i += step)
+		{
+			double* point = movingLiver_r->GetPoint(i);
+			Vector3D moved = Vector3D(point[0], point[1], point[2]) + retval;
+			double closest[3];
+			vtkIdType cellId;
+			int subId;
+			double distance2 = 0;
+			locator->FindClosestPoint(moved.data(), closest, cellId, subId, distance2);
+			sum += Vector3D(closest[0], closest[1], closest[2]) - moved;
+			++used;
+		}
+		Vector3D change = sum / double(used);
+		retval += change;
+		converged = change.norm() < 0.01;
+	}
+	return retval;
+}
+
+Transform3D LiverRegistrationRunner::refineRigid(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, Transform3D start)
 {
 	vtkSmartPointer<vtkIterativeClosestPointTransform> icp = vtkSmartPointer<vtkIterativeClosestPointTransform>::New();
-	icp->SetSource(movingLiver_r);
+	icp->SetSource(transformPolyData(movingLiver_r, start));
 	icp->SetTarget(fixedLiver_r);
 	icp->GetLandmarkTransform()->SetModeToRigidBody();
-	icp->StartByMatchingCentroidsOn();
+	icp->StartByMatchingCentroidsOff();
 	icp->SetMaximumNumberOfIterations(200);
 	icp->SetMaximumNumberOfLandmarks(5000);
 	icp->CheckMeanDistanceOn();
 	icp->SetMaximumMeanDistance(0.001);
 	icp->Modified();
 	icp->Update();
-	Transform3D retval(icp->GetMatrix());
+	return Transform3D(icp->GetMatrix()) * start;
+}
+
+double LiverRegistrationRunner::getRotationAngle(Transform3D transform)
+{
+	return Eigen::AngleAxisd(Eigen::Matrix3d(transform.linear())).angle();
+}
+
+Transform3D LiverRegistrationRunner::registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter)
+{
+	Transform3D fromPosition = createTransformTranslate(registerTranslation(fixedLiver_r, movingLiver_r, Vector3D(0, 0, 0)));
+	Transform3D fromCentroids = createTransformTranslate(registerTranslation(fixedLiver_r, movingLiver_r, getCentroid(fixedLiver_r) - getCentroid(movingLiver_r)));
+	double positionDistance = meanSurfaceDistance(transformPolyData(movingLiver_r, fromPosition), fixedLiver_r);
+	double centroidDistance = meanSurfaceDistance(transformPolyData(movingLiver_r, fromCentroids), fixedLiver_r);
+	Transform3D translation = (positionDistance <= centroidDistance) ? fromPosition : fromCentroids;
+	Transform3D rigid = refineRigid(fixedLiver_r, movingLiver_r, translation);
+	bool smallRotation = getRotationAngle(rigid) <= mMaxRotation;
+	bool closer = meanSurfaceDistance(transformPolyData(movingLiver_r, rigid), fixedLiver_r) < std::min(positionDistance, centroidDistance);
+	Transform3D retval = (smallRotation && closer) ? rigid : translation;
 	if (distanceBefore)
 	{
 		*distanceBefore = meanSurfaceDistance(movingLiver_r, fixedLiver_r);
@@ -601,7 +663,7 @@ void LiverRegistrationRunner::onElastixFinished()
 		ImagePtr deformedPet = findNewCopy(mServices->patient(), mPet, mPetCopiesBefore);
 		if (deformedPet)
 		{
-			deformedPet->get_rMd_History()->setParentSpace(mFixed->getUid());
+			deformedPet->get_rMd_History()->setParentSpace(deformed ? deformed->getUid() : mFixed->getUid());
 			std::vector<QString> previous = findPreviousDeformedCopies(mServices->patient(), mPet, deformedPet);
 			for (const QString& uid : previous)
 			{

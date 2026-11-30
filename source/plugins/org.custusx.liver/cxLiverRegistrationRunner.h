@@ -53,7 +53,10 @@ public:
 	static vtkPolyDataPtr getLiverInImageSpace(ImagePtr image, MeshPtr liver); ///< A copy of the liver surface in the image's d space
 	static vtkImageDataPtr copyGeometry(ImagePtr image); ///< The image's voxel grid, without voxels
 	static double meanSurfaceDistance(vtkPolyDataPtr points, vtkPolyDataPtr surface); ///< Mean distance (mm) from the points to the surface
-	static Transform3D registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter); ///< Rigid ICP. The delta to apply to the moving volume's rMd
+	static constexpr double mMaxRotation = 0.0873; ///< rad, 5 degrees: DICOM orientations are trusted, the patient position may differ slightly
+	static Transform3D registerSurfaces(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, double* distanceBefore, double* distanceAfter); ///< Translation, then a rigid ICP if it rotates at most mMaxRotation. The delta to apply to the moving volume's rMd
+	static Vector3D registerTranslation(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, Vector3D start); ///< ICP without rotation
+	static double getRotationAngle(Transform3D transform); ///< rad
 	static vtkImageDataPtr createMask(vtkImageDataPtr geometry, vtkPolyDataPtr liver_d, double dilation); ///< 1 inside the liver grown by dilation (mm), in the voxel grid of geometry
 	static bool writeMask(QString imageFile, vtkImageDataPtr mask, QString maskFile); ///< With the header of the image file, so the mask is in the same space
 	static QString findElastixError(QString logFile); ///< The error description in an Elastix log, if any
@@ -103,6 +106,7 @@ private:
 		Transform3D field_M_mesh = Transform3D::Identity();
 	};
 	static Result compute(Job job);
+	static Transform3D refineRigid(vtkPolyDataPtr fixedLiver_r, vtkPolyDataPtr movingLiver_r, Transform3D start); ///< Rigid ICP from start
 	static std::vector<vtkPolyDataPtr> deformMeshes(QString fieldFile, std::vector<MeshJob> jobs, Transform3D output_M_field);
 	bool startTransformix(ImagePtr deformed);
 	void onTransformixFinished();
