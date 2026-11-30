@@ -83,8 +83,9 @@ double scopeLightAttenuation(double d, double falloff)
 /** The setting limited to [min, max], or the default value if it isn't a number */
 double limitedSetting(QString key, double defaultValue, double min, double max)
 {
-	double value = settings()->value(key, defaultValue).toDouble();
-	return std::isfinite(value) ? std::min(std::max(value, min), max) : defaultValue;
+	bool ok = false;
+	double value = settings()->value(key, defaultValue).toDouble(&ok);
+	return (ok && std::isfinite(value)) ? std::min(std::max(value, min), max) : defaultValue;
 }
 }
 
