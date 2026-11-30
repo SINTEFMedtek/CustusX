@@ -79,7 +79,7 @@ QIcon DataGroupTreeNode::getIcon() const
 QVariant DataGroupTreeNode::getViewGroupVisibility(int index) const
 {
 	std::vector<QVariant> states;
-	for (const TreeNodePtr& child : this->getChildren())
+	for (const TreeNodePtr& child : this->getVisibleChildren())
 	{
 		states.push_back(child->getViewGroupVisibility(index));
 	}
@@ -88,7 +88,7 @@ QVariant DataGroupTreeNode::getViewGroupVisibility(int index) const
 
 void DataGroupTreeNode::setViewGroupVisibility(int index, bool value)
 {
-	for (const TreeNodePtr& child : this->getChildren())
+	for (const TreeNodePtr& child : this->getVisibleChildren())
 	{
 		child->setViewGroupVisibility(index, value);
 	}

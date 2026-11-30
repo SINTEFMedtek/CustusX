@@ -189,7 +189,7 @@ QStringList BrowserWidget::getUidsWithChildren(QStringList uids)
 	{
 		retval << uid;
 		TreeNodePtr node = mModel->repo()->getNode(uid);
-		std::vector<TreeNodePtr> children = (node && (node->getType() == "datagroup")) ? node->getChildren() : std::vector<TreeNodePtr>();
+		std::vector<TreeNodePtr> children = (node && (node->getType() == "datagroup")) ? node->getVisibleChildren() : std::vector<TreeNodePtr>();
 		for (const TreeNodePtr& child : children)
 		{
 			retval << child->getUid();
