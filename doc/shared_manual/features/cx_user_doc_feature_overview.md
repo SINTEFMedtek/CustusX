@@ -19,6 +19,7 @@ Background processing {#feature_overview_background_processing}
 -----------------------------------------------------------
 Filters, segmentations, registrations, ultrasound reconstructions and the saving of recorded
 ultrasound run in the background, so the application can be used meanwhile. While anything runs,
+or DICOM series are read for import,
 the status bar at the bottom shows what is processing and a moving bar, also when the widget that
 started it is hidden. Hold the mouse over it to see all the running tasks.
 

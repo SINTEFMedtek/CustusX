@@ -37,6 +37,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxBrowserWidget.h"
 #include "cxFileManagerServiceProxy.h"
 #include "cxDataLocations.h"
+#include "cxBackgroundTasks.h"
 #include <QTreeView>
 #include "cxXmlOptionItem.h"
 #include "cxPatientModelService.h"
@@ -792,6 +793,11 @@ TEST_CASE("ImportWidget: liver folders are read into the import list with the CT
 	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
 	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
 	QString folder = cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import";
+	bool shownWhileReading = false;
+	QObject::connect(importWidget.get(), &cx::ImportWidget::loadingProgress, [&shownWhileReading]()
+	{
+		shownWhileReading = shownWhileReading || cx::BackgroundTasks::getInstance()->getNames().contains("Reading DICOM");
+	});
 
 	importWidget->readLiverFolders(QStringList() << folder);
 	for (int i = 0; (i < 1000) && importWidget->isLoading(); ++i)
@@ -799,6 +805,8 @@ TEST_CASE("ImportWidget: liver folders are read into the import list with the CT
 		qApp->processEvents();
 	}
 	REQUIRE_FALSE(importWidget->isLoading());
+	CHECK(shownWhileReading);
+	CHECK_FALSE(cx::BackgroundTasks::getInstance()->getNames().contains("Reading DICOM"));
 	CHECK_FALSE(importWidget->findChild<cx::SimpleImportDataDialog*>());
 	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
 	REQUIRE(stack->count() == 1);

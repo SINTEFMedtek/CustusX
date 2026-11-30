@@ -33,6 +33,7 @@ class QSplitter;
 
 namespace cx
 {
+class BackgroundTask;
 class ImportDataTypeWidget;
 class DICOMReader;
 class ImportPreviewWidget;
@@ -172,6 +173,7 @@ private:
 	QLabel* mProgressLabel;
 
 	std::shared_ptr<DICOMReader> mDicomLoader;
+	std::shared_ptr<BackgroundTask> mReadingTask; ///< Shown in the status bar while DICOM series are read
 	QStringList mPendingDicomFolders;
 	QStringList mPendingSeries;
 	QPointer<ImportDataTypeWidget> mLoadingWidget;

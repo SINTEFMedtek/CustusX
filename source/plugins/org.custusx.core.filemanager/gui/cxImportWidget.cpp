@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxImportWidget.h"
+#include "cxBackgroundTasks.h"
 
 #include <set>
 #include <QDir>
@@ -902,6 +903,14 @@ bool ImportWidget::showProgress(QString text, int value, int maximum)
 
 void ImportWidget::setLoading(bool loading)
 {
+	if (loading && !mReadingTask)
+	{
+		mReadingTask = std::make_shared<BackgroundTask>("Reading DICOM");
+	}
+	else if (!loading)
+	{
+		mReadingTask.reset();
+	}
 	mProgressLabel->setVisible(loading && !mProgressLabel->text().isEmpty());
 	mProgressBar->setVisible(loading && (mProgressBar->maximum() > 0));
 	if (!loading)
