@@ -29,6 +29,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkPolyDataNormals.h>
 #include <vtkWindowedSincPolyDataFilter.h>
 #include <vtkCleanPolyData.h>
+#include <vtkTriangleFilter.h>
 #include <vtkCellArray.h>
 #include <vtkIdList.h>
 #include "vtkForwardDeclarations.h"
@@ -136,6 +137,16 @@ double branchLength(BranchPtr branch)
 	return retval;
 }
 
+/** Distance from the end of the parent to the start of the child, which may start one sample further on */
+double jointGap(BranchPtr parent, BranchPtr child)
+{
+	Eigen::MatrixXd parentPositions = parent->getPositions();
+	Eigen::MatrixXd childPositions = child->getPositions();
+	if(parentPositions.cols() == 0 || childPositions.cols() == 0)
+		return 0.0;
+	return (childPositions.col(0) - parentPositions.col(parentPositions.cols() - 1)).norm();
+}
+
 /** The airway between two real divisions. A branch whose parent has only one child continues its parent, as in
  *  Branch::findGenerationNumber(), so the joint between them gets no bifurcation fade and the rings run on across it. */
 struct AirwaySegment
@@ -159,8 +170,9 @@ std::vector<AirwaySegment> findAirwaySegments(const std::vector<BranchPtr>& bran
 		int steps = 0;
 		while(first->getParentBranch() && first->getParentBranch()->getChildBranches().size() == 1 && steps++ < int(branches.size()))
 		{
-			first = first->getParentBranch();
-			sOffset += branchLength(first);
+			BranchPtr parent = first->getParentBranch();
+			sOffset += branchLength(parent) + jointGap(parent, first);
+			first = parent;
 		}
 		// Down to the last branch of the segment
 		BranchPtr last = branches[i];
@@ -168,8 +180,9 @@ std::vector<AirwaySegment> findAirwaySegments(const std::vector<BranchPtr>& bran
 		steps = 0;
 		while(last->getChildBranches().size() == 1 && steps++ < int(branches.size()))
 		{
-			last = last->getChildBranches()[0];
-			length += branchLength(last);
+			BranchPtr child = last->getChildBranches()[0];
+			length += jointGap(last, child) + branchLength(child);
+			last = child;
 		}
 		retval[i].firstBranchId = idOf(first);
 		retval[i].sOffset = sOffset;
@@ -897,18 +910,22 @@ private:
 	bool mHasBranchIds = false;
 };
 
-/** The most proximal point of the carina, along the bisector, among the points of the carina's branches. Returns false if not found. */
+const double maxCarinaTipDistance = 4.0; ///< in units of the child radius distally from the junction. Farther away, it is not this carina.
+
+/** The most proximal point of the carina, along the bisector, among the points of the carina's branches. Returns false if not found,
+ *  as when the segmentation lacks the proximal part of a child, so that the nearest point on the bisector is far distally. */
 bool findCarinaTip(const Carina& carina, const CarinaPointSearch& search, double& tip)
 {
 	bool retval = false;
 	double tipWidth = std::max(0.4, 0.2*carina.radius);
+	double maxTip = maxCarinaTipDistance*carina.radius;
 	for(vtkIdType i : search.pointsOfBranches(carina))
 	{
 		Vector3D v = Vector3D(search.points()->GetPoint(i)) - carina.junction;
 		double h = dot(v, carina.bisector);
 		double w = dot(v, carina.across);
 		double z = dot(v, carina.ridge);
-		if(acrossCarina(carina, h, w) >= 0 && std::abs(w) < tipWidth && std::abs(z) < 0.3*carina.radius && (!retval || h < tip))
+		if(acrossCarina(carina, h, w) >= 0 && std::abs(w) < tipWidth && std::abs(z) < 0.3*carina.radius && h < maxTip && (!retval || h < tip))
 		{
 			tip = h;
 			retval = true;
@@ -1030,33 +1047,78 @@ CarinaDisplacements findCarinaDisplacements(const std::vector<Carina>& carinas, 
 	return retval;
 }
 
-/** The points sharing an edge with each point, in ascending order */
-std::vector<std::vector<vtkIdType> > findPointNeighbours(vtkPolyDataPtr polyData)
+/** The neighbours of each point along the edges of the triangles, in one array (compressed sparse rows) to keep the memory low on large meshes */
+class PointNeighbours
 {
-	std::vector<std::vector<vtkIdType> > retval(polyData->GetNumberOfPoints());
-	vtkSmartPointer<vtkIdList> cell = vtkSmartPointer<vtkIdList>::New();
-	vtkCellArray* polys = polyData->GetPolys();
-	polys->InitTraversal();
-	while(polys->GetNextCell(cell))
+public:
+	struct Range
 	{
-		for(vtkIdType j = 0; j < cell->GetNumberOfIds(); ++j)
+		const int* first;
+		const int* last;
+		const int* begin() const { return first; }
+		const int* end() const { return last; }
+		size_t size() const { return last - first; }
+		bool empty() const { return first == last; }
+	};
+	explicit PointNeighbours(vtkPolyDataPtr polyData)
+	{
+		vtkIdType numberOfPoints = polyData->GetNumberOfPoints();
+		mOffsets.assign(numberOfPoints + 1, 0);
+		vtkSmartPointer<vtkIdList> cell = vtkSmartPointer<vtkIdList>::New();
+		vtkCellArray* polys = polyData->GetPolys();
+		// Count, with each edge once from each of its triangles
+		polys->InitTraversal();
+		while(polys->GetNextCell(cell))
 		{
-			vtkIdType a = cell->GetId(j);
-			vtkIdType b = cell->GetId((j + 1) % cell->GetNumberOfIds());
-			retval[a].push_back(b);
-			retval[b].push_back(a);
+			for(vtkIdType j = 0; j < cell->GetNumberOfIds(); ++j)
+			{
+				mOffsets[cell->GetId(j) + 1] += 2;
+			}
 		}
+		for(vtkIdType i = 0; i < numberOfPoints; ++i)
+		{
+			mOffsets[i + 1] += mOffsets[i];
+		}
+		mIds.resize(mOffsets[numberOfPoints]);
+		std::vector<int> filled(mOffsets.begin(), mOffsets.end() - 1);
+		polys->InitTraversal();
+		while(polys->GetNextCell(cell))
+		{
+			vtkIdType n = cell->GetNumberOfIds();
+			for(vtkIdType j = 0; j < n; ++j)
+			{
+				vtkIdType a = cell->GetId(j);
+				mIds[filled[a]++] = int(cell->GetId((j + 1) % n));
+				mIds[filled[a]++] = int(cell->GetId((j + n - 1) % n));
+			}
+		}
+		// Remove the duplicates
+		int out = 0;
+		for(vtkIdType i = 0; i < numberOfPoints; ++i)
+		{
+			std::vector<int>::iterator first = mIds.begin() + mOffsets[i];
+			std::vector<int>::iterator last = mIds.begin() + mOffsets[i + 1];
+			std::sort(first, last);
+			last = std::unique(first, last);
+			mOffsets[i] = out;
+			for(std::vector<int>::iterator iter = first; iter != last; ++iter)
+			{
+				mIds[out++] = *iter;
+			}
+		}
+		mOffsets[numberOfPoints] = out;
+		mIds.resize(out);
+		mIds.shrink_to_fit();
 	}
-	for(size_t i = 0; i < retval.size(); ++i)
-	{
-		std::sort(retval[i].begin(), retval[i].end());
-		retval[i].erase(std::unique(retval[i].begin(), retval[i].end()), retval[i].end());
-	}
-	return retval;
-}
+	Range operator[](size_t i) const { return Range{mIds.data() + mOffsets[i], mIds.data() + mOffsets[i + 1]}; }
+	size_t size() const { return mOffsets.size() - 1; }
+private:
+	std::vector<int> mOffsets;
+	std::vector<int> mIds;
+};
 
 /** [0-1] smoothing weight: 1 where the carinas move the wall, fading out over a few rings of neighbours around it */
-std::vector<double> findSmoothingWeights(const CarinaDisplacements& displacements, const std::vector<std::vector<vtkIdType> >& neighbours)
+std::vector<double> findSmoothingWeights(const CarinaDisplacements& displacements, const PointNeighbours& neighbours)
 {
 	const int growRings = 3;
 	const double movedLimit = 0.01;
@@ -1074,7 +1136,7 @@ std::vector<double> findSmoothingWeights(const CarinaDisplacements& displacement
 		for(size_t i = 0; i < retval.size(); ++i)
 		{
 			double sum = 0;
-			for(vtkIdType j : neighbours[i])
+			for(int j : neighbours[i])
 			{
 				sum += retval[j];
 			}
@@ -1089,7 +1151,7 @@ std::vector<double> findSmoothingWeights(const CarinaDisplacements& displacement
 }
 
 /** Taubin smoothing, which does not shrink, of the points with weight > 0 */
-void taubinSmooth(vtkPoints* points, const std::vector<std::vector<vtkIdType> >& neighbours, const std::vector<double>& weight)
+void taubinSmooth(vtkPoints* points, const PointNeighbours& neighbours, const std::vector<double>& weight)
 {
 	const int iterations = 30;
 	const double lambda = 0.5;
@@ -1110,7 +1172,7 @@ void taubinSmooth(vtkPoints* points, const std::vector<std::vector<vtkIdType> >&
 		{
 			vtkIdType i = active[k];
 			Vector3D mean = Vector3D::Zero();
-			for(vtkIdType j : neighbours[i])
+			for(int j : neighbours[i])
 			{
 				mean += Vector3D(points->GetPoint(j));
 			}
@@ -1132,7 +1194,7 @@ void smoothAroundCarinas(vtkPolyDataPtr polyData, const CarinaDisplacements& dis
 {
 	if(std::any_of(displacements.weightSum.begin(), displacements.weightSum.end(), [](double w) { return w > 0; }))
 	{
-		std::vector<std::vector<vtkIdType> > neighbours = findPointNeighbours(polyData);
+		PointNeighbours neighbours(polyData);
 		taubinSmooth(polyData->GetPoints(), neighbours, findSmoothingWeights(displacements, neighbours));
 	}
 }
@@ -1171,13 +1233,18 @@ vtkPolyDataPtr mergeDuplicatePoints(vtkPolyDataPtr polyData)
 	cleaner->SetTolerance(0.0);
 	cleaner->ConvertPolysToLinesOff(); // a triangle collapsed by the merge is removed, not left as a stray line
 	cleaner->ConvertLinesToPointsOff();
-	cleaner->Update();
+	// The smoothing near the carinas walks the triangles: also for meshes with strips or polygons
+	vtkSmartPointer<vtkTriangleFilter> triangles = vtkSmartPointer<vtkTriangleFilter>::New();
+	triangles->SetInputConnection(cleaner->GetOutputPort());
+	triangles->Update();
 	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
-	retval->DeepCopy(cleaner->GetOutput());
+	retval->DeepCopy(triangles->GetOutput());
 	return retval;
 }
 
-/** Normals pointing out of the airways, as in ContourFilter, which created the airway wall mesh. Not split, for smooth shading. */
+/** Normals pointing out of the airways, as in ContourFilter, which created the airway wall mesh. Not split, for smooth shading.
+ *  Oriented outwards by vtkPolyDataNormals::AutoOrientNormals, which assumes a closed surface, as the airway walls from the segmentation are.
+ *  The shading of the virtual bronchoscopy depends on it. */
 vtkPolyDataPtr computeNormals(vtkPolyDataPtr polyData)
 {
 	vtkSmartPointer<vtkPolyDataNormals> normals = vtkSmartPointer<vtkPolyDataNormals>::New();
