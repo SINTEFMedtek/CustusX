@@ -51,28 +51,35 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
-BrowserWidget::BrowserWidget(QWidget* parent, VisServicesPtr services) :
-	BaseWidget(parent, "BrowserWidget", "Browser"),
-	mServices(services),
+BrowserWidget::BrowserWidget(QWidget* parent, VisServicesPtr services, BrowserConfig config) :
+	BaseWidget(parent, config.name, config.title),
 	mModel(NULL),
+	mServices(services),
+	mConfig(config),
 	mSplitter(NULL)
 {
 	mOptions = profile()->getXmlSettings().descend(this->objectName());
-	mFocusShortcut = new QShortcut(QKeySequence("Ctrl+B"), parent ? parent : this);
-	mFocusShortcut->setContext(Qt::ApplicationShortcut);
+	if (mConfig.focusShortcut)
+	{
+		mFocusShortcut = new QShortcut(QKeySequence("Ctrl+B"), parent ? parent : this);
+		mFocusShortcut->setContext(Qt::ApplicationShortcut);
+		connect(mFocusShortcut.data(), &QShortcut::activated, this, &BrowserWidget::focusBrowser);
+	}
 	connect(mServices->patient().get(), &PatientModelService::patientChanged, this, [=]() { mUndo.clear(); });
-	connect(mFocusShortcut.data(), &QShortcut::activated, this, &BrowserWidget::focusBrowser);
 	this->setModified();
 }
 
 void BrowserWidget::showPlaceholder()
 {
-	QLabel* placeholder = new QLabel("Select an item to see its properties.");
-	placeholder->setWordWrap(true);
-	placeholder->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-	placeholder->setMargin(4);
 	mActiveNodeUid = "";
-	mPropertiesWidget->setWidget(std::shared_ptr<QWidget>(placeholder));
+	if (mPropertiesWidget)
+	{
+		QLabel* placeholder = new QLabel("Select an item to see its properties.");
+		placeholder->setWordWrap(true);
+		placeholder->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+		placeholder->setMargin(4);
+		mPropertiesWidget->setWidget(std::shared_ptr<QWidget>(placeholder));
+	}
 }
 
 void BrowserWidget::focusBrowser()
@@ -104,7 +111,7 @@ void BrowserWidget::createGUI()
 	layout->setMargin(0);
 	layout->setSpacing(0);
 
-	mModel = new TreeItemModel(mOptions.descend("model"), mServices, this);
+	mModel = new TreeItemModel(mOptions.descend("model"), mServices, this, mConfig);
 	connect(mModel, &TreeItemModel::modelAboutToBeReset, this, &BrowserWidget::setModified);
 	connect(mModel, &TreeItemModel::currentItemChanged, this, &BrowserWidget::onCurrentItemChanged);
 	connect(mModel, &TreeItemModel::loaded, this, &BrowserWidget::onLoaded);
@@ -114,7 +121,10 @@ void BrowserWidget::createGUI()
 	mTreeView->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	mTreeView->setExpandsOnDoubleClick(false);
 	mTreeView->setContextMenuPolicy(Qt::CustomContextMenu);
-	mTreeView->setToolTip("Ctrl+B moves the keyboard focus here from anywhere in the application");
+	if (mConfig.focusShortcut)
+	{
+		mTreeView->setToolTip("Ctrl+B moves the keyboard focus here from anywhere in the application");
+	}
 	mTreeView->installEventFilter(this);
 	connect(mTreeView.data(), &QTreeView::collapsed, this, &BrowserWidget::onNodeCollapsed);
 	connect(mTreeView.data(), &QTreeView::expanded, this, &BrowserWidget::onNodeExpanded);
@@ -137,17 +147,55 @@ void BrowserWidget::createGUI()
 	});
 	mModel->setSelectionModel(mTreeView->selectionModel());
 
+	if (mConfig.showSettings)
+	{
+		layout->addWidget(this->createSettingsRow());
+	}
+	if (mConfig.showProperties)
+	{
+		mPropertiesWidget = new ReplacableContentWidget(this);
+		this->showPlaceholder();
+		mSplitter = new ControllableSplitter(mOptions.descend("splitter"), this);
+		layout->addWidget(mSplitter, 1);
+		mSplitter->addLeftWidget(mTreeView, "browser");
+		mSplitter->addRightWidget(mPropertiesWidget, "properties");
+		mSplitter->setOrientation(BrowserShortcuts::splitterOrientationForSize(this->size()));
+	}
+	else
+	{
+		layout->addWidget(mTreeView, 1);
+	}
+}
 
-	mPropertiesWidget = new ReplacableContentWidget(this);
-	this->showPlaceholder();
+std::vector<DataPtr> BrowserWidget::getSelectedData()
+{
+	std::vector<TreeNodePtr> nodes;
+	QModelIndexList rows = mTreeView ? mTreeView->selectionModel()->selectedRows(0) : QModelIndexList();
+	for (const QModelIndex& index : rows)
+	{
+		TreeNodePtr node = mModel->getNodeFromIndex(index);
+		if (node)
+		{
+			nodes.push_back(node);
+		}
+	}
+	return this->getData(nodes);
+}
 
-	layout->addWidget(this->createSettingsRow());
-
-	mSplitter = new ControllableSplitter(mOptions.descend("splitter"), this);
-	layout->addWidget(mSplitter, 1);
-	mSplitter->addLeftWidget(mTreeView, "browser");
-	mSplitter->addRightWidget(mPropertiesWidget, "properties");
-	mSplitter->setOrientation(BrowserShortcuts::splitterOrientationForSize(this->size()));
+QStringList BrowserWidget::getUidsWithChildren(QStringList uids)
+{
+	QStringList retval;
+	for (const QString& uid : uids)
+	{
+		retval << uid;
+		TreeNodePtr node = mModel->repo()->getNode(uid);
+		std::vector<TreeNodePtr> children = (node && (node->getType() == "datagroup")) ? node->getChildren() : std::vector<TreeNodePtr>();
+		for (const TreeNodePtr& child : children)
+		{
+			retval << child->getUid();
+		}
+	}
+	return retval;
 }
 
 QSize BrowserWidget::sizeHint() const
@@ -490,7 +538,7 @@ void BrowserWidget::pushDeleteUndo(std::vector<DataPtr> datas)
 
 void BrowserWidget::pushViewGroupUndo(int group, QString description, QStringList uids)
 {
-	std::map<QString, DataViewProperties> before = this->getViewGroupProperties(group, uids);
+	std::map<QString, DataViewProperties> before = this->getViewGroupProperties(group, this->getUidsWithChildren(uids));
 	mUndo.push(description, [=]()
 	{
 		this->restoreViewGroupProperties(group, before);
@@ -722,8 +770,10 @@ void BrowserWidget::onCurrentItemChanged()
 	if (node)
 	{
 		mActiveNodeUid = node->getUid();
-		std::shared_ptr<QWidget> widget = node->createPropertiesWidget();
-		mPropertiesWidget->setWidget(widget);
+	}
+	if (node && mPropertiesWidget)
+	{
+		mPropertiesWidget->setWidget(node->createPropertiesWidget());
 	}
 }
 

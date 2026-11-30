@@ -7,6 +7,7 @@ cx_add_class_qt_moc(cxGui_SRCS
 	browser/cxTreeRepository
 	browser/cxTreeItemModel
 	browser/cxDataTreeNode
+	browser/cxDataGroupTreeNode
 	browser/cxSpaceTreeNode
 	browser/cxGroupTreeNode
 	browser/cxTopTreeNode

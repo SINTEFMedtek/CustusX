@@ -20,7 +20,7 @@ namespace cx
 {
 
 
-TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent) :
+TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent, BrowserConfig config) :
 	QAbstractItemModel(parent),
 	mServices(services),
 	mOptions(options)
@@ -31,10 +31,10 @@ TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QOb
 	mViewGroupIndex = 2;
 	mViewGroupCount = 3;
 
-	this->createShowColumnsProperty();
+	this->createShowColumnsProperty(config.columns);
 	this->onShowColumnsChanged();
 
-	mRepository = TreeRepository::create(options.descend("repository"), services);
+	mRepository = TreeRepository::create(options.descend("repository"), services, config);
 	connect(mRepository.get(), &TreeRepository::invalidated, this, &TreeItemModel::beginResetModel);
 	connect(mRepository.get(), &TreeRepository::loaded, this, &TreeItemModel::loaded);
 	connect(mRepository.get(), &TreeRepository::changed, this, &TreeItemModel::onRepositoryChanged);
@@ -63,22 +63,22 @@ void TreeItemModel::update()
 	this->endResetModel();
 }
 
-void TreeItemModel::createShowColumnsProperty()
+void TreeItemModel::createShowColumnsProperty(QStringList defaultColumns)
 {
-	QStringList range = QStringList() << "color" << "vg0" << "vg1" << "vg2" << "vg3";
-	QStringList defvals = range;
-	defvals.pop_back();
-	defvals.pop_back();
-
+	QStringList range = QStringList() << "color";
 	std::map<QString, QString> names;
 	names["color"] = "Color";
-	for (unsigned i=0; i<4; ++i)
+	for (unsigned i = 0; i < std::max<unsigned>(4, mServices->view()->groupCount()); ++i)
+	{
+		range << QString("vg%1").arg(i);
 		names[QString("vg%1").arg(i)] = QString("View Group %1").arg(i);
+	}
+	QStringList defvals = defaultColumns.isEmpty() ? (QStringList() << "color" << "vg0" << "vg1" << "vg2" << "vg3") : defaultColumns;
 
 	mShowColumnsProperty = StringListProperty::initialize("visible_columns",
 														"Columns",
 														"Select visible columns",
-														range,
+														defvals,
 														range,
 														 mOptions.getElement());
 	mShowColumnsProperty->setDisplayNames(names);

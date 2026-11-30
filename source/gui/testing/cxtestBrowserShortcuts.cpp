@@ -32,6 +32,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDynamicMainWindowWidgets.h"
 #include <QMainWindow>
 #include <QMenu>
+#include "cxDataGroupTreeNode.h"
+#include "cxMesh.h"
+#include "cxViewService.h"
+#include "cxViewGroupData.h"
 
 namespace cxtest
 {
@@ -314,6 +318,65 @@ TEST_CASE("Browser: data whose parents lead back to itself are shown", "[integra
 	QStringList names = getTreeNames(&model);
 	CHECK(names.contains("first"));
 	CHECK(names.contains("second"));
+}
+
+TEST_CASE("Browser: a configured browser lists only the chosen data, with groups under their parent", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::ImagePtr volume = cxtest::Utilities::create3DImage();
+	volume->setName("volume");
+	cx::ImagePtr other = cxtest::Utilities::create3DImage();
+	other->setName("other");
+	fixture.mServices->patient()->insertData(volume);
+	fixture.mServices->patient()->insertData(other);
+	cx::MeshPtr segment(new cx::Mesh("segment1", "segment1"));
+	segment->get_rMd_History()->setParentSpace(volume->getUid());
+	cx::MeshPtr liver(new cx::Mesh("liver", "liver"));
+	liver->get_rMd_History()->setParentSpace(volume->getUid());
+	fixture.mServices->patient()->insertData(segment);
+	fixture.mServices->patient()->insertData(liver);
+
+	cx::BrowserConfig config;
+	config.dataOnly = true;
+	config.dataFilter = [other](cx::DataPtr data) { return data != other; };
+	config.dataGroup = [](cx::DataPtr data) { return data->getName().startsWith("segment") ? QString("Segments") : QString(); };
+	cx::TreeRepositoryPtr repo = cx::TreeRepository::create(cx::XmlOptionFile(), fixture.mServices, config);
+	repo->update();
+
+	std::vector<cx::TreeNodePtr> top = repo->getTopNode()->getVisibleChildren();
+	REQUIRE(top.size() == 1);
+	CHECK(top.front()->getName() == "volume");
+	QStringList children;
+	for (const cx::TreeNodePtr& node : top.front()->getVisibleChildren())
+	{
+		children << node->getName();
+	}
+	children.sort();
+	CHECK(children == QStringList() << "Segments" << "liver");
+	cx::TreeNodePtr group = repo->getNode(cx::DataGroupTreeNode::createUid(volume->getUid(), "Segments"));
+	REQUIRE(group);
+	REQUIRE(group->getVisibleChildren().size() == 1);
+	CHECK(group->getVisibleChildren().front()->getName() == "segment1");
+
+	group->setViewGroupVisibility(1, true);
+	CHECK_FALSE(fixture.mServices->view()->getGroup(1)->getProperties(segment->getUid()).empty());
+	CHECK(group->getViewGroupVisibility(1).toInt() == Qt::Checked);
+	group->setViewGroupVisibility(1, false);
+	CHECK(fixture.mServices->view()->getGroup(1)->getProperties(segment->getUid()).empty());
+}
+
+TEST_CASE("DataGroupTreeNode: a group is checked when all its data are, partly when some are", "[unit][gui]")
+{
+	QVariant checked = Qt::CheckState(Qt::Checked);
+	QVariant partly = Qt::CheckState(Qt::PartiallyChecked);
+	QVariant unchecked = Qt::CheckState(Qt::Unchecked);
+	CHECK_FALSE(cx::DataGroupTreeNode::combineVisibility({}).isValid());
+	CHECK(cx::DataGroupTreeNode::combineVisibility({checked, checked}).toInt() == Qt::Checked);
+	CHECK(cx::DataGroupTreeNode::combineVisibility({checked, unchecked}).toInt() == Qt::PartiallyChecked);
+	CHECK(cx::DataGroupTreeNode::combineVisibility({partly, checked}).toInt() == Qt::PartiallyChecked);
+	CHECK(cx::DataGroupTreeNode::combineVisibility({unchecked, QVariant()}).toInt() == Qt::Unchecked);
 }
 
 TEST_CASE("BrowserShortcuts: nodes are expanded by default unless the user collapsed them", "[unit][gui]")

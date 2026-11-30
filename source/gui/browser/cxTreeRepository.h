@@ -22,6 +22,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxCoordinateSystemHelpers.h"
 #include "cxXmlOptionItem.h"
 #include "cxMetricUtilities.h"
+#include "cxBrowserConfig.h"
 #include "cxLogger.h"
 
 namespace cx
@@ -79,7 +80,7 @@ class TreeRepository : public QObject
 {
 	Q_OBJECT
 public:
-	static TreeRepositoryPtr create(XmlOptionFile options, VisServicesPtr services);
+	static TreeRepositoryPtr create(XmlOptionFile options, VisServicesPtr services, BrowserConfig config = BrowserConfig());
 	~TreeRepository();
 
 	std::vector<TreeNodePtr> getNodes();
@@ -95,6 +96,9 @@ public:
 	QStringList getVisibleNodeTypes() const;
 	StringListPropertyPtr getVisibilityProperty() { return mVisibilityProperty; }
 	QStringList getAllNodeTypes() const;
+	const BrowserConfig& getConfig() const { return mConfig; }
+	bool isListed(DataPtr data) const; ///< Passes the data filter of the config
+	TreeNodePtr getDataGroupNode(DataPtr data); ///< The group node the data is listed in, if any
 
 public slots:
 	void update();
@@ -118,8 +122,9 @@ private:
 
 	XmlOptionFile mOptions;
 	WidgetTypeRepositoryPtr mWidgetTypeRepository;
+	BrowserConfig mConfig;
 
-	explicit TreeRepository(XmlOptionFile options, VisServicesPtr services);
+	explicit TreeRepository(XmlOptionFile options, VisServicesPtr services, BrowserConfig config);
 	void rebuild();
 	void insertTopNode();
 	void insertDataNode(DataPtr data);
@@ -127,6 +132,8 @@ private:
 	void insertToolNode(ToolPtr tool);
 	void insertGroupNode(QString groupname);
 	void insertWidgetNodes();
+	void insertDataGroupNode(DataPtr data);
+	void insertNonDataNodes();
 	std::vector<DataPtr> getSortedData(const std::map<QString, DataPtr>& source) const;
 	void appendNode(TreeNode* rawNode);
 	void startListen();

@@ -54,13 +54,12 @@ QString SpaceTreeNode::getType() const
 
 bool SpaceTreeNode::isVisibleNode() const
 {
-	if (mSpace.mId == csPATIENTREF)
+	bool retval = !this->repo()->getConfig().dataOnly;
+	if (retval && (mSpace.mId == csPATIENTREF))
 	{
-		bool toolsVisible = this->repo()->getVisibleNodeTypes().contains("tool");
-		return toolsVisible;
+		retval = this->repo()->getVisibleNodeTypes().contains("tool");
 	}
-
-	return true;
+	return retval;
 }
 
 TreeNodePtr SpaceTreeNode::getParent() const

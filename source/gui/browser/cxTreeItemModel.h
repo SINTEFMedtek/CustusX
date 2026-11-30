@@ -10,6 +10,7 @@
 #include "cxStringProperty.h"
 #include "cxXmlOptionItem.h"
 #include "cxLabeledComboBoxWidget.h"
+#include "cxBrowserConfig.h"
 
 class QTreeWidget;
 class QVBoxLayout;
@@ -30,7 +31,7 @@ class TreeItemModel : public QAbstractItemModel
 {
   Q_OBJECT
 public:
-  TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent = 0);
+  TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent = 0, BrowserConfig config = BrowserConfig());
   virtual ~TreeItemModel();
   void setSelectionModel(QItemSelectionModel* selectionModel);
 
@@ -85,7 +86,7 @@ private:
   QVariant getToolTip(TreeNode* item, int column) const;
   QColor adjustColorToContrastWithWhite(QColor color) const;
   QVariant getHeaderText(int section) const;
-  void createShowColumnsProperty();
+  void createShowColumnsProperty(QStringList defaultColumns);
   void onShowColumnsChanged();
 };
 

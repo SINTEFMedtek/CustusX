@@ -18,6 +18,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxData.h"
 #include "cxTreeNode.h"
 #include "cxDataTreeNode.h"
+#include "cxDataGroupTreeNode.h"
 #include "cxSpaceTreeNode.h"
 #include "cxGroupTreeNode.h"
 #include "cxTopTreeNode.h"
@@ -60,18 +61,19 @@ void WidgetTypeRepository::add(std::shared_ptr<QWidget> widget)
 //---------------------------------------------------------
 //---------------------------------------------------------
 
-TreeRepositoryPtr TreeRepository::create(XmlOptionFile options, VisServicesPtr services)
+TreeRepositoryPtr TreeRepository::create(XmlOptionFile options, VisServicesPtr services, BrowserConfig config)
 {
-	TreeRepositoryPtr retval(new TreeRepository(options, services));
+	TreeRepositoryPtr retval(new TreeRepository(options, services, config));
 	retval->mSelf = retval;
 	retval->insertTopNode();
 	return retval;
 }
 
-TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services) :
+TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services, BrowserConfig config) :
 	mInvalid(true),
 	mServices(services),
-	mOptions(options)
+	mOptions(options),
+	mConfig(config)
 {
 	this->createVisibilityProperty();
 
@@ -212,6 +214,10 @@ void TreeRepository::rebuild()
 	{
 		this->insertDataNode(data);
 	}
+	for (const DataPtr& data : this->getSortedData(source))
+	{
+		this->insertDataGroupNode(data);
+	}
 	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
 	{
 		QString space = iter->second->getParentSpace();
@@ -221,7 +227,14 @@ void TreeRepository::rebuild()
 			continue;
 		this->insertSpaceNode(CoordinateSystem(csDATA, space));
 	}
+	if (!mConfig.dataOnly)
+	{
+		this->insertNonDataNodes();
+	}
+}
 
+void TreeRepository::insertNonDataNodes()
+{
 	this->insertSpaceNode(CoordinateSystem(csPATIENTREF));
 
 	std::map<QString, ToolPtr> tools = this->getServices()->tracking()->getTools();
@@ -236,7 +249,26 @@ void TreeRepository::rebuild()
 		this->appendNode(new ViewGroupTreeNode(mSelf, i));
 	}
 	this->insertWidgetNodes();
+}
 
+bool TreeRepository::isListed(DataPtr data) const
+{
+	return data && (!mConfig.dataFilter || mConfig.dataFilter(data));
+}
+
+void TreeRepository::insertDataGroupNode(DataPtr data)
+{
+	QString group = (mConfig.dataGroup && this->isListed(data)) ? mConfig.dataGroup(data) : QString();
+	if (!group.isEmpty())
+	{
+		this->appendNode(new DataGroupTreeNode(mSelf, data->getParentSpace(), group));
+	}
+}
+
+TreeNodePtr TreeRepository::getDataGroupNode(DataPtr data)
+{
+	QString group = (mConfig.dataGroup && data) ? mConfig.dataGroup(data) : QString();
+	return group.isEmpty() ? TreeNodePtr() : this->getNode(DataGroupTreeNode::createUid(data->getParentSpace(), group));
 }
 
 std::vector<DataPtr> TreeRepository::getSortedData(const std::map<QString, DataPtr>& source) const

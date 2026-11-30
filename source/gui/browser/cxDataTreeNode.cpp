@@ -99,7 +99,7 @@ bool DataTreeNode::isVisibleNode() const
 	{
 		itemType = "metric";
 	}
-	return this->repo()->getVisibleNodeTypes().contains(itemType);
+	return this->repo()->getVisibleNodeTypes().contains(itemType) && this->repo()->isListed(mData);
 }
 
 TreeNodePtr DataTreeNode::getParent() const
@@ -107,6 +107,10 @@ TreeNodePtr DataTreeNode::getParent() const
 	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
 	ToolPtr probe = stream ? stream->getProbeTool() : ToolPtr();
 	TreeNodePtr retval = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
+	if (!retval)
+	{
+		retval = this->repo()->getDataGroupNode(mData);
+	}
 	if (!retval && (mData->getParentSpace().isEmpty() || this->isInParentCycle()))
 	{
 		retval = this->repo()->getNode(CoordinateSystem(csREF).toString());

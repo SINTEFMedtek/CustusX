@@ -20,6 +20,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxControllableSplitter.h"
 #include "cxReplacableContentWidget.h"
 #include "cxBrowserUndoStack.h"
+#include "cxBrowserConfig.h"
+#include "cxGuiExport.h"
 #include <map>
 #include <QPointer>
 
@@ -54,13 +56,14 @@ class DataViewProperties;
  * \date Feb 11, 2010
  * \\author Janne Beate Bakeng, SINTEF
  */
-class BrowserWidget : public BaseWidget
+class cxGui_EXPORT BrowserWidget : public BaseWidget
 {
   Q_OBJECT
 
 public:
-  BrowserWidget(QWidget* parent, VisServicesPtr services);
+  BrowserWidget(QWidget* parent, VisServicesPtr services, BrowserConfig config = BrowserConfig());
   ~BrowserWidget();
+  std::vector<DataPtr> getSelectedData(); ///< The selected data, empty when nothing is selected
 
 protected slots:
   void resetView(); // called when tree is reset
@@ -102,6 +105,7 @@ private:
   void deleteNodes(std::vector<TreeNodePtr> nodes);
   void pushDeleteUndo(std::vector<DataPtr> datas);
   void pushViewGroupUndo(int group, QString description, QStringList uids);
+  QStringList getUidsWithChildren(QStringList uids); ///< Also the data in groups, so undo restores them
   std::map<QString, DataViewProperties> getViewGroupProperties(int group, QStringList uids) const;
   void restoreViewGroupProperties(int group, const std::map<QString, DataViewProperties>& properties);
   void refreshTree();
@@ -112,6 +116,7 @@ private:
   void showPlaceholder();
 
   VisServicesPtr mServices;
+  BrowserConfig mConfig;
   ControllableSplitter* mSplitter;
   QPointer<ReplacableContentWidget> mPropertiesWidget;
   XmlOptionFile mOptions;
