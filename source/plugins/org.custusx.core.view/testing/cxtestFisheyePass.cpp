@@ -242,6 +242,49 @@ TEST_CASE("MaterialOverridePass: Overrides and restores the material of lit acto
 	CHECK(lit->GetProperty()->GetSpecular() == Approx(0.3));
 }
 
+TEST_CASE("MaterialOverridePass: A new material after the owner has reset some values keeps the original material", "[unit][org.custusx.core.view]")
+{
+	vtkSmartPointer<vtkActor> lit = vtkSmartPointer<vtkActor>::New();
+	lit->GetProperty()->SetAmbient(0.2);
+	lit->GetProperty()->SetSpecular(0.3);
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	vtkProp* props[1] = { lit };
+	vtkRenderState state(renderer);
+	state.SetPropArrayAndCount(props, 1);
+
+	vtkSmartPointer<cx::MaterialOverridePass> pass = vtkSmartPointer<cx::MaterialOverridePass>::New();
+	pass->setMaterial(0.02, 0.85, 0.6, 60);
+	pass->Render(&state);
+	lit->GetProperty()->SetSpecular(0.4); // the owner
+	pass->setMaterial(0.05, 0.85, 0.6, 60);
+	pass->Render(&state);
+	CHECK(lit->GetProperty()->GetAmbient() == Approx(0.05));
+	CHECK(lit->GetProperty()->GetSpecular() == Approx(0.6));
+
+	pass->restoreMaterials();
+	CHECK(lit->GetProperty()->GetAmbient() == Approx(0.2));
+	CHECK(lit->GetProperty()->GetSpecular() == Approx(0.4));
+}
+
+TEST_CASE("MaterialOverridePass: Values the owner sets after the last render are kept when restoring", "[unit][org.custusx.core.view]")
+{
+	vtkSmartPointer<vtkActor> lit = vtkSmartPointer<vtkActor>::New();
+	lit->GetProperty()->SetAmbient(0.2);
+	lit->GetProperty()->SetSpecular(0.3);
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	vtkProp* props[1] = { lit };
+	vtkRenderState state(renderer);
+	state.SetPropArrayAndCount(props, 1);
+
+	vtkSmartPointer<cx::MaterialOverridePass> pass = vtkSmartPointer<cx::MaterialOverridePass>::New();
+	pass->setMaterial(0.02, 0.85, 0.6, 60);
+	pass->Render(&state);
+	lit->GetProperty()->SetSpecular(0.4); // the owner, before the style is switched off
+	pass->restoreMaterials();
+	CHECK(lit->GetProperty()->GetAmbient() == Approx(0.2));
+	CHECK(lit->GetProperty()->GetSpecular() == Approx(0.4));
+}
+
 TEST_CASE("MaterialOverridePass: A new material while overriding keeps the original material", "[unit][org.custusx.core.view]")
 {
 	vtkSmartPointer<vtkActor> lit = vtkSmartPointer<vtkActor>::New();
