@@ -45,7 +45,21 @@ void MaterialOverridePass::SetDelegatePass(vtkRenderPass* delegatePass)
 
 void MaterialOverridePass::setMaterial(double ambient, double diffuse, double specular, double specularPower)
 {
-	mMaterial = {ambient, diffuse, specular, specularPower};
+	Material material = {ambient, diffuse, specular, specularPower};
+	if (material == mMaterial)
+	{
+		return;
+	}
+	// Change the overridden properties at once, so that the next render doesn't take the old override for a value set by the owner
+	for (std::map<vtkProperty*, OriginalMaterial>::iterator iter = mOriginalMaterials.begin(); iter != mOriginalMaterials.end(); ++iter)
+	{
+		vtkProperty* property = iter->second.property;
+		if (property && getMaterial(property) == mMaterial)
+		{
+			applyMaterial(property, material);
+		}
+	}
+	mMaterial = material;
 	this->Modified();
 }
 

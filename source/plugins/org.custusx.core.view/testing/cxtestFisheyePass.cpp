@@ -219,6 +219,27 @@ TEST_CASE("MaterialOverridePass: Overrides and restores the material of lit acto
 	CHECK(lit->GetProperty()->GetSpecular() == Approx(0.3));
 }
 
+TEST_CASE("MaterialOverridePass: A new material while overriding keeps the original material", "[unit][org.custusx.core.view]")
+{
+	vtkSmartPointer<vtkActor> lit = vtkSmartPointer<vtkActor>::New();
+	lit->GetProperty()->SetAmbient(0.2);
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	vtkProp* props[1] = { lit };
+	vtkRenderState state(renderer);
+	state.SetPropArrayAndCount(props, 1);
+
+	vtkSmartPointer<cx::MaterialOverridePass> pass = vtkSmartPointer<cx::MaterialOverridePass>::New();
+	pass->setMaterial(0.02, 0.85, 0.6, 60);
+	pass->Render(&state);
+	pass->setMaterial(0.05, 0.85, 0.6, 60);
+	CHECK(lit->GetProperty()->GetAmbient() == Approx(0.05));
+	pass->Render(&state);
+	CHECK(lit->GetProperty()->GetAmbient() == Approx(0.05));
+
+	pass->restoreMaterials();
+	CHECK(lit->GetProperty()->GetAmbient() == Approx(0.2));
+}
+
 }//namespace cxtest
 
 namespace cxtest
