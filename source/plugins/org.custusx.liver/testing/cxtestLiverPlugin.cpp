@@ -296,6 +296,13 @@ TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmen
 	CHECK(cx::LiverVisibilityWidget::findCounterpart(mrLiver, exam[2], true) == mrLiverDeformed);
 	CHECK(cx::LiverVisibilityWidget::findCounterpart(mrLiverDeformed, exam[2], false) == mrLiver);
 	CHECK_FALSE(cx::LiverVisibilityWidget::findCounterpart(mrLesions, exam[2], true));
+	std::vector<cx::LiverExamEntry> found = cx::LiverVisibilityWidget::findEntries(exam, {mrLiverDeformed});
+	REQUIRE(found.size() == 1);
+	CHECK(found.front().volume == mr);
+	CHECK(cx::LiverVisibilityWidget::findEntries(exam, {}).empty());
+	CHECK(cx::LiverVisibilityWidget::isListed(mr));
+	CHECK(cx::LiverVisibilityWidget::isListed(mrLiver));
+	CHECK(cx::LiverVisibilityWidget::createBrowserConfig().dataGroup(mrLiver).isEmpty());
 
 	CHECK(cx::LiverVisibilityWidget::isOverviewStructure(mrLiver));
 	CHECK(cx::LiverVisibilityWidget::isOverviewStructure(mrLesions));
@@ -303,6 +310,7 @@ TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmen
 	QList<cx::ORGAN_TYPE> segmentTypes = cx::LiverSegmentationWidget::organTypesFor(cx::LiverSegmentationWidget::fkLiverSegments);
 	REQUIRE_FALSE(segmentTypes.isEmpty());
 	cx::MeshPtr segment = createMockMesh(patient, "mr_segment", segmentTypes.first(), mr);
+	CHECK(cx::LiverVisibilityWidget::createBrowserConfig().dataGroup(segment) == "Liver segments");
 	CHECK(cx::LiverVisibilityWidget::isLiverSegment(segment));
 	CHECK_FALSE(cx::LiverVisibilityWidget::isOverviewStructure(segment));
 	ct->setDicomFrameOfReferenceUid("ctExam");
@@ -313,10 +321,6 @@ TEST_CASE("LiverVisibilityWidget: the exam lists each volume with its own segmen
 	REQUIRE(chosen.size() == 2);
 	CHECK(chosen[0].volume == ct);
 	CHECK(chosen[1].volume == mr);
-	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver", "MR") == "Liver");
-	CHECK(cx::LiverVisibilityWidget::getShortName("MR_Liver nl", "MR") == "Liver nl");
-	CHECK(cx::LiverVisibilityWidget::getShortName("CT_Liver", "MR") == "CT_Liver");
-	CHECK(cx::LiverVisibilityWidget::getShortName("MR", "MR") == "MR");
 }
 
 TEST_CASE("LiverVisibilityWidget: side by side puts each volume in the next view group of the layout", "[unit][plugins][org.custusx.liver]")

@@ -13,14 +13,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <algorithm>
 #include <QCheckBox>
-#include <QComboBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
-#include <QTreeWidget>
-#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 #include "cxVisServices.h"
 #include "cxPatientModelService.h"
@@ -32,6 +28,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLiverSegmentationWidget.h"
 #include "cxSettings.h"
 #include "cxLayoutRepository.h"
+#include "cxBrowserWidget.h"
 #include "cxNavigation.h"
 #include "cxView.h"
 #include <set>
@@ -105,18 +102,16 @@ LiverVisibilityWidget::LiverVisibilityWidget(VisServicesPtr services, QWidget* p
 	BaseWidget(parent, this->getWidgetName(), "Liver Visibility"),
 	mServices(services)
 {
-	mViewGroupLabel = new QLabel();
 	mMessage = new QLabel();
 	mMessage->setWordWrap(true);
 	QPushButton* sideBySideButton = new QPushButton("Side by side");
-	sideBySideButton->setToolTip("Show each of the selected volumes, or all volumes when none are selected, with its segmentations "
-								 "in its own view group of the layout: the first in group 0, the next in group 1, and so on");
+	sideBySideButton->setToolTip("Show each of the selected volumes, or the main volumes when none are selected, with its segmentations "
+								 "in its own view group of the layout, the main CT first. A PET is shown on top of its CT");
 	QPushButton* showAllButton = new QPushButton("Show all");
-	showAllButton->setToolTip("Show the selected volumes, or all volumes when none are selected, with their segmentations in the active view group");
+	showAllButton->setToolTip("Show the selected volumes, or the main volumes when none are selected, with their segmentations in the active view group");
 	QPushButton* hideAllButton = new QPushButton("Hide all");
-	hideAllButton->setToolTip("Hide all volumes and segmentations below, also the other version, in all view groups");
+	hideAllButton->setToolTip("Hide all volumes and segmentations, also the other version, in all view groups");
 	mChooseLayout = new QCheckBox("Choose layout");
-	mChooseLayout->setChecked(true);
 	mChooseLayout->setToolTip("Side by side switches to 3D ACS x2 for two volumes, with the liver, pancreas and lesions of the first in 3D, "
 							  "to ACS x3 for three volumes, and to ACS x4 for four or more");
 	mChooseLayout->setChecked(settings()->value("Liver/chooseLayout", true).toBool());
@@ -136,25 +131,14 @@ LiverVisibilityWidget::LiverVisibilityWidget(VisServicesPtr services, QWidget* p
 	});
 	mDeformedCheck = new QCheckBox("Show deformed copies");
 	mDeformedCheck->setToolTip("Show the deformed copy of each registered volume, with its segmentations, instead of the original");
-	mTree = new QTreeWidget();
-	mTree->setColumnCount(3);
-	mTree->setHeaderLabels(QStringList() << "Data" << "Shown in" << "Version");
-	mTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-	mTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-	mTree->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-	mTree->header()->setStretchLastSection(false);
-	mTree->headerItem()->setToolTip(1, "The view groups showing the data");
-	mTree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-	mTree->setToolTip("Check to show in the active view group. Select volumes for Side by side and Show all");
+	mBrowser = new BrowserWidget(this, mServices, createBrowserConfig());
+	mBrowser->setToolTip("Check to show in a view group. Select volumes for Side by side and Show all");
 
-	connect(sideBySideButton, &QPushButton::clicked, this, &LiverVisibilityWidget::showSideBySide);
+	connect(sideBySideButton, &QPushButton::clicked, this, [this]() { this->showSideBySide(this->getSelectedEntries()); });
 	connect(showAllButton, &QPushButton::clicked, this, [this]() { this->showAll(true); });
 	connect(hideAllButton, &QPushButton::clicked, this, [this]() { this->showAll(false); });
 	connect(mDeformedCheck, &QCheckBox::clicked, this, &LiverVisibilityWidget::showDeformed);
-	connect(mTree, &QTreeWidget::itemChanged, this, &LiverVisibilityWidget::onItemChanged);
-	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &LiverVisibilityWidget::rebuild);
-	connect(mServices->view().get(), &ViewService::activeViewChanged, this, &LiverVisibilityWidget::connectToActiveGroup);
-	connect(mServices->view().get(), &ViewService::activeLayoutChanged, this, &LiverVisibilityWidget::connectToActiveGroup);
+	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &LiverVisibilityWidget::updateDeformedCheck);
 
 	QGridLayout* buttons = new QGridLayout();
 	buttons->addWidget(sideBySideButton, 0, 0);
@@ -163,14 +147,52 @@ LiverVisibilityWidget::LiverVisibilityWidget(VisServicesPtr services, QWidget* p
 	buttons->addWidget(hideAllButton, 1, 1);
 	buttons->setColumnStretch(2, 1);
 	QVBoxLayout* layout = new QVBoxLayout(this);
-	layout->addWidget(mViewGroupLabel);
 	layout->addLayout(buttons);
 	layout->addWidget(mDataText);
 	layout->addWidget(mDeformedCheck);
-	layout->addWidget(mTree, 1);
+	layout->addWidget(mBrowser, 1);
 	layout->addWidget(mMessage);
-	this->connectToActiveGroup();
-	this->rebuild();
+	this->updateDeformedCheck();
+}
+
+BrowserConfig LiverVisibilityWidget::createBrowserConfig()
+{
+	BrowserConfig retval;
+	retval.name = "liver_visibility_browser";
+	retval.title = "Liver data";
+	retval.dataOnly = true;
+	retval.showProperties = false;
+	retval.showSettings = false;
+	retval.focusShortcut = false;
+	retval.columns = QStringList() << "color" << "vg0" << "vg1" << "vg2" << "vg3" << "vg4";
+	retval.dataFilter = [](DataPtr data) { return isListed(data); };
+	retval.dataGroup = [](DataPtr data) { return isLiverSegment(std::dynamic_pointer_cast<Mesh>(data)) ? QString("Liver segments") : QString(); };
+	return retval;
+}
+
+bool LiverVisibilityWidget::isListed(DataPtr data)
+{
+	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+	bool isVolume = image && ((image->getModality() == imCT) || (image->getModality() == imMR) || (image->getModality() == imPET));
+	return isVolume || bool(std::dynamic_pointer_cast<Mesh>(data));
+}
+
+std::vector<LiverExamEntry> LiverVisibilityWidget::getExam() const
+{
+	return buildExam(mServices->patient()->getDatas());
+}
+
+void LiverVisibilityWidget::updateDeformedCheck()
+{
+	bool anyDeformed = false;
+	bool allDeformed = true;
+	for (const LiverExamEntry& entry : this->getExam())
+	{
+		anyDeformed = anyDeformed || entry.deformed;
+		allDeformed = allDeformed && (!entry.deformed || mUseDeformed[entry.volume->getUid()]);
+	}
+	mDeformedCheck->setEnabled(anyDeformed);
+	mDeformedCheck->setChecked(anyDeformed && allDeformed);
 }
 
 LiverVisibilityWidget::~LiverVisibilityWidget()
@@ -237,12 +259,6 @@ DataPtr LiverVisibilityWidget::findCounterpart(DataPtr data, const LiverExamEntr
 	return retval;
 }
 
-ViewGroupDataPtr LiverVisibilityWidget::getActiveGroup() const
-{
-	int index = mServices->view()->getActiveGroupId();
-	return mServices->view()->getGroup(index >= 0 ? index : 0);
-}
-
 std::vector<ViewGroupDataPtr> LiverVisibilityWidget::getGroupsShowing(QString uid) const
 {
 	std::vector<ViewGroupDataPtr> retval;
@@ -263,168 +279,6 @@ std::vector<ViewGroupDataPtr> LiverVisibilityWidget::getGroupsShowing(QString ui
 	return retval;
 }
 
-bool LiverVisibilityWidget::isShown(QString uid) const
-{
-	return !this->getGroupsShowing(uid).empty();
-}
-
-void LiverVisibilityWidget::setItemShown(QTreeWidgetItem* item, bool show)
-{
-	QString uid = item->data(0, Qt::UserRole).toString();
-	QTreeWidgetItem* top = item;
-	while (top->parent())
-	{
-		top = top->parent();
-	}
-	std::vector<ViewGroupDataPtr> groups = (top != item) ? this->getGroupsShowing(top->data(0, Qt::UserRole).toString()) : std::vector<ViewGroupDataPtr>();
-	if (groups.empty() && this->getActiveGroup())
-	{
-		groups.push_back(this->getActiveGroup());
-	}
-	for (const ViewGroupDataPtr& group : (show ? groups : this->getGroupsShowing(uid)))
-	{
-		if (show)
-		{
-			group->addData(uid);
-		}
-		else
-		{
-			group->removeData(uid);
-		}
-	}
-}
-
-void LiverVisibilityWidget::connectToActiveGroup()
-{
-	for (unsigned i = 0; i < mServices->view()->groupCount(); ++i)
-	{
-		ViewGroupDataPtr group = mServices->view()->getGroup(i);
-		if (group)
-		{
-			connect(group.get(), &ViewGroupData::dataViewPropertiesChanged, this, &LiverVisibilityWidget::updateChecks, Qt::UniqueConnection);
-		}
-	}
-	int index = mServices->view()->getActiveGroupId();
-	mViewGroupLabel->setText(QString("Active view group: %1").arg(index >= 0 ? index : 0));
-	this->updateChecks();
-}
-
-QString LiverVisibilityWidget::getShortName(QString name, QString prefix)
-{
-	QString retval = name;
-	if (!prefix.isEmpty() && name.startsWith(prefix) && (name.size() > prefix.size()))
-	{
-		retval = name.mid(prefix.size());
-		while (retval.startsWith("_") || retval.startsWith(" "))
-		{
-			retval = retval.mid(1);
-		}
-	}
-	return retval.isEmpty() ? name : retval;
-}
-
-QTreeWidgetItem* LiverVisibilityWidget::createItem(DataPtr data, QTreeWidgetItem* parent, QString prefix)
-{
-	QTreeWidgetItem* item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(mTree);
-	item->setText(0, getShortName(data->getName(), prefix));
-	item->setToolTip(0, data->getName());
-	item->setData(0, Qt::UserRole, data->getUid());
-	item->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-	item->setCheckState(0, Qt::Unchecked);
-	return item;
-}
-
-void LiverVisibilityWidget::rebuild()
-{
-	mUpdating = true;
-	std::map<QString, bool> expanded;
-	for (int i = 0; i < mTree->topLevelItemCount(); ++i)
-	{
-		expanded[mTree->topLevelItem(i)->data(0, Qt::UserRole + 1).toString()] = mTree->topLevelItem(i)->isExpanded();
-	}
-	mTree->clear();
-	mExam = buildExam(mServices->patient()->getDatas());
-	bool anyDeformed = false;
-	bool allDeformed = true;
-	for (const LiverExamEntry& entry : mExam)
-	{
-		bool deformed = entry.deformed && mUseDeformed[entry.volume->getUid()];
-		anyDeformed = anyDeformed || entry.deformed;
-		allDeformed = allDeformed && (!entry.deformed || deformed);
-		QTreeWidgetItem* item = this->createItem(deformed ? DataPtr(entry.deformed) : DataPtr(entry.volume), nullptr, QString());
-		item->setData(0, Qt::UserRole + 1, entry.volume->getUid());
-		QTreeWidgetItem* segments = nullptr;
-		for (const MeshPtr& mesh : (deformed ? entry.deformedMeshes : entry.meshes))
-		{
-			if (isLiverSegment(mesh) && !segments)
-			{
-				segments = new QTreeWidgetItem(item);
-				segments->setText(0, "Liver segments");
-				segments->setData(0, Qt::UserRole + 2, true);
-				segments->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-				segments->setCheckState(0, Qt::Unchecked);
-				segments->setToolTip(0, "Show or hide all the liver segments");
-			}
-			this->createItem(mesh, isLiverSegment(mesh) ? segments : item, entry.volume->getName());
-		}
-		item->setExpanded(expanded.count(entry.volume->getUid()) ? expanded[entry.volume->getUid()] : true);
-		if (entry.deformed)
-		{
-			QComboBox* version = new QComboBox();
-			version->addItems(QStringList() << "Original" << "Deformed");
-			version->setCurrentIndex(deformed ? 1 : 0);
-			version->setToolTip("Show the original volume and segmentations, or the deformed copies from the deformable registration");
-			LiverExamEntry copy = entry;
-			connect(version, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, copy](int index)
-			{
-				QMetaObject::invokeMethod(this, [this, copy, index]() { this->setVersion(copy, index == 1); }, Qt::QueuedConnection);
-			});
-			mTree->setItemWidget(item, 2, version);
-		}
-	}
-	mDeformedCheck->setEnabled(anyDeformed);
-	mDeformedCheck->setChecked(anyDeformed && allDeformed);
-	mUpdating = false;
-	this->updateChecks();
-}
-
-void LiverVisibilityWidget::updateChecks()
-{
-	mUpdating = true;
-	QTreeWidgetItemIterator iter(mTree);
-	while (*iter)
-	{
-		QString uid = (*iter)->data(0, Qt::UserRole).toString();
-		if (!(*iter)->data(0, Qt::UserRole + 2).toBool())
-		{
-			(*iter)->setCheckState(0, this->isShown(uid) ? Qt::Checked : Qt::Unchecked);
-			(*iter)->setText(1, this->getShownGroups(uid));
-		}
-		++iter;
-	}
-	this->updateGroupChecks();
-	mUpdating = false;
-}
-
-void LiverVisibilityWidget::updateGroupChecks()
-{
-	QTreeWidgetItemIterator iter(mTree);
-	while (*iter)
-	{
-		if ((*iter)->data(0, Qt::UserRole + 2).toBool())
-		{
-			int checked = 0;
-			for (int i = 0; i < (*iter)->childCount(); ++i)
-			{
-				checked += ((*iter)->child(i)->checkState(0) == Qt::Checked) ? 1 : 0;
-			}
-			Qt::CheckState state = (checked == 0) ? Qt::Unchecked : ((checked == (*iter)->childCount()) ? Qt::Checked : Qt::PartiallyChecked);
-			(*iter)->setCheckState(0, state);
-		}
-		++iter;
-	}
-}
-
 bool LiverVisibilityWidget::isLiverSegment(MeshPtr mesh)
 {
 	return mesh && LiverSegmentationWidget::organTypesFor(LiverSegmentationWidget::fkLiverSegments).contains(mesh->getOrganType());
@@ -434,31 +288,6 @@ bool LiverVisibilityWidget::isOverviewStructure(MeshPtr mesh)
 {
 	ORGAN_TYPE type = mesh ? mesh->getOrganType() : otUNKNOWN;
 	return (type == otLIVER) || (type == otPANCREAS) || (type == otLIVER_LESIONS);
-}
-
-void LiverVisibilityWidget::onItemChanged(QTreeWidgetItem* item)
-{
-	QString uid = item->data(0, Qt::UserRole).toString();
-	bool show = item->checkState(0) == Qt::Checked;
-	bool isGroup = item->data(0, Qt::UserRole + 2).toBool();
-	if (!mUpdating && isGroup)
-	{
-		mUpdating = true;
-		for (int i = 0; i < item->childCount(); ++i)
-		{
-			bool childShown = this->isShown(item->child(i)->data(0, Qt::UserRole).toString());
-			if (childShown != (item->checkState(0) != Qt::Unchecked))
-			{
-				this->setItemShown(item->child(i), item->checkState(0) != Qt::Unchecked);
-			}
-		}
-		mUpdating = false;
-		this->updateChecks();
-	}
-	else if (!mUpdating && (show != this->isShown(uid)))
-	{
-		this->setItemShown(item, show);
-	}
 }
 
 void LiverVisibilityWidget::setVersion(const LiverExamEntry& entry, bool deformed)
@@ -482,7 +311,6 @@ void LiverVisibilityWidget::setVersion(const LiverExamEntry& entry, bool deforme
 		}
 	}
 	mUseDeformed[entry.volume->getUid()] = deformed;
-	this->rebuild();
 }
 
 std::vector<DataPtr> LiverVisibilityWidget::getVersionData(const LiverExamEntry& entry, bool deformed) const
@@ -501,23 +329,32 @@ std::vector<DataPtr> LiverVisibilityWidget::getVersionData(const LiverExamEntry&
 	return retval;
 }
 
-std::vector<LiverExamEntry> LiverVisibilityWidget::getSelectedEntries() const
+std::vector<LiverExamEntry> LiverVisibilityWidget::findEntries(const std::vector<LiverExamEntry>& exam, const std::vector<DataPtr>& datas)
 {
-	std::set<QString> selected;
-	for (QTreeWidgetItem* item : mTree->selectedItems())
-	{
-		QTreeWidgetItem* top = item->parent() ? item->parent() : item;
-		selected.insert(top->data(0, Qt::UserRole + 1).toString());
-	}
 	std::vector<LiverExamEntry> retval;
-	for (const LiverExamEntry& entry : mExam)
+	for (const LiverExamEntry& entry : exam)
 	{
-		if (selected.count(entry.volume->getUid()))
+		std::vector<DataPtr> members = {entry.volume, entry.deformed};
+		members.insert(members.end(), entry.meshes.begin(), entry.meshes.end());
+		members.insert(members.end(), entry.deformedMeshes.begin(), entry.deformedMeshes.end());
+		bool found = false;
+		for (const DataPtr& data : datas)
+		{
+			found = found || (data && (std::find(members.begin(), members.end(), data) != members.end()));
+		}
+		if (found)
 		{
 			retval.push_back(entry);
 		}
 	}
-	return selected.empty() ? chooseDefaultEntries(mExam) : retval;
+	return retval;
+}
+
+std::vector<LiverExamEntry> LiverVisibilityWidget::getSelectedEntries() const
+{
+	std::vector<LiverExamEntry> exam = this->getExam();
+	std::vector<LiverExamEntry> retval = findEntries(exam, mBrowser->getSelectedData());
+	return retval.empty() ? chooseDefaultEntries(exam) : retval;
 }
 
 int LiverVisibilityWidget::findMainVolume(const std::vector<LiverExamEntry>& exam)
@@ -556,26 +393,6 @@ std::vector<LiverExamEntry> LiverVisibilityWidget::chooseDefaultEntries(const st
 		}
 	}
 	return retval;
-}
-
-QString LiverVisibilityWidget::getShownGroups(QString uid) const
-{
-	QStringList retval;
-	for (unsigned i = 0; i < mServices->view()->groupCount(); ++i)
-	{
-		ViewGroupDataPtr group = mServices->view()->getGroup(i);
-		std::vector<DataPtr> shown = group ? group->getData() : std::vector<DataPtr>();
-		bool found = false;
-		for (const DataPtr& data : shown)
-		{
-			found = found || (data && (data->getUid() == uid));
-		}
-		if (found)
-		{
-			retval << QString::number(i);
-		}
-	}
-	return retval.join(", ");
 }
 
 std::vector<int> LiverVisibilityWidget::getVolumeGroups(const LayoutData& layout)
@@ -686,9 +503,10 @@ std::vector<std::vector<LiverExamEntry> > LiverVisibilityWidget::groupOverlays(c
 	return retval;
 }
 
-void LiverVisibilityWidget::showSideBySide()
+void LiverVisibilityWidget::showSideBySide(std::vector<LiverExamEntry> selected)
 {
-	std::vector<std::vector<LiverExamEntry> > entries = groupOverlays(mExam, this->getSelectedEntries());
+	std::vector<LiverExamEntry> exam = this->getExam();
+	std::vector<std::vector<LiverExamEntry> > entries = groupOverlays(exam, selected);
 	QString layoutUid = chooseLayout(int(entries.size()));
 	if (mChooseLayout->isChecked() && !layoutUid.isEmpty() && (layoutUid != mServices->view()->getActiveLayout()))
 	{
@@ -703,7 +521,7 @@ void LiverVisibilityWidget::showSideBySide()
 	for (unsigned i = 0; i < entries.size(); ++i)
 	{
 		ViewGroupDataPtr group = (assigned[i] >= 0) ? mServices->view()->getGroup(assigned[i]) : ViewGroupDataPtr();
-		for (const LiverExamEntry& other : mExam)
+		for (const LiverExamEntry& other : exam)
 		{
 			setShown(group, this->getVersionData(other, false), false);
 			setShown(group, this->getVersionData(other, true), false);
@@ -735,7 +553,7 @@ void LiverVisibilityWidget::showSideBySide()
 	for (int index : getOverviewGroups(layout))
 	{
 		ViewGroupDataPtr group = mServices->view()->getGroup(index);
-		for (const LiverExamEntry& other : mExam)
+		for (const LiverExamEntry& other : exam)
 		{
 			setShown(group, this->getVersionData(other, false), false);
 			setShown(group, this->getVersionData(other, true), false);
@@ -746,12 +564,13 @@ void LiverVisibilityWidget::showSideBySide()
 	mMessage->setText(notShown.isEmpty() ? QString() : QString("The layout has %1 view groups, so these are not shown: %2. "
 															   "Select the volumes to show, or choose a layout with more view groups.")
 										   .arg(groups.size()).arg(notShown.join(", ")));
-	this->updateChecks();
 }
 
 void LiverVisibilityWidget::showAll(bool show)
 {
-	std::vector<LiverExamEntry> entries = show ? this->getSelectedEntries() : mExam;
+	std::vector<LiverExamEntry> entries = show ? this->getSelectedEntries() : this->getExam();
+	int active = mServices->view()->getActiveGroupId();
+	ViewGroupDataPtr activeGroup = mServices->view()->getGroup((active >= 0) ? active : 0);
 	for (const LiverExamEntry& entry : entries)
 	{
 		bool deformed = entry.deformed && mUseDeformed[entry.volume->getUid()];
@@ -759,7 +578,7 @@ void LiverVisibilityWidget::showAll(bool show)
 		std::vector<DataPtr> other = this->getVersionData(entry, !deformed);
 		if (show)
 		{
-			setShown(this->getActiveGroup(), current, true);
+			setShown(activeGroup, current, true);
 		}
 		for (unsigned i = 0; !show && (i < mServices->view()->groupCount()); ++i)
 		{
@@ -768,37 +587,28 @@ void LiverVisibilityWidget::showAll(bool show)
 		}
 	}
 	mMessage->clear();
-	this->updateChecks();
 }
 
 void LiverVisibilityWidget::present(std::vector<ImagePtr> volumes, bool deformed)
 {
-	this->rebuild();
-	mTree->clearSelection();
 	for (const ImagePtr& volume : volumes)
 	{
 		mUseDeformed[volume->getUid()] = deformed;
 	}
-	this->rebuild();
-	for (int i = 0; i < mTree->topLevelItemCount(); ++i)
-	{
-		QString uid = mTree->topLevelItem(i)->data(0, Qt::UserRole + 1).toString();
-		bool selected = std::find_if(volumes.begin(), volumes.end(), [uid](const ImagePtr& volume) { return volume->getUid() == uid; }) != volumes.end();
-		mTree->topLevelItem(i)->setSelected(selected);
-	}
-	this->showSideBySide();
+	this->updateDeformedCheck();
+	this->showSideBySide(findEntries(this->getExam(), std::vector<DataPtr>(volumes.begin(), volumes.end())));
 }
 
 void LiverVisibilityWidget::showDeformed(bool deformed)
 {
-	std::vector<LiverExamEntry> exam = mExam;
-	for (const LiverExamEntry& entry : exam)
+	for (const LiverExamEntry& entry : this->getExam())
 	{
 		if (entry.deformed)
 		{
 			this->setVersion(entry, deformed);
 		}
 	}
+	this->updateDeformedCheck();
 }
 
 } /* namespace cx */

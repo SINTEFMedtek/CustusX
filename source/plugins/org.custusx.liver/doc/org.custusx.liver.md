@@ -131,11 +131,12 @@ Segmentation of 104 Anatomic Structures in CT Images", Radiology: Artificial Int
 
 Liver Visibility Widget {#org_custusx_liver_visibility_widget}
 ===========================================================
-Shows and hides the volumes of the liver exam and their segmentations. Each
-volume is listed with the structures segmented in it. A checked item is shown in
-at least one view group. Check a structure to show it in the view groups that
-show its volume, and a volume to show it in the active view group, the group of
-the last clicked view. Uncheck an item to hide it in all view groups.
+Shows and hides the volumes of the liver exam and their segmentations. The list is
+a simpler version of the Browser: only the CT, MR and PET volumes and the
+segmentations, each under its parent, with the same color and view group check
+boxes, keyboard shortcuts and right-click menu as the Browser. Click a check box
+to show or hide the item in that view group. The heading of the active view group
+is bold.
 
 **Side by side** shows each volume with its segmentations in its own view
 group: the main CT, the one the others are registered to, in the first view group
@@ -147,24 +148,23 @@ volumes in the list (Ctrl or Shift and click) to show those. With nothing
 selected, it shows the CT that the other volumes are registered to, and the
 volumes that are not series of the same CT exam, like the MR series and the PET.
 A PET is shown on top of the CT it follows, usually the CT of its PET/CT exam, in
-the same view group, and not in a view group of its own. The Shown in column lists
-the view groups that show each item.
+the same view group, and not in a view group of its own.
 
 When an import or a registration on the Registration tab is finished, the
 Visibility tab opens and shows the fixed volume and the registered volumes side
 by side, with the deformed copies after a deformable registration.
 
-The liver segments are grouped under Liver segments, which shows or hides all of
-them. **Data names** shows the names of the data in the views, the same as Show
+The liver segments of a volume are grouped under Liver segments, whose check
+boxes show or hide all of them. **Data names** shows the names of the data in the views, the same as Show
 Data Text in the preferences.
 
 **Show all** shows the selected volumes, or the same volumes as Side by side,
 with their segmentations in the active view group. **Hide all** hides all of them in all view groups.
 
-A volume with a deformed copy from a deformable registration can be switched
-between **Original** and **Deformed** in the Version column. The volume and the
-segmentations that are shown are then replaced by the other version, in all the
-view groups that show them. **Show deformed copies** switches all volumes at once.
+The deformed copies from a deformable registration are listed under the volume
+they were registered to, with their segmentations. **Show deformed copies**
+replaces the original volumes and segmentations that are shown by their deformed
+copies, in all the view groups that show them, and back when unchecked.
 
 \addtogroup cx_user_doc_group_filter
 

@@ -18,15 +18,15 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QPointer>
 #include "cxBaseWidget.h"
 #include "cxForwardDeclarations.h"
+#include "cxBrowserConfig.h"
 
 class QCheckBox;
 class QLabel;
-class QTreeWidget;
-class QTreeWidgetItem;
 
 namespace cx
 {
 class LayoutData;
+class BrowserWidget;
 }
 
 namespace cx
@@ -70,39 +70,30 @@ public:
 	static std::vector<LiverExamEntry> chooseDefaultEntries(const std::vector<LiverExamEntry>& exam); ///< The CT the others are registered to, and the volumes that are not series of its exam or the CT of a PET
 	static int findMainVolume(const std::vector<LiverExamEntry>& exam); ///< The CT with most volumes under it, the one the others are registered to, or -1
 	static std::vector<std::vector<LiverExamEntry> > groupOverlays(const std::vector<LiverExamEntry>& exam, const std::vector<LiverExamEntry>& entries); ///< The entries of each view group, the main volume first: a PET is drawn on top of the volume it follows, last
-	static QString getShortName(QString name, QString prefix); ///< The name without the volume name in front
+	static std::vector<LiverExamEntry> findEntries(const std::vector<LiverExamEntry>& exam, const std::vector<DataPtr>& datas); ///< The entries the data belong to
+	static bool isListed(DataPtr data); ///< CT, MR and PET volumes and the segmentations are listed
+	static BrowserConfig createBrowserConfig(); ///< A simple Browser with the liver data and view group check boxes
 	static DataPtr findCounterpart(DataPtr data, const LiverExamEntry& entry, bool deformed); ///< The same data in the original or deformed version, if any
 
 private:
-	void rebuild();
-	void updateChecks();
-	void updateGroupChecks();
-	void connectToActiveGroup();
-	void onItemChanged(QTreeWidgetItem* item);
+	std::vector<LiverExamEntry> getExam() const;
+	void updateDeformedCheck();
 	void setVersion(const LiverExamEntry& entry, bool deformed);
 	void showAll(bool show);
 	void showDeformed(bool deformed);
-	void showSideBySide();
+	void showSideBySide(std::vector<LiverExamEntry> selected);
 	std::vector<LiverExamEntry> getSelectedEntries() const;
 	std::vector<DataPtr> getVersionData(const LiverExamEntry& entry, bool deformed) const;
 	void focusViewGroup(int index);
-	QString getShownGroups(QString uid) const;
-	QTreeWidgetItem* createItem(DataPtr data, QTreeWidgetItem* parent, QString prefix);
-	ViewGroupDataPtr getActiveGroup() const;
-	bool isShown(QString uid) const; ///< In any view group
 	std::vector<ViewGroupDataPtr> getGroupsShowing(QString uid) const;
-	void setItemShown(QTreeWidgetItem* item, bool show);
 
 	VisServicesPtr mServices;
-	QLabel* mViewGroupLabel;
 	QLabel* mMessage;
 	QCheckBox* mDeformedCheck;
 	QCheckBox* mChooseLayout;
 	QCheckBox* mDataText;
-	QTreeWidget* mTree;
-	std::vector<LiverExamEntry> mExam;
+	BrowserWidget* mBrowser;
 	std::map<QString, bool> mUseDeformed;
-	bool mUpdating = false;
 };
 
 } /* namespace cx */

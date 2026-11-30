@@ -43,6 +43,7 @@ set(PLUGIN_target_libraries
 	cxResourceWidgets
 	cxResourceFilter
 	cxResourceVisualization
+	cxGui
 	cxGUIExtenderService
 	cxPluginUtilities
 	org_custusx_core_filemanager
