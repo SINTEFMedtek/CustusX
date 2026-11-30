@@ -366,9 +366,11 @@ WallDetail computeWallDetail(const VertexParameters& vertex, const std::vector<s
 	double weight = AirwayWallDetail::generationWeight(vertex.generation)*vertex.bifurcationWeight;
 	if(weight > 0 && vertex.branchId >= 0 && vertex.branchId < int(rings.size()))
 	{
-		double cartilage = AirwayWallDetail::cartilageMask(vertex.theta, parameters);
+		// Further out, the cartilage plates go all around the airway
+		bool membranousWall = AirwayWallDetail::hasMembranousWall(vertex.generation);
+		double cartilage = membranousWall ? AirwayWallDetail::cartilageMask(vertex.theta, parameters) : 1.0;
 		retval.ring = weight*cartilage*AirwayWallDetail::ringProfile(vertex.s, vertex.theta, rings[vertex.branchId]);
-		double membranousWeight = AirwayWallDetail::hasMembranousWall(vertex.generation) ? weight : 0.0;
+		double membranousWeight = membranousWall ? weight : 0.0;
 		retval.membranous = membranousWeight*(1.0 - cartilage);
 		double folds = AirwayWallDetail::membranousFolds(vertex.theta, vertex.airwayRadius, parameters); // the smooth radius gives even folds
 		retval.displacement = parameters.ringAmplitude*retval.ring + membranousWeight*folds;
@@ -1145,7 +1147,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 21;
+	return 22;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown

@@ -340,6 +340,70 @@ TEST_CASE("AirwayWallDetail: detailed mesh has rings anteriorly, a smooth membra
 	CHECK(maxPosteriorDepth > 0);
 }
 
+namespace
+{
+cx::BranchPtr createStraightBranch_r(cx::Vector3D start, cx::Vector3D direction, int points)
+{
+	Eigen::MatrixXd positions(3, points);
+	for(int i = 0; i < points; ++i)
+		positions.col(i) = Eigen::Vector3d(start + direction*i);
+	cx::BranchPtr branch(new cx::Branch());
+	branch->setPositions(positions);
+	branch->setRadius(Eigen::VectorXd::Constant(points, tubeRadius));
+	return branch;
+}
+
+void addChild(cx::BranchListPtr branches, cx::BranchPtr parent, cx::BranchPtr child)
+{
+	parent->addChildBranch(child);
+	child->setParentBranch(parent);
+	branches->addBranch(child);
+}
+
+/** The tube's centerline in three generations, from divisions with short side branches going out of the tube along +x */
+cx::BranchListPtr createThreeGenerations_r()
+{
+	cx::BranchListPtr branches(new cx::BranchList());
+	cx::BranchPtr generation1 = createStraightBranch_r(cx::Vector3D(0, 0, tubeLength), cx::Vector3D(0, 0, -1), 34); // z 100 to 67
+	branches->addBranch(generation1);
+	cx::BranchPtr generation2 = createStraightBranch_r(cx::Vector3D(0, 0, 66), cx::Vector3D(0, 0, -1), 33); // z 66 to 34
+	addChild(branches, generation1, generation2);
+	addChild(branches, generation1, createStraightBranch_r(cx::Vector3D(1, 0, 67), cx::Vector3D(1, 0, 0), 30));
+	cx::BranchPtr generation3 = createStraightBranch_r(cx::Vector3D(0, 0, 33), cx::Vector3D(0, 0, -1), 34); // z 33 to 0
+	addChild(branches, generation2, generation3);
+	addChild(branches, generation2, createStraightBranch_r(cx::Vector3D(1, 0, 34), cx::Vector3D(1, 0, 0), 30));
+	return branches;
+}
+}
+
+TEST_CASE("AirwayWallDetail: beyond the main bronchi the rings go all around the airway", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	cx::AirwayWallDetailParameters parameters;
+	parameters.surfaceSmoothing = 0;
+	parameters.carinaSharpening = 0;
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createThreeGenerations_r(), parameters);
+
+	REQUIRE(detailed->GetNumberOfPoints() == tube->GetNumberOfPoints());
+	double maxPosteriorDepth = 0;
+	int posteriorPoints = 0;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		double theta = std::atan2(p[0], p[1]);
+		if(p[2] > 5 && p[2] < 25 && std::abs(theta) < 0.5) // posterior, in generation 3 away from the division
+		{
+			CHECK(arrayValue(detailed, cx::AirwayWallDetail::generationArrayName(), i) == 3);
+			maxPosteriorDepth = std::max(maxPosteriorDepth, tubeRadius - std::sqrt(p[0]*p[0] + p[1]*p[1]));
+			++posteriorPoints;
+		}
+	}
+	REQUIRE(posteriorPoints > 0);
+	CHECK(maxPosteriorDepth == Approx(cx::AirwayWallDetail::generationWeight(3)*parameters.ringAmplitude).epsilon(0.1));
+}
+
 TEST_CASE("AirwayWallDetail: corrugations of the segmented surface are smoothed", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	cx::Transform3D rMd = cx::Transform3D::Identity();
