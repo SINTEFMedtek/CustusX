@@ -544,6 +544,20 @@ void filterRadius(vtkPolyDataPtr polyData, const std::vector<VertexParameters>& 
 
 const double shiftBinSize = 1.0; //mm
 
+/** The vector from the centerline to the vertex after it is moved by shift, perpendicular to the centerline */
+Vector3D shiftedPerpendicular(const VertexParameters& vertex, Vector3D shift)
+{
+	Vector3D shiftPerpendicular = shift - dot(shift, vertex.tangent)*vertex.tangent;
+	return -vertex.rLocal*vertex.inward + shiftPerpendicular;
+}
+
+/** How much the vertex moves towards the centerline. Not just the inward part of the shift: in thin airways, the smoothing also moves
+ *  the vertices a lot around the airway, which moves them away from the centerline. */
+double inwardShift(const VertexParameters& vertex, Vector3D shift)
+{
+	return vertex.rLocal - shiftedPerpendicular(vertex, shift).length();
+}
+
 int shiftBin(double s)
 {
 	return int(std::floor(s/shiftBinSize));
@@ -553,44 +567,49 @@ int shiftBin(double s)
 struct SegmentShifts
 {
 	int firstBin = 0;
-	std::vector<double> sums;
-	std::vector<int> counts;
+	std::vector<std::vector<float> > values;
 	std::vector<double> averages; ///< smoothed along the segment
 
 	void add(int bin, double shift)
 	{
-		if(sums.empty())
+		if(values.empty())
 			firstBin = bin;
 		if(bin < firstBin)
 		{
-			sums.insert(sums.begin(), firstBin - bin, 0.0);
-			counts.insert(counts.begin(), firstBin - bin, 0);
+			values.insert(values.begin(), firstBin - bin, std::vector<float>());
 			firstBin = bin;
 		}
-		if(bin - firstBin >= int(sums.size()))
-		{
-			sums.resize(bin - firstBin + 1, 0.0);
-			counts.resize(bin - firstBin + 1, 0);
-		}
-		sums[bin - firstBin] += shift;
-		counts[bin - firstBin] += 1;
+		if(bin - firstBin >= int(values.size()))
+			values.resize(bin - firstBin + 1);
+		values[bin - firstBin].push_back(float(shift));
 	}
 
-	/** Gaussian average along the segment. Corrugations average out around the airway, shrinkage does not. */
+	/** The median of each bin, Gaussian averaged along the segment. Corrugations average out around the airway, shrinkage does not.
+	 *  The median, as near the divisions the bins also have points of the crotch and carina, which the smoothing moves much more. */
 	void smooth(double sigma)
 	{
+		std::vector<double> medians(values.size(), 0.0);
+		for(size_t k = 0; k < values.size(); ++k)
+		{
+			std::vector<float>& v = values[k];
+			if(!v.empty())
+			{
+				std::nth_element(v.begin(), v.begin() + v.size()/2, v.end());
+				medians[k] = v[v.size()/2];
+			}
+		}
 		int range = int(std::ceil(3.0*sigma/shiftBinSize));
-		averages.assign(sums.size(), 0.0);
-		for(int k = 0; k < int(sums.size()); ++k)
+		averages.assign(values.size(), 0.0);
+		for(int k = 0; k < int(values.size()); ++k)
 		{
 			double sum = 0;
 			double weights = 0;
-			for(int l = std::max(0, k - range); l <= std::min(int(sums.size()) - 1, k + range); ++l)
+			for(int l = std::max(0, k - range); l <= std::min(int(values.size()) - 1, k + range); ++l)
 			{
 				double distance = (l - k)*shiftBinSize;
-				double weight = std::exp(-0.5*distance*distance/(sigma*sigma));
-				sum += weight*sums[l];
-				weights += weight*counts[l];
+				double weight = std::exp(-0.5*distance*distance/(sigma*sigma))*values[l].size();
+				sum += weight*medians[l];
+				weights += weight;
 			}
 			averages[k] = (weights > 0) ? sum/weights : 0.0;
 		}
@@ -611,16 +630,33 @@ struct SegmentShifts
 	}
 };
 
-/** The inward shifts per airway segment. Only away from bifurcations, where inward towards the centerline is well defined. */
+/** How much the smoothing moves the wall towards the centerline, per airway segment and along it. Also near the bifurcations, where the
+ *  smoothing shrinks the airways less, as an average from further along the airway made the thin airways bulge after each division.
+ *  Not where the wall is far from the centerline, where inward is not well defined, unless that is most of the segment, as where the
+ *  centerline radius is much too small all along: then the vertices near it are the deepest parts of the corrugations, which the
+ *  smoothing moves outwards. */
 std::map<int, SegmentShifts> collectInwardShifts(const std::vector<Vector3D>& shifts, const std::vector<VertexParameters>& vertices, double sigma)
 {
+	std::map<int, int> nearCenterline;
+	std::map<int, int> all;
+	for(size_t i = 0; i < vertices.size(); ++i)
+	{
+		if(vertices[i].branchId >= 0)
+		{
+			all[vertices[i].segmentId] += 1;
+			if(vertices[i].distanceWeight > 0.5)
+				nearCenterline[vertices[i].segmentId] += 1;
+		}
+	}
+
 	std::map<int, SegmentShifts> retval;
 	for(size_t i = 0; i < vertices.size(); ++i)
 	{
-		if(vertices[i].branchId >= 0 && vertices[i].bifurcationWeight > 0.5)
-		{
-			retval[vertices[i].segmentId].add(shiftBin(vertices[i].s), dot(shifts[i], vertices[i].inward));
-		}
+		if(vertices[i].branchId < 0)
+			continue;
+		bool useAll = 2*nearCenterline[vertices[i].segmentId] < all[vertices[i].segmentId];
+		if(useAll || vertices[i].distanceWeight > 0.5)
+			retval[vertices[i].segmentId].add(shiftBin(vertices[i].s), inwardShift(vertices[i], shifts[i]));
 	}
 	for(std::map<int, SegmentShifts>::iterator iter = retval.begin(); iter != retval.end(); ++iter)
 	{
@@ -652,7 +688,9 @@ void smoothAirwayWall(vtkPolyDataPtr polyData, const std::vector<VertexParameter
 			std::map<int, SegmentShifts>::const_iterator segment = segmentShifts.find(vertices[i].segmentId);
 			if(vertices[i].branchId >= 0 && segment != segmentShifts.end())
 				shrinkage = vertices[i].junctionWeight*segment->second.average(vertices[i].s);
-			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] - shrinkage*vertices[i].inward;
+			Vector3D outward = shiftedPerpendicular(vertices[i], shifts[i]);
+			outward = (outward.length() > 1e-10) ? outward.normal() : Vector3D(-vertices[i].inward);
+			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] + shrinkage*outward;
 			points->SetPoint(i, position.data());
 		}
 		points->Modified();

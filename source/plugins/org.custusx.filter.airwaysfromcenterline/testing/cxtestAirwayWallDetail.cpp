@@ -598,6 +598,62 @@ TEST_CASE("AirwayWallDetail: smoothing does not shrink thin peripheral airways",
 	CHECK(meanRadius == Approx(radius).epsilon(0.03));
 }
 
+namespace
+{
+/** Thin tube along z from 100 to 0, flared where it leaves a division at z = 66, as a child airway leaving its parent */
+vtkPolyDataPtr createFlaredTube_d(double radius, double flare, double flareLength)
+{
+	const int numberOfRings = 401;
+	const int numberOfSides = 16;
+	vtkPointsPtr points = vtkPointsPtr::New();
+	for(int i = 0; i < numberOfRings; ++i)
+	{
+		double z = tubeLength*i/(numberOfRings - 1);
+		double fromDivision = 66.0 - z;
+		double r = radius*(1.0 + ((fromDivision >= 0) ? flare*std::exp(-fromDivision/flareLength) : flare));
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			double angle = 2.0*M_PI*j/numberOfSides;
+			points->InsertNextPoint(r*std::cos(angle), r*std::sin(angle), z);
+		}
+	}
+	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
+	for(int i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j;
+			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
+			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
+			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
+			polys->InsertNextCell(3, triangle1);
+			polys->InsertNextCell(3, triangle2);
+		}
+	}
+	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
+	retval->SetPoints(points);
+	retval->SetPolys(polys);
+	return retval;
+}
+
+/** Mean radius of the wall between z0 and z1 */
+double meanRadius(vtkPolyDataPtr polyData, double z0, double z1)
+{
+	double sum = 0;
+	int count = 0;
+	for(vtkIdType i = 0; i < polyData->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(polyData->GetPoint(i));
+		if(p[2] > z0 && p[2] < z1)
+		{
+			sum += std::sqrt(p[0]*p[0] + p[1]*p[1]);
+			++count;
+		}
+	}
+	return count ? sum/count : 0.0;
+}
+}
+
 TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerline radius is too small in places", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	// In thin airways the centerline radius is often too small, so that the wall is beyond maxDistanceFactor times it in places
@@ -638,6 +694,54 @@ TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerli
 	}
 	double variation = maxRadius - minRadius;
 	CHECK(variation < 0.03*radius);
+	double meanDeviation = std::abs(meanRadius(detailed, 20, 80) - radius);
+	CHECK(meanDeviation < 0.03*radius);
+}
+
+TEST_CASE("AirwayWallDetail: a thin airway doesn't bulge after it leaves a division", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	double radius = 1.0;
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+	parameters.carinaSharpening = 0;
+	cx::BranchListPtr branches = createThreeGenerations_r();
+	for(cx::BranchPtr branch : branches->getBranches())
+		branch->setRadius(Eigen::VectorXd::Constant(branch->getPositions().cols(), radius));
+	vtkPolyDataPtr tube = createFlaredTube_d(radius, 1.0, 1.0);
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, cx::Transform3D::Identity(), branches, parameters);
+
+	// The smoothing rounds the flare off, but the airway after it must not get wider than it is
+	for(double distance : {1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0, 20.0})
+	{
+		CAPTURE(distance);
+		double z = 66.0 - distance;
+		double before = meanRadius(tube, z - 0.25, z + 0.25);
+		double after = meanRadius(detailed, z - 0.25, z + 0.25);
+		WARN("TMP distance " << distance << " before " << before << " after " << after);
+		CHECK(after < before + 0.03*radius);
+		if(distance >= 5.0)
+		{
+			double deviation = std::abs(after - before);
+			CHECK(deviation < 0.03*radius);
+		}
+	}
+}
+
+TEST_CASE("AirwayWallDetail: thin airways don't shrink where the centerline radius is much too small all along", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	double radius = 1.0;
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+	for(double centerlineRadius : {0.3, 0.35, 0.4})
+	{
+		CAPTURE(centerlineRadius);
+		vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(createTube_d(rMd, 0.1, radius, 16), rMd, createTrachea_r(centerlineRadius), parameters);
+		double deviation = std::abs(meanRadius(detailed, 20, 80) - radius);
+		CHECK(deviation < 0.03*radius);
+	}
 }
 
 TEST_CASE("AirwayWallDetail: pits in the segmented wall are limited, the rest of the wall is kept", "[unit][org.custusx.filter.airwaysfromcenterline]")
