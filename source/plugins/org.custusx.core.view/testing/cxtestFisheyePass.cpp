@@ -274,11 +274,12 @@ struct VolumeRenderResult
 	int glErrors = 0;
 	double centerRed = 0;
 	double centerBlue = 0;
+	double offCenterRed = 0; ///< halfway to the lower left corner: a volume drawn in a part of the view only is missing here
 };
 
 /** A uniform yellow volume, as the PET in the fly-through view, optionally with an opaque blue sphere in front of it.
  *  Returns the GL errors over a few frames and the color in the center. */
-VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool sphereInFront)
+VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool sphereInFront, bool stencilCapable = false)
 {
 	vtkSmartPointer<vtkImageData> image = vtkSmartPointer<vtkImageData>::New();
 	image->SetDimensions(40, 40, 40);
@@ -315,6 +316,7 @@ VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool s
 	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
 	renderWindow->SetOffScreenRendering(true);
 	renderWindow->SetSize(200, 200);
+	renderWindow->SetStencilCapable(stencilCapable); // the depth buffer of the scene framebuffer has a stencil part then
 	renderWindow->AddRenderer(renderer);
 
 	VolumeRenderResult retval;
@@ -337,6 +339,7 @@ VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool s
 	output->GetDimensions(dims);
 	retval.centerRed = output->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
 	retval.centerBlue = output->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 2);
+	retval.offCenterRed = output->GetScalarComponentAsDouble(dims[0]/4, dims[1]/4, 0, 0);
 
 	renderer->SetPass(nullptr);
 	renderWindow->Finalize();
@@ -346,18 +349,22 @@ VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool s
 
 TEST_CASE("FisheyePass: Renders volumes, hidden behind opaque actors, without extra GL errors", "[integration][org.custusx.core.view][visualization]")
 {
-	for (bool cameraInsideVolume : {false, true})
-	{
-		CAPTURE(cameraInsideVolume);
-		VolumeRenderResult result = renderVolume(true, cameraInsideVolume, false);
-		VolumeRenderResult withoutFisheye = renderVolume(false, cameraInsideVolume, false);
-		REQUIRE(withoutFisheye.centerRed > 100);
-		CHECK(result.glErrors <= withoutFisheye.glErrors);
-		CHECK(result.centerRed > 0.8*withoutFisheye.centerRed);
+	for (bool stencilCapable : {false, true})
+		for (bool cameraInsideVolume : {false, true})
+		{
+			CAPTURE(stencilCapable);
+			CAPTURE(cameraInsideVolume);
+			VolumeRenderResult result = renderVolume(true, cameraInsideVolume, false, stencilCapable);
+			VolumeRenderResult withoutFisheye = renderVolume(false, cameraInsideVolume, false, stencilCapable);
+			REQUIRE(withoutFisheye.centerRed > 100);
+			CHECK(result.glErrors <= withoutFisheye.glErrors);
+			CHECK(result.centerRed > 0.8*withoutFisheye.centerRed);
+			if (cameraInsideVolume) // else the volume is in the middle of the view only
+				CHECK(result.offCenterRed > 0.8*withoutFisheye.offCenterRed);
 
-		VolumeRenderResult behindSphere = renderVolume(true, cameraInsideVolume, true);
-		CHECK(behindSphere.centerBlue > 200);
-		CHECK(behindSphere.centerRed < 50);
-	}
+			VolumeRenderResult behindSphere = renderVolume(true, cameraInsideVolume, true, stencilCapable);
+			CHECK(behindSphere.centerBlue > 200);
+			CHECK(behindSphere.centerRed < 50);
+		}
 }
 }

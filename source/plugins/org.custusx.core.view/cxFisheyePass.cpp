@@ -176,6 +176,9 @@ void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width
 		mDepthTexture->SetWrapT(vtkTextureObject::ClampToEdge);
 		mDepthTexture->SetMinificationFilter(vtkTextureObject::Nearest);
 		mDepthTexture->SetMagnificationFilter(vtkTextureObject::Nearest);
+	}
+	if (!mDepthTexture->GetHandle()) // new, or released with the window's resources
+	{
 		// As vtkOpenGLRenderWindow::CreateFramebuffers and vtkOpenGLGPUVolumeRayCastMapper
 		if (renWin->GetStencilCapable())
 			mDepthTexture->AllocateDepthStencil(width, height);
