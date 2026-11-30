@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxForwardDeclarations.h"
 #include <QIcon>
 #include <QVariant>
+#include <QColor>
 
 namespace cx
 {
@@ -47,6 +48,8 @@ public:
 	virtual void setViewGroupVisibility(int index, bool value) = 0;
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const = 0;
 	virtual QVariant getColor() const = 0;
+	virtual bool isColorEditable() const = 0;
+	virtual void setColor(QColor color) = 0;
 	virtual bool  useColoredName() const = 0;
 	virtual QVariant getFont() const = 0;
 	virtual bool isDefaultExpanded() const = 0;
@@ -76,7 +79,7 @@ public:
 	virtual QString getUid() const;
 	virtual QString getName() const { return mBase->getName(); }
 	virtual QString getType() const;
-	virtual TreeNodePtr getParent() const { return mBase->getParent(); }
+	virtual TreeNodePtr getParent() const;
 	virtual bool isVisibleNode() const { return mBase->isVisibleNode(); }
 	virtual void activate() { mBase->activate(); }
 	virtual QIcon getIcon() const { return mBase->getIcon(); }
@@ -84,9 +87,11 @@ public:
 	virtual void setViewGroupVisibility(int index, bool value) { mBase->setViewGroupVisibility(index, value); }
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const { return mBase->createPropertiesWidget(); }
 	virtual QVariant getColor() const { return mBase->getColor(); }
+	virtual bool isColorEditable() const { return mBase->isColorEditable(); }
+	virtual void setColor(QColor color) { mBase->setColor(color); }
 	virtual bool  useColoredName() const { return mBase->useColoredName(); }
 	virtual QVariant getFont() const { return mBase->getFont(); }
-	virtual bool isDefaultExpanded() const { return mBase->isDefaultExpanded(); }
+	virtual bool isDefaultExpanded() const;
 
 	virtual bool isRemovable() const { return mBase->isRemovable(); }
 	virtual void remove() { mBase->remove(); }
@@ -100,6 +105,9 @@ private:
 	mutable std::vector<TreeNodeWeakPtr> mVisibleChildren;
 	mutable bool mVisibleChildrenSet;
 	mutable TreeNodeWeakPtr mVisibleParent;
+	mutable TreeNodeWeakPtr mParent;
+	mutable bool mParentSet = false;
+	mutable int mDefaultExpanded = -1; ///< -1: not set
 	void clearCache();
 
 	TreeNodePtr mBase;

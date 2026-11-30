@@ -1,6 +1,5 @@
 #include "cxTreeItemModel.h"
 
-//#include "cxBrowserWidget.h"
 
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -8,6 +7,7 @@
 #include <QVBoxLayout>
 #include "cxPatientModelService.h"
 #include "cxViewService.h"
+#include "cxVisServices.h"
 #include "cxRep.h"
 #include "cxViewGroupData.h"
 #include "cxTypeConversions.h"
@@ -20,8 +20,7 @@ namespace cx
 {
 
 
-
-TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent) :
+TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent, BrowserConfig config) :
 	QAbstractItemModel(parent),
 	mServices(services),
 	mOptions(options)
@@ -32,10 +31,10 @@ TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QOb
 	mViewGroupIndex = 2;
 	mViewGroupCount = 3;
 
-	this->createShowColumnsProperty();
+	this->createShowColumnsProperty(config.columns);
 	this->onShowColumnsChanged();
 
-	mRepository = TreeRepository::create(options.descend("repository"), services);
+	mRepository = TreeRepository::create(options.descend("repository"), services, config);
 	connect(mRepository.get(), &TreeRepository::invalidated, this, &TreeItemModel::beginResetModel);
 	connect(mRepository.get(), &TreeRepository::loaded, this, &TreeItemModel::loaded);
 	connect(mRepository.get(), &TreeRepository::changed, this, &TreeItemModel::onRepositoryChanged);
@@ -45,7 +44,6 @@ void TreeItemModel::onRepositoryChanged(TreeNode* node)
 {
 	if (node)
 	{
-//		CX_LOG_CHANNEL_DEBUG("CA") << "change on node=" << node->getName();
 
 		QModelIndex index0 = this->createIndex(0, 0, node);
 		QModelIndex index1 = this->createIndex(0, mColumnCount, node);
@@ -53,7 +51,6 @@ void TreeItemModel::onRepositoryChanged(TreeNode* node)
 	}
 	else
 	{
-//		CX_LOG_CHANNEL_DEBUG("CA") << "change on all";
 		emit dataChanged(QModelIndex(),QModelIndex());
 	}
 }
@@ -61,34 +58,27 @@ void TreeItemModel::onRepositoryChanged(TreeNode* node)
 
 void TreeItemModel::update()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeItemModel::buildTree() B";
 	this->beginResetModel();
 	mRepository->update();
 	this->endResetModel();
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeItemModel::buildTree() E";
 }
 
-void TreeItemModel::createShowColumnsProperty()
+void TreeItemModel::createShowColumnsProperty(QStringList defaultColumns)
 {
-	QStringList range = QStringList() << "color" << "vg0" << "vg1" << "vg2" << "vg3";
-	QStringList defvals = range;
-	defvals.pop_back();
-	defvals.pop_back();
-
+	QStringList range = QStringList() << "color";
 	std::map<QString, QString> names;
 	names["color"] = "Color";
-	for (unsigned i=0; i<4; ++i)
+	for (unsigned i = 0; i < std::max<unsigned>(4, mServices->view()->groupCount()); ++i)
+	{
+		range << QString("vg%1").arg(i);
 		names[QString("vg%1").arg(i)] = QString("View Group %1").arg(i);
+	}
+	QStringList defvals = defaultColumns.isEmpty() ? (QStringList() << "color" << "vg0" << "vg1" << "vg2" << "vg3") : defaultColumns;
 
-//	QStringList range = QStringList() << "Color"
-//									  << "View Group 0"
-//									  << "View Group 1"
-//									  << "View Group 2"
-//									  << "View Group 3";
 	mShowColumnsProperty = StringListProperty::initialize("visible_columns",
 														"Columns",
 														"Select visible columns",
-														range,
+														defvals,
 														range,
 														 mOptions.getElement());
 	mShowColumnsProperty->setDisplayNames(names);
@@ -97,7 +87,6 @@ void TreeItemModel::createShowColumnsProperty()
 
 void TreeItemModel::onShowColumnsChanged()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeItemModel::onShowColumnsChanged()";
 	this->beginResetModel();
 
 	int none = 1000;
@@ -112,16 +101,8 @@ void TreeItemModel::onShowColumnsChanged()
 	mViewGroupIndex = (mViewGroupCount>0) ? mColumnCount : none;
 	mColumnCount += mViewGroupCount;
 
-//	CX_LOG_CHANNEL_DEBUG("CA") << "mColorIndex: " << mColorIndex;
-//	CX_LOG_CHANNEL_DEBUG("CA") << "mNameIndex: " << mNameIndex;
-//	CX_LOG_CHANNEL_DEBUG("CA") << "mViewGroupIndex: " << mViewGroupIndex;
-//	CX_LOG_CHANNEL_DEBUG("CA") << "mViewGroupCount: " << mViewGroupCount;
-//	CX_LOG_CHANNEL_DEBUG("CA") << "mColumnCount: " << mColumnCount;
 
-//	this->endResetModel();
-//	emit hasBeenReset();
 }
-
 
 
 void TreeItemModel::setSelectionModel(QItemSelectionModel* selectionModel)
@@ -201,12 +182,7 @@ QVariant TreeItemModel::data(const QModelIndex& index, int role) const
 	}
 	if (role==Qt::ToolTipRole || role==Qt::StatusTipRole)
 	{
-		TreeNode *item = this->itemFromIndex(index);
-		if (index.column()==mNameIndex)
-			return QString("%1 of type %2").arg(item->getName()).arg(item->getType());
-		if (this->isViewGroupColumn(index.column()))
-			return QString("Set visibility of %1 in view group %2")
-					.arg(item->getName()).arg(this->viewGroupFromColumn(index.column()));
+		return this->getToolTip(this->itemFromIndex(index), index.column());
 	}
 	if (role==Qt::DecorationRole)
 	{
@@ -232,7 +208,6 @@ QVariant TreeItemModel::data(const QModelIndex& index, int role) const
 		if (index.column()==mNameIndex)
 		{
 			TreeNode *item = this->itemFromIndex(index);
-//			if (item->useColoredName())
 			{
 				QVariant color = item->getColor();
 				if (color.canConvert<QColor>())
@@ -255,6 +230,7 @@ bool TreeItemModel::setData(const QModelIndex& index, const QVariant& value, int
 		if (this->isViewGroupColumn(index.column()))
 		{
 			TreeNode *item = this->itemFromIndex(index);
+			emit viewGroupAboutToChange(this->viewGroupFromColumn(index.column()), item->getUid());
 			item->setViewGroupVisibility(this->viewGroupFromColumn(index.column()), value.value<int>());
 		}
 		return true;
@@ -277,6 +253,29 @@ bool TreeItemModel::isViewGroupColumn(int col) const
 			((col-mViewGroupIndex) < mViewGroupCount)
 			);
 }
+QVariant TreeItemModel::getToolTip(TreeNode* item, int column) const
+{
+	QVariant retval;
+	if (column == mNameIndex)
+	{
+		retval = QString("%1 of type %2").arg(item->getName(), item->getType());
+	}
+	else if (this->isViewGroupColumn(column))
+	{
+		retval = QString("Show %1 in view group %2 (key %2)").arg(item->getName(), QString::number(this->viewGroupFromColumn(column)));
+	}
+	else if (this->isColorColumn(column) && item->isColorEditable())
+	{
+		retval = QString("Click to change the color of %1").arg(item->getName());
+	}
+	return retval;
+}
+
+bool TreeItemModel::isColorColumn(int col) const
+{
+	return (col >= 0) && (col == mColorIndex);
+}
+
 int TreeItemModel::viewGroupFromColumn(int col) const
 {
 	return (col-mViewGroupIndex);
@@ -284,16 +283,74 @@ int TreeItemModel::viewGroupFromColumn(int col) const
 
 QVariant TreeItemModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
-	if (orientation == Qt::Horizontal && role == Qt::DisplayRole)
+	QVariant retval;
+	if ((orientation == Qt::Horizontal) && (role == Qt::DisplayRole))
 	{
-		if (section==mNameIndex)
-			return "    Item";
-		if (section==mColorIndex)
-			return ""; // keep short + out of the way of the toolbar button
-		if (this->isViewGroupColumn(section))
-			return QString("V%1").arg(this->viewGroupFromColumn(section));
+		retval = this->getHeaderText(section);
 	}
-	return QVariant();
+	if ((orientation == Qt::Horizontal) && (role == Qt::ToolTipRole) && this->isViewGroupColumn(section))
+	{
+		int group = this->viewGroupFromColumn(section);
+		QString active = (group == this->getActiveViewGroup()) ? " (active)" : "";
+		retval = QString("Visibility in view group %1%2.\n"
+						 "Click here to make it the active view group.\n"
+						 "Toggle the selected items with key %1, or with space/double-click for the active view group.")
+				.arg(group).arg(active);
+	}
+	if ((orientation == Qt::Horizontal) && (role == Qt::FontRole) && this->isViewGroupColumn(section)
+			&& (this->viewGroupFromColumn(section) == this->getActiveViewGroup()))
+	{
+		QFont font;
+		font.setBold(true);
+		retval = font;
+	}
+	return retval;
+}
+
+QVariant TreeItemModel::getHeaderText(int section) const
+{
+	QVariant retval;
+	if (section==mNameIndex)
+	{
+		retval = "    Item";
+	}
+	else if (section==mColorIndex)
+	{
+		retval = "";
+	}
+	else if (this->isViewGroupColumn(section))
+	{
+		retval = QString("V%1").arg(this->viewGroupFromColumn(section));
+	}
+	return retval;
+}
+
+int TreeItemModel::getViewGroupForColumn(int column) const
+{
+	return this->isViewGroupColumn(column) ? this->viewGroupFromColumn(column) : -1;
+}
+
+bool TreeItemModel::hasViewGroupColumn(int group) const
+{
+	return (group >= 0) && (group < mViewGroupCount);
+}
+
+int TreeItemModel::getActiveViewGroup() const
+{
+	int retval = mServices->view()->getActiveGroupId();
+	if (retval < 0)
+	{
+		retval = 0;
+	}
+	return retval;
+}
+
+void TreeItemModel::onActiveViewGroupChanged()
+{
+	if (mColumnCount > 0)
+	{
+		emit headerDataChanged(Qt::Horizontal, 0, mColumnCount-1);
+	}
 }
 
 QModelIndex TreeItemModel::index(int row, int column, const QModelIndex& parent) const
@@ -343,7 +400,6 @@ QIcon TreeItemModel::getColorIcon(QColor color) const
 	painter.fillRect(image.rect(), QColor("white"));
 	painter.setBrush(QBrush(color));
 	painter.drawRoundedRect(image.rect(), 75, 75, Qt::RelativeSize);
-//	painter.drawEllipse(image.rect());
 	return QIcon(QPixmap::fromImage(image));
 }
 
@@ -351,7 +407,6 @@ QColor TreeItemModel::adjustColorToContrastWithWhite(QColor color) const
 {
 	// use some tricks in HSV space to get contrasting colors while
 	// keeping the original color as much as possible.
-	//
 	// for colors: strengthen the saturation: s' = s+(1-s)/2
 	// for for grayscale: lower value, or give up for whites:
 	//           if s<0.1: v = max(0.7, v)
@@ -371,7 +426,6 @@ QColor TreeItemModel::adjustColorToContrastWithWhite(QColor color) const
 
 	return QColor::fromHsvF(h,s,v);
 }
-
 
 
 }//end namespace cx

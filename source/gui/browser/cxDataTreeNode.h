@@ -40,6 +40,8 @@ public:
 	virtual void setViewGroupVisibility(int index, bool value);
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const;
 	virtual QVariant getColor() const;
+	virtual bool isColorEditable() const;
+	virtual void setColor(QColor color);
 	virtual QVariant getFont() const;
 	virtual bool isDefaultExpanded() const;
 
@@ -47,7 +49,11 @@ public:
 	virtual void remove();
 
 private:
+	bool isInParentCycle() const; ///< True if following the parents leads back to this data
+	void focusViewGroup(int index); ///< Center the 2D views on the data and fit the 3D view
+	void onRegistrationChanged();
 	DataPtr mData;
+	QString mParentSpace;
 };
 
 } // namespace cx

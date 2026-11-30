@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxTreeNodeImpl.h"
 #include <memory>
+class QLabel;
 
 namespace cx
 {
@@ -40,6 +41,7 @@ public:
 	virtual QVariant getFont() const;
 
 private:
+	QLabel* createStatusLabel(QWidget* parent) const;
 	ToolPtr mTool;
 };
 

@@ -261,6 +261,15 @@ void ViewImplService::setActiveView(QString uid)
 	mActiveView->set(uid);
 }
 
+void ViewImplService::setActiveViewGroup(int groupIdx)
+{
+	bool validGroup = (groupIdx >= 0) && (groupIdx < int(mViewGroups.size()));
+	if (validGroup && !mViewGroups[groupIdx]->getViews().empty())
+	{
+		this->setActiveView(mViewGroups[groupIdx]->getViews()[0]->getUid());
+	}
+}
+
 int ViewImplService::getActiveGroupId() const
 {
 	int retval = -1;

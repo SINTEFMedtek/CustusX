@@ -10,6 +10,7 @@
 #include "cxStringProperty.h"
 #include "cxXmlOptionItem.h"
 #include "cxLabeledComboBoxWidget.h"
+#include "cxBrowserConfig.h"
 
 class QTreeWidget;
 class QVBoxLayout;
@@ -30,7 +31,7 @@ class TreeItemModel : public QAbstractItemModel
 {
   Q_OBJECT
 public:
-  TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent = 0);
+  TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent = 0, BrowserConfig config = BrowserConfig());
   virtual ~TreeItemModel();
   void setSelectionModel(QItemSelectionModel* selectionModel);
 
@@ -49,14 +50,20 @@ public:
   TreeNodePtr getNodeFromIndex(const QModelIndex& index);
   TreeRepositoryPtr repo() { return mRepository; }
   StringListPropertyPtr getShowColumnsProperty() { return mShowColumnsProperty; }
+  bool isViewGroupColumn(int col) const;
+  bool isColorColumn(int col) const;
+  int getActiveViewGroup() const;
+  bool hasViewGroupColumn(int group) const;
+  int getViewGroupForColumn(int column) const; ///< -1 if the column is not a view group column
 
 signals:
-//  void hasBeenReset();
   void loaded();
   void currentItemChanged();
+  void viewGroupAboutToChange(int group, QString uid);
 
 public slots:
   void update();
+  void onActiveViewGroupChanged();
 
 private slots:
   void currentItemChangedSlot(const QModelIndex& current, const QModelIndex& previous);
@@ -71,14 +78,15 @@ private:
   VisServicesPtr mServices;
   StringListPropertyPtr mShowColumnsProperty;
 
-  bool isViewGroupColumn(int col) const;
   int viewGroupFromColumn(int col) const;
 
   TreeNode* itemFromIndex(const QModelIndex& index) const;
   void fillModelTreeFromViewManager(TreeNodePtr root);
   QIcon getColorIcon(QColor color) const;
+  QVariant getToolTip(TreeNode* item, int column) const;
   QColor adjustColorToContrastWithWhite(QColor color) const;
-  void createShowColumnsProperty();
+  QVariant getHeaderText(int section) const;
+  void createShowColumnsProperty(QStringList defaultColumns);
   void onShowColumnsChanged();
 };
 
