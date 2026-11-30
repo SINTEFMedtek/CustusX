@@ -574,7 +574,17 @@ void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modal
 		mPendingDicomFolders.clear();
 	});
 	dialog->startLoading();
-	QTimer::singleShot(0, this, [this]() { this->startNextDicomFolder(false); });
+	QTimer::singleShot(0, this, [this]()
+	{
+		if (mPendingDicomFolders.isEmpty())
+		{
+			mOneListWidget = NULL;
+		}
+		else
+		{
+			this->startNextDicomFolder(false);
+		}
+	});
 	dialog->exec();
 }
 
@@ -1082,6 +1092,11 @@ void ImportWidget::importButtonClicked()
 bool ImportWidget::isLoading() const
 {
 	return bool(mDicomLoader);
+}
+
+int ImportWidget::getImportListCount() const
+{
+	return mStackedWidget->count();
 }
 
 bool ImportWidget::isReadingDicom() const

@@ -201,6 +201,10 @@ TEST_CASE("ImportDataTypeWidget: setData selects exactly the given data for impo
 	CHECK(widget->isSelectedForImport(smaller));
 	CHECK_FALSE(widget->isSelectedForImport(largest));
 
+	QMetaObject::invokeMethod(widget.get(), "selectAll");
+	std::vector<cx::DataPtr> selected = widget->getDataSelectedForImport();
+	CHECK(selected.size() == 2);
+	CHECK(std::find(selected.begin(), selected.end(), largest) != selected.end());
 }
 
 TEST_CASE("ImportDataTypeWidget: series added while reading are selected as recommended", "[unit][org.custusx.core.filemanager]")

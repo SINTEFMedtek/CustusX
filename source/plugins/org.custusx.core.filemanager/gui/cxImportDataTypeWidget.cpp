@@ -463,6 +463,14 @@ std::vector<DataPtr> ImportDataTypeWidget::getDataSelectedForImport() const
 			retval.push_back(data);
 		}
 	}
+	for (unsigned row = 0; row < mRowData.size(); ++row)
+	{
+		bool inData = std::find(mData.begin(), mData.end(), mRowData[row]) != mData.end();
+		if (selected[row] && !inData)
+		{
+			retval.push_back(mRowData[row]);
+		}
+	}
 	return retval;
 }
 
@@ -586,6 +594,7 @@ int ImportDataTypeWidget::findRowIndexContainingButton(QPushButton *button, QTab
 void ImportDataTypeWidget::createDataSpecificGui(int index, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype)
 {
 	QWidget* paramWidget = new QWidget(this);
+	paramWidget->setProperty("dataUid", mData[index]->getUid());
 
 	ImagePtr image = std::dynamic_pointer_cast<Image>(mData[index]);
 	if(image)
@@ -660,10 +669,12 @@ void ImportDataTypeWidget::updateTableWithSliceSpacing(ImagePtr image)
 void ImportDataTypeWidget::tableItemSelected(int currentRow, int currentColumn, int previousRow, int previousColumn)
 {
 	int index = this->getRowDataIndex(currentRow);
-	if (index >= 0)
+	for (int i = 0; (index >= 0) && (i < mStackedWidgetImageParameters->count()); ++i)
 	{
-		std::vector<DataPtr>::iterator iter = std::find(mData.begin(), mData.end(), mRowData[index]);
-		mStackedWidgetImageParameters->setCurrentIndex(int(iter - mData.begin()));
+		if (mStackedWidgetImageParameters->widget(i)->property("dataUid").toString() == mRowData[index]->getUid())
+		{
+			mStackedWidgetImageParameters->setCurrentIndex(i);
+		}
 	}
 	if (currentRow != previousRow)
 	{
