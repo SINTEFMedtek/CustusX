@@ -204,12 +204,10 @@ void ElastixManager::addNonlinearData()
 	bool ok = true;
 	QString nonlinearVolumeFilename = mExecuter->getNonlinearResultVolume(&ok, mRunningTransformix);
 
-	if (!ok)
-		return;
-
-	ImagePtr baseImage = getNonLinearBaseImage();
+	ImagePtr baseImage = ok ? getNonLinearBaseImage() : ImagePtr();
 	if (!baseImage)
 		return;
+
 	ImagePtr raw = std::dynamic_pointer_cast<Image>(mServices->file()->load(nonlinearVolumeFilename, nonlinearVolumeFilename));
 
 	if (!raw)

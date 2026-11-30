@@ -1106,12 +1106,13 @@ QString ImportDataTypeWidget::getItemText(int row, int column) const
 QTableWidget* ImportDataTypeWidget::getSimpleTableWidget(QStringList roleNames)
 {
 	mSimpleTableRoleNames = roleNames;
+	mSimpleTableHasSources = this->hasSources();
 	QTableWidget* simpleTableWidget = new QTableWidget();
 	simpleTableWidget->setRowCount(0);
 	simpleTableWidget->setColumnCount(this->getSimpleTableDetailsColumn()+1);
 	QStringList tableHeader;
 	tableHeader<<"Series num"<<"Name"<<"Num slices"<<"Slice spacing"<<"Modality"<<mSimpleTableRoleNames;
-	if (this->hasSources())
+	if (mSimpleTableHasSources)
 	{
 		tableHeader<<"Folder";
 	}
@@ -1152,7 +1153,7 @@ void ImportDataTypeWidget::addSimpleTableRow(QTableWidget* simpleTableWidget, in
 	{
 		simpleTableWidget->setItem(i, this->getSimpleTableRoleColumn(role), this->createRoleCheckbox(mSimpleTableRoleNames[role]));
 	}
-	if (this->hasSources())
+	if (mSimpleTableHasSources)
 	{
 		simpleTableWidget->setItem(i, this->getSimpleTableRoleColumn(mSimpleTableRoleNames.size()), new SortableItem(mSources[mRowData[rowDataIndex]->getUid()]));
 	}
@@ -1219,7 +1220,7 @@ int ImportDataTypeWidget::getRowDataCount() const
 
 int ImportDataTypeWidget::getSimpleTableDetailsColumn() const
 {
-	return this->getSimpleTableRoleColumn(mSimpleTableRoleNames.size()) + (this->hasSources() ? 1 : 0);
+	return this->getSimpleTableRoleColumn(mSimpleTableRoleNames.size()) + (mSimpleTableHasSources ? 1 : 0);
 }
 
 QString ImportDataTypeWidget::getDetails(DataPtr data)

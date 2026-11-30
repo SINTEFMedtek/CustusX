@@ -196,6 +196,7 @@ private:
 	QTableWidgetItem* createRoleCheckbox(QString text) const;
 
 	QStringList mSimpleTableRoleNames;
+	bool mSimpleTableHasSources = false; ///< The simple table has a Folder column, fixed when it is created
 };
 
 }
