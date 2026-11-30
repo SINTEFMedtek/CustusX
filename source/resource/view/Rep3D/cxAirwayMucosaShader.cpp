@@ -379,11 +379,12 @@ void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParame
 	{
 		setMeshCoordinatesInShader(actor, true);
 		bool carinaHighlight = setCarinaHighlightInShader(actor, parameters.carinaHighlight > 0.0);
+		// SetTexture warns when replacing a texture
+		actor->GetProperty()->RemoveTexture(textureName());
 		actor->GetProperty()->SetTexture(textureName(), createVesselTexture(parameters));
+		actor->GetProperty()->RemoveTexture(bumpTextureName());
 		if(hasRelief(parameters))
 			actor->GetProperty()->SetTexture(bumpTextureName(), createMipmappedTexture(cachedBumpImage(parameters)));
-		else
-			actor->GetProperty()->RemoveTexture(bumpTextureName());
 		vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
 		shaderProperty->ClearAllShaderReplacements();
 		AirwayMucosaShaderParameters shaderParameters = parameters;

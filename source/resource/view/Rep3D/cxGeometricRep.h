@@ -66,6 +66,7 @@ private:
 	void updateMucosaShader(bool forceApply = false);
 	void settingsChangedSlot(QString key);
 	bool mUseMucosaShader = false;
+	vtkPolyData* mMucosaShaderPolyData = nullptr; ///< the shader depends on its arrays. Only compared, not used.
 };
 
 

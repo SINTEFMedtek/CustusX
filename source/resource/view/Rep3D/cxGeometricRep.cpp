@@ -136,8 +136,7 @@ void GraphicalGeometric::meshChangedSlot()
 	mMesh->updateVtkPolyDataWithTexture();
 	mGraphicalPolyDataPtr->setData(mMesh->getVtkPolyData());
 	mGraphicalPolyDataPtr->setTexture(mMesh->getVtkTexture());
-	updateMucosaShader();
-	
+
 	mGraphicalPolyDataPtr->setOpacity(1.0);
 	if(mMesh->getUseColorFromPolydataScalars())
 	{
@@ -174,6 +173,8 @@ void GraphicalGeometric::meshChangedSlot()
 	dest->SetSpecular(src.mSpecular->getValue());
 	dest->SetSpecularPower(src.mSpecularPower->getValue());
     dest->SetLineWidth(src.mLineWidth->getValue());
+
+	this->updateMucosaShader(); // after the properties, which decide if it can be used
 }
 
 void GraphicalGeometric::settingsChangedSlot(QString key)
@@ -187,10 +188,17 @@ void GraphicalGeometric::updateMucosaShader(bool forceApply)
 {
 	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
 	bool hasNormals = polyData && polyData->GetPointData()->GetNormals();
-	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals; // the shader projects the vessels along the normals
-	if(useMucosaShader != mUseMucosaShader || (forceApply && useMucosaShader))
+	// The shader projects the vessels along the normals. VTK's geometry shaders for edges and wide lines don't pass on its values,
+	// and VTK would apply its textures through texture coordinates as well.
+	const MeshPropertyData& properties = mMesh->getProperties();
+	bool plainSurface = properties.mRepresentation->getValue().toInt() == VTK_SURFACE && !properties.mEdgeVisibility->getValue()
+			&& polyData && !polyData->GetPointData()->GetTCoords();
+	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface;
+	bool newPolyData = polyData.Get() != mMucosaShaderPolyData;
+	if(useMucosaShader != mUseMucosaShader || ((forceApply || newPolyData) && useMucosaShader))
 	{
 		mUseMucosaShader = useMucosaShader;
+		mMucosaShaderPolyData = polyData.Get();
 		if(mUseMucosaShader)
 		{
 			AirwayMucosaShader::apply(mGraphicalPolyDataPtr->getActor(), AirwayMucosaShaderParameters::fromSettings());
