@@ -43,6 +43,7 @@ public:
     double  getAverageAccuracy(int& numActiveLandmarks);
 
 private:
+	static const QString mRegistrationType; ///< Its own registrations are not used as the initial rMd
     QLabel* mAvarageAccuracyLabel;
 
     void    updateAverageAccuracyLabel();

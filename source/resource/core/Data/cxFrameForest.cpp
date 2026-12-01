@@ -53,7 +53,7 @@ void FrameForest::insertFrame(DataPtr data)
 
 		if (this->isAncestorOf(parentNode, currentNode))
 		{
-			CX_LOG_WARNING() << QString("FrameForest: Ignoring parent frame [%1] of [%2], as it would create a cyclic parent graph")
+			CX_LOG_DEBUG() << QString("FrameForest: Ignoring parent frame [%1] of [%2], as it would create a cyclic parent graph")
 								.arg(parentFrame).arg(currentFrame);
 		}
 		else if (!parentNode.isNull())
@@ -93,18 +93,12 @@ QDomNode FrameForest::getNodeAnyway(QString frame)
  */
 bool FrameForest::isAncestorOf(QDomNode node, QDomNode ancestor)
 {
-	//std::cout << "isAncestorOf : " << node.toElement().tagName() << "---"  << ancestor.toElement().tagName() << std::endl;
-
+	bool retval = false;
 	std::vector<QDomNode> parents;
 
-	while (!node.isNull() && !this->isRootNode(node))
+	while (!retval && !node.isNull() && !this->isRootNode(node))
 	{
-		if (node == ancestor)
-		{
-			//std::cout << "return true" << std::endl;;
-			return true;
-		}
-
+		retval = (node == ancestor);
 		if(std::find(parents.begin(), parents.end(), node) != parents.end())
 		{
 			CX_LOG_WARNING() << "FrameForest::isAncestorOf: Had to break cyclic parent graph";
@@ -114,8 +108,7 @@ bool FrameForest::isAncestorOf(QDomNode node, QDomNode ancestor)
 
 		node = node.parentNode();
 	}
-	//std::cout << "return false" << std::endl;;
-	return false;
+	return retval;
 }
 
 bool FrameForest::isRootNode(QDomNode node)

@@ -17,6 +17,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPatientModelService.h"
 #include "cxRegistrationService.h"
 #include "cxTransform3DWidget.h"
+#include "cxRegistrationTransform.h"
+#include "cxLogger.h"
 
 namespace cx
 {
@@ -46,6 +48,11 @@ ManualPatientRegistrationWidget::ManualPatientRegistrationWidget(RegServicesPtr 
 }
 
 
+ManualPatientRegistrationWidget::~ManualPatientRegistrationWidget()
+{
+	this->commitPendingRegistration();
+}
+
 void ManualPatientRegistrationWidget::showEvent(QShowEvent* event)
 {
 	this->patientMatrixChanged();
@@ -65,17 +72,26 @@ void ManualPatientRegistrationWidget::hideEvent(QHideEvent* event)
  */
 void ManualPatientRegistrationWidget::matrixWidgetChanged()
 {
+	if (mRegistrationPending && mServices->registration()->getLastRegistrationTime() != mPendingTime)
+	{
+		this->commitPendingRegistration(); // another registration came in between: keep ours
+	}
 	mServices->registration()->updatePatientRegistration(mMatrixWidget->getMatrix(), "Manual Patient");
 	mRegistrationPending = true;
+	mPendingTime = mServices->registration()->getLastRegistrationTime();
 	mAutoSaveTimer->start();
 }
 
+/** Makes this widget's temporary patient registration permanent.
+ *  Nothing happens if another registration has replaced it.
+ */
 void ManualPatientRegistrationWidget::commitPendingRegistration()
 {
 	mAutoSaveTimer->stop();
-	if (mRegistrationPending)
+	if (mRegistrationPending && mServices->patient()->get_rMpr_History()->makePermanent(mPendingTime))
 	{
-		mServices->registration()->addPatientRegistration(mMatrixWidget->getMatrix(), "Manual Patient");
+		mServices->patient()->autoSave();
+		reportSuccess("Manual patient registration has been performed.");
 	}
 	mRegistrationPending = false;
 }
@@ -93,7 +109,7 @@ void ManualPatientRegistrationWidget::patientMatrixChanged()
 	Transform3D rMpr = mServices->patient()->get_rMpr();
 	if (!similar(rMpr, mMatrixWidget->getMatrix()))
 	{
-		mRegistrationPending = false;
+		this->commitPendingRegistration(); // something else changed rMpr
 	}
 	mLabel->setText(this->getDescription());
 	mMatrixWidget->blockSignals(true);

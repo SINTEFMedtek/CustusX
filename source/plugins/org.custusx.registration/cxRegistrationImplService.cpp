@@ -450,9 +450,17 @@ void RegistrationImplService::performPatientRegistration(Transform3D rMpr_new, Q
  */
 bool RegistrationImplService::updateRegistration_rMd(QDateTime oldTime, RegistrationTransform dMd, DataPtr data)
 {
-	RegistrationApplicator applicator(mPatientModelService->getDatas());
-	dMd.mMoving = data->getUid();
-	bool retval = applicator.updateRegistration(oldTime, dMd);
+	bool retval = false;
+	if (data)
+	{
+		RegistrationApplicator applicator(mPatientModelService->getDatas());
+		dMd.mMoving = data->getUid();
+		retval = applicator.updateRegistration(oldTime, dMd);
+	}
+	else if (!dMd.mTemp)
+	{
+		reportError("Update Registration: No moving data");
+	}
 
 	if (retval && !dMd.mTemp)
 	{

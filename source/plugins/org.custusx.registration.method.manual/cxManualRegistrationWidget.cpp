@@ -20,6 +20,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxData.h"
 #include "cxPatientModelService.h"
 #include "cxTransform3DWidget.h"
+#include "cxRegistrationTransform.h"
+#include "cxLogger.h"
 
 namespace cx
 {
@@ -47,6 +49,12 @@ ManualImageRegistrationWidget::ManualImageRegistrationWidget(RegServicesPtr serv
 	mVerticalLayout->addStretch();
 
 	connect(mServices->registration().get(), SIGNAL(movingDataChanged(QString)), this, SLOT(movingDataChanged()));
+	connect(mServices->registration().get(), SIGNAL(fixedDataChanged(QString)), this, SLOT(commitPendingRegistration()));
+}
+
+ManualImageRegistrationWidget::~ManualImageRegistrationWidget()
+{
+	this->commitPendingRegistration();
 }
 
 void ManualImageRegistrationWidget::showEvent(QShowEvent* event)
@@ -69,7 +77,7 @@ void ManualImageRegistrationWidget::hideEvent(QHideEvent* event)
  */
 void ManualImageRegistrationWidget::movingDataChanged()
 {
-	mRegistrationPending = false;
+	this->commitPendingRegistration();
 
 	if (mConnectedMovingImage)
 		disconnect(mConnectedMovingImage.get(), SIGNAL(transformChanged()), this, SLOT(imageMatrixChanged()));
@@ -92,18 +100,41 @@ void ManualImageRegistrationWidget::matrixWidgetChanged()
 {
 	if (mConnectedMovingImage)
 	{
+		if (mRegistrationPending && mServices->registration()->getLastRegistrationTime() != mPendingTime)
+		{
+			this->commitPendingRegistration(); // another registration came in between: keep ours
+		}
+		QDateTime previousTime = mServices->registration()->getLastRegistrationTime();
 		this->setMatrixFromWidget(mMatrixWidget->getMatrix(), true);
-		mRegistrationPending = true;
-		mAutoSaveTimer->start();
+		if (mServices->registration()->getLastRegistrationTime() != previousTime)
+		{
+			mRegistrationPending = true;
+			mPendingTime = mServices->registration()->getLastRegistrationTime();
+			mPendingDataUid = mConnectedMovingImage->getUid();
+			mAutoSaveTimer->start();
+		}
 	}
 }
 
+/** Makes this widget's temporary registration permanent, in all data it moved.
+ *  Nothing happens if another registration has replaced it.
+ */
 void ManualImageRegistrationWidget::commitPendingRegistration()
 {
 	mAutoSaveTimer->stop();
-	if (mRegistrationPending && mConnectedMovingImage)
+	bool committed = false;
+	if (mRegistrationPending)
 	{
-		this->setMatrixFromWidget(mMatrixWidget->getMatrix(), false);
+		std::map<QString, DataPtr> datas = mServices->patient()->getDatas();
+		for (std::map<QString, DataPtr>::iterator iter = datas.begin(); iter != datas.end(); ++iter)
+		{
+			committed = iter->second->get_rMd_History()->makePermanent(mPendingTime) || committed;
+		}
+	}
+	if (committed)
+	{
+		mServices->patient()->autoSave();
+		reportSuccess(QString("Manual image registration has been performed on %1").arg(mPendingDataUid));
 	}
 	mRegistrationPending = false;
 }
@@ -121,7 +152,7 @@ void ManualImageRegistrationWidget::imageMatrixChanged()
 	Transform3D M = mConnectedMovingImage ? this->getMatrixFromBackend() : Transform3D::Identity();
 	if (!similar(M, mMatrixWidget->getMatrix()))
 	{
-		mRegistrationPending = false;
+		this->commitPendingRegistration(); // something else moved the image
 	}
 	mMatrixWidget->blockSignals(true);
 	mMatrixWidget->setMatrix(M);

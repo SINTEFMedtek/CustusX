@@ -16,6 +16,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <memory>
 
 #include "cxBaseWidget.h"
+#include <QDateTime>
 #include "cxTransform3D.h"
 #include "cxRegistrationMethodService.h"
 
@@ -50,7 +51,7 @@ class org_custusx_registration_method_manual_EXPORT ManualImageRegistrationWidge
 Q_OBJECT
 public:
 	ManualImageRegistrationWidget(RegServicesPtr services, QWidget* parent, QString objectName, QString windowTitle);
-	virtual ~ManualImageRegistrationWidget() {}
+	virtual ~ManualImageRegistrationWidget();
 
 protected:
 	virtual void showEvent(QShowEvent* event);
@@ -74,6 +75,8 @@ private:
 	QLabel* mLabel;
 	QTimer* mAutoSaveTimer;
 	bool mRegistrationPending;
+	QDateTime mPendingTime; ///< Timestamp of the temporary registration made by this widget
+	QString mPendingDataUid;
 
 	Transform3DWidget* mMatrixWidget;
 };

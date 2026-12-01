@@ -456,4 +456,116 @@ TEST_CASE("RegistrationMethodManual: A pending patient registration is dropped w
 	shutdown();
 }
 
+TEST_CASE("RegistrationMethodManual: A pending image registration is kept when another moving image is selected",
+		  "[unit][plugins][org.custusx.registration.method.manual]")
+{
+	init();
+	cx::RegServicesPtr regServices = cx::RegServices::create(getPluginContext());
+	checkAndAddDummyImagesToPatient(regServices->registration(), regServices->patient());
+	define_rMd_AndFourLandmarksForFixedAndMovingImages(regServices->registration());
+	cx::DataPtr imageA = regServices->registration()->getMovingData();
+	cx::DataPtr imageB = regServices->registration()->getFixedData();
+
+	registrationWidgetPtr regWidget(new cx::ManualImage2ImageRegistrationWidget(regServices, NULL, "TestregistrationWidget"));
+	REQUIRE(QMetaObject::invokeMethod(regWidget.get(), "movingDataChanged"));
+	cx::Transform3DWidget* matrixWidget = regWidget->findChild<cx::Transform3DWidget*>();
+	REQUIRE(matrixWidget);
+	matrixWidget->setMatrix(cx::createTransformTranslate(cx::Vector3D(10, 0, 0)));
+	REQUIRE(imageA->get_rMd_History()->getData().back().mTemp);
+
+	regServices->registration()->setMovingData(imageB);
+	REQUIRE(QMetaObject::invokeMethod(regWidget.get(), "movingDataChanged"));
+
+	CHECK(imageA->get_rMd_History()->getData().size() == 2);
+	CHECK(allRegistrationsArePermanent(imageA->get_rMd_History()->getData()));
+	CHECK_FALSE(imageA->get_rMd_History()->getCurrentRegistration().mTemp);
+
+	regWidget.reset();
+	shutdown();
+}
+
+TEST_CASE("RegistrationMethodManual: A pending image registration is kept when another fixed image is selected",
+		  "[unit][plugins][org.custusx.registration.method.manual]")
+{
+	init();
+	cx::RegServicesPtr regServices = cx::RegServices::create(getPluginContext());
+	checkAndAddDummyImagesToPatient(regServices->registration(), regServices->patient());
+	define_rMd_AndFourLandmarksForFixedAndMovingImages(regServices->registration());
+	cx::DataPtr imageA = regServices->registration()->getMovingData();
+
+	registrationWidgetPtr regWidget(new cx::ManualImage2ImageRegistrationWidget(regServices, NULL, "TestregistrationWidget"));
+	REQUIRE(QMetaObject::invokeMethod(regWidget.get(), "movingDataChanged"));
+	cx::Transform3DWidget* matrixWidget = regWidget->findChild<cx::Transform3DWidget*>();
+	REQUIRE(matrixWidget);
+	matrixWidget->setMatrix(cx::createTransformTranslate(cx::Vector3D(10, 0, 0)));
+	REQUIRE(imageA->get_rMd_History()->getData().back().mTemp);
+
+	regServices->registration()->setFixedData(imageA);
+
+	CHECK(imageA->get_rMd_History()->getData().size() == 2);
+	CHECK(allRegistrationsArePermanent(imageA->get_rMd_History()->getData()));
+
+	regWidget.reset();
+	shutdown();
+}
+
+TEST_CASE("RegistrationMethodManual: A pending patient registration is kept when another registration comes in between",
+		  "[unit][plugins][org.custusx.registration.method.manual]")
+{
+	init();
+	cx::RegServicesPtr regServices = cx::RegServices::create(getPluginContext());
+	checkAndAddDummyImagesToPatient(regServices->registration(), regServices->patient());
+	cx::RegistrationHistoryPtr history = regServices->patient()->get_rMpr_History();
+	unsigned initialSize = history->getData().size();
+
+	std::shared_ptr<cx::ManualPatientRegistrationWidget> regWidget(new cx::ManualPatientRegistrationWidget(regServices, NULL, "TestPatientRegistrationWidget"));
+	cx::Transform3DWidget* matrixWidget = regWidget->findChild<cx::Transform3DWidget*>();
+	REQUIRE(matrixWidget);
+	cx::Transform3D rMpr = cx::createTransformTranslate(cx::Vector3D(0, 10, 0));
+	matrixWidget->setMatrix(rMpr);
+
+	regServices->registration()->addImage2ImageRegistration(cx::createTransformTranslate(cx::Vector3D(1, 0, 0)), "Other");
+	REQUIRE(QMetaObject::invokeMethod(regWidget.get(), "commitPendingRegistration"));
+
+	CHECK(history->getData().size() == initialSize + 1);
+	CHECK(allRegistrationsArePermanent(history->getData()));
+	CHECK(cx::similar(regServices->patient()->get_rMpr(), rMpr));
+
+	regWidget.reset();
+	shutdown();
+}
+
+TEST_CASE("RegistrationMethodManual: The image matrix is kept after the first registration of an image without history",
+		  "[unit][plugins][org.custusx.registration.method.manual]")
+{
+	init();
+	cx::RegServicesPtr regServices = cx::RegServices::create(getPluginContext());
+	checkAndAddDummyImagesToPatient(regServices->registration(), regServices->patient());
+
+	registrationWidgetPtr regWidget(new cx::ManualImage2ImageRegistrationWidget(regServices, NULL, "TestregistrationWidget"));
+	REQUIRE(QMetaObject::invokeMethod(regWidget.get(), "movingDataChanged"));
+	cx::Transform3DWidget* matrixWidget = regWidget->findChild<cx::Transform3DWidget*>();
+	REQUIRE(matrixWidget);
+	cx::Transform3D fMm = cx::createTransformTranslate(cx::Vector3D(10, 0, 0));
+	matrixWidget->setMatrix(fMm);
+	REQUIRE(QMetaObject::invokeMethod(regWidget.get(), "commitPendingRegistration"));
+
+	CHECK(cx::similar(regWidget->getMatrixFromBackend(), fMm));
+
+	regWidget.reset();
+	shutdown();
+}
+
+TEST_CASE("RegistrationMethodManual: An image registration without moving data does nothing",
+		  "[unit][plugins][org.custusx.registration.method.manual]")
+{
+	init();
+	cx::RegServicesPtr regServices = cx::RegServices::create(getPluginContext());
+	regServices->registration()->setMovingData(cx::DataPtr());
+	regServices->registration()->addImage2ImageRegistration(cx::Transform3D::Identity(), "Test");
+	regServices->registration()->updateImage2ImageRegistration(cx::Transform3D::Identity(), "Test");
+	CHECK_FALSE(regServices->registration()->getMovingData());
+	shutdown();
+}
+
 } // cxtest

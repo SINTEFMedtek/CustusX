@@ -26,6 +26,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
+const QString ManualImage2ImageRegistrationWidget::mRegistrationType = "Manual Image";
+
 
 ManualImage2ImageRegistrationWidget::ManualImage2ImageRegistrationWidget(RegServicesPtr services, QWidget *parent, QString objectName) :
 	ManualImageRegistrationWidget(services, parent, objectName, "Manual Image to Image Registration")
@@ -58,14 +60,14 @@ bool ManualImage2ImageRegistrationWidget::isValid() const
 
 Transform3D ManualImage2ImageRegistrationWidget::getMatrixFromBackend()
 {
-    if (!this->isValid())               // Check if fixed and moving data are defined
-		return Transform3D::Identity();
-
-	RegistrationHistoryPtr history = mServices->registration()->getMovingData()->get_rMd_History();
-	Transform3D current_rMd = history->getCurrentRegistration().mValue;
-	Transform3D fMm = current_rMd * this->getInitial_rMd().inv();
-
-    return fMm;
+	Transform3D fMm = Transform3D::Identity();
+	if (this->isValid())
+	{
+		RegistrationHistoryPtr history = mServices->registration()->getMovingData()->get_rMd_History();
+		Transform3D current_rMd = history->getCurrentRegistration().mValue;
+		fMm = current_rMd * this->getInitial_rMd().inv();
+	}
+	return fMm;
 }
 
 Transform3D ManualImage2ImageRegistrationWidget::getInitial_rMd() const
@@ -73,7 +75,7 @@ Transform3D ManualImage2ImageRegistrationWidget::getInitial_rMd() const
 	Transform3D retval = Transform3D::Identity();
 	const std::vector<RegistrationTransform> registrations = mServices->registration()->getMovingData()->get_rMd_History()->getData();
 	std::vector<RegistrationTransform>::const_iterator first = std::find_if(registrations.begin(), registrations.end(),
-																	  [](const RegistrationTransform& reg) { return !reg.mTemp; });
+		[](const RegistrationTransform& reg) { return !reg.mTemp && reg.mType != mRegistrationType; });
 	if (first != registrations.end())
 	{
 		retval = first->mValue;
@@ -83,22 +85,22 @@ Transform3D ManualImage2ImageRegistrationWidget::getInitial_rMd() const
 
 void ManualImage2ImageRegistrationWidget::setMatrixFromWidget(Transform3D M, bool temporary)
 {
-    if (!this->isValid())               // Check if fixed and moving data are defined
-		return;
-
-	Transform3D rMm = mServices->registration()->getMovingData()->get_rMd();
-	Transform3D new_rMd = M * this->getInitial_rMd();
-    Transform3D delta = new_rMd * rMm.inv();
-
-	if (temporary)
+	if (this->isValid())
 	{
-		mServices->registration()->updateImage2ImageRegistration(delta, "Manual Image");
+		Transform3D rMm = mServices->registration()->getMovingData()->get_rMd();
+		Transform3D new_rMd = M * this->getInitial_rMd();
+		Transform3D delta = new_rMd * rMm.inv();
+
+		if (temporary)
+		{
+			mServices->registration()->updateImage2ImageRegistration(delta, mRegistrationType);
+		}
+		else
+		{
+			mServices->registration()->addImage2ImageRegistration(delta, mRegistrationType);
+		}
+		this->updateAverageAccuracyLabel();
 	}
-	else
-	{
-		mServices->registration()->addImage2ImageRegistration(delta, "Manual Image");
-	}
-    this->updateAverageAccuracyLabel();
 }
 
 double ManualImage2ImageRegistrationWidget::getAverageAccuracy(int& numActiveLandmarks)

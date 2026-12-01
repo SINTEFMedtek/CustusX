@@ -40,9 +40,7 @@ class org_custusx_registration_method_manual_EXPORT ManualPatientRegistrationWid
 Q_OBJECT
 public:
 ManualPatientRegistrationWidget(RegServicesPtr services, QWidget* parent, QString objectName);
-	 ~ManualPatientRegistrationWidget()
-	{
-	}
+	~ManualPatientRegistrationWidget();
 protected:
 	void showEvent(QShowEvent *event);
 	void hideEvent(QHideEvent *event);
@@ -63,6 +61,7 @@ private:
 	Transform3DWidget*	mMatrixWidget;
 	QTimer*				mAutoSaveTimer;
 	bool				mRegistrationPending;
+	QDateTime			mPendingTime; ///< Timestamp of the temporary registration made by this widget
 };
 } //cx
 #endif // CXMANUALPATIENTREGISTRATIONWIDGET_H
