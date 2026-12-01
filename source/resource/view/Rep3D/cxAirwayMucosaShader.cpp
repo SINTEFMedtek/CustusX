@@ -30,6 +30,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkOpenGLPolyDataMapper.h>
 #include <vtkOpenGLVertexBufferObject.h>
 #include <vtkOpenGLVertexBufferObjectGroup.h>
+#include <vtkShaderProgram.h>
+#include <vtkCallbackCommand.h>
+#include <vtkSmartPointer.h>
 #include <QImage>
 #include "cxLogger.h"
 #include <QFile>
@@ -82,26 +85,54 @@ QString projectionConstants()
 				   "const vec2 mucosaOffset[13] = vec2[](%4);\n").arg(d.join(", ")).arg(u.join(", ")).arg(v.join(", ")).arg(offsets.join(", "));
 }
 
-/** The pattern is projected from the mesh coordinates, which VTK may otherwise shift and scale before they reach the shader */
-/** The shader needs the mesh coordinates in mm. VTK shifts and scales them in the buffers of large meshes, unless told not to.
- *  Kept when the shader is removed, as switching back and forth would upload the mesh again. */
-void setMeshCoordinatesInShader(vtkActorPtr actor)
+const char* meshShiftUniform = "mucosaMeshShift";
+const char* meshScaleUniform = "mucosaMeshScale";
+
+/** Sets the shift and scale that VTK has put in the position buffer, so that the shader can get the mesh coordinates in mm back.
+ *  Read at each draw, as the buffer is shared with any other mapper of the mesh in the window, which may upload it again. */
+void setMeshShiftAndScaleUniforms(vtkObject* caller, unsigned long, void*, void* callData)
 {
-	vtkOpenGLPolyDataMapper* mapper = vtkOpenGLPolyDataMapper::SafeDownCast(actor->GetMapper());
-	if(!mapper || mapper->GetVBOShiftScaleMethod() == vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE)
+	vtkOpenGLPolyDataMapper* mapper = vtkOpenGLPolyDataMapper::SafeDownCast(caller);
+	vtkShaderProgram* program = static_cast<vtkShaderProgram*>(callData);
+	if(!mapper || !program || !program->IsUniformUsed(meshShiftUniform))
 		return;
-	mapper->SetVBOShiftScaleMethod(vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE);
-	// A mesh drawn before keeps its shift and scale with the new method, and its points are only packed again if they are newer
-	// Only then, as all mappers of the mesh build their buffers again when the points are modified
+	float shift[3] = {0, 0, 0};
+	float scale[3] = {1, 1, 1};
 	vtkOpenGLVertexBufferObject* positions = mapper->GetVBOs() ? mapper->GetVBOs()->GetVBO("vertexMC") : nullptr;
-	if(positions && positions->GetCoordShiftAndScaleEnabled() && positions->GetPackedVBO().empty())
+	if(positions && positions->GetCoordShiftAndScaleEnabled())
+		for(int i = 0; i < 3; ++i)
+		{
+			shift[i] = positions->GetShift()[i];
+			scale[i] = positions->GetScale()[i];
+		}
+	program->SetUniform3f(meshShiftUniform, shift);
+	program->SetUniform3f(meshScaleUniform, scale);
+}
+
+vtkCallbackCommand* meshShiftAndScaleCommand()
+{
+	static vtkSmartPointer<vtkCallbackCommand> command;
+	if(!command)
 	{
-		positions->SetShift(0, 0, 0);
-		positions->SetScale(1, 1, 1);
-		vtkPolyData* polyData = mapper->GetInput();
-		if(polyData && polyData->GetPoints())
-			polyData->GetPoints()->Modified();
+		command = vtkSmartPointer<vtkCallbackCommand>::New();
+		command->SetCallback(setMeshShiftAndScaleUniforms);
 	}
+	return command;
+}
+
+/** The pattern is projected from the mesh coordinates in mm. VTK shifts and scales them in the buffers of large meshes,
+ *  so the shader is given the shift and scale at each draw. Turning that off instead doesn't last when another mapper of the mesh
+ *  in the same window uploads the shared buffer again. */
+void setMeshCoordinatesInShader(vtkActorPtr actor, bool on)
+{
+	vtkMapper* mapper = actor->GetMapper();
+	if(!mapper)
+		return;
+	vtkCallbackCommand* command = meshShiftAndScaleCommand();
+	if(on && !mapper->HasObserver(vtkCommand::UpdateShaderEvent, command))
+		mapper->AddObserver(vtkCommand::UpdateShaderEvent, command);
+	if(!on)
+		mapper->RemoveObserver(command);
 }
 
 /** Hands the carinaHighlight array of the mesh to the vertex shader. Returns false if off or the mesh has no such array. */
@@ -463,7 +494,7 @@ void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParame
 	AirwayMucosaShaderParameters shaderParameters = parameters;
 	if(!cachedVesselImage(shaderParameters))
 		shaderParameters.videoTexture.clear(); // the generated vessels
-	setMeshCoordinatesInShader(actor);
+	setMeshCoordinatesInShader(actor, true);
 	vtkShaderProperty* shaderProperty = actor->GetShaderProperty();
 	bool carinaHighlight = parameters.carinaHighlight > 0.0 && hasCarinaHighlightArray(actor);
 	std::string vertexDeclarationCode = vertexDeclarations(carinaHighlight).toStdString();
@@ -496,6 +527,7 @@ void AirwayMucosaShader::remove(vtkActorPtr actor)
 	if(actor)
 	{
 		setCarinaHighlightInShader(actor, false);
+		setMeshCoordinatesInShader(actor, false);
 		actor->GetProperty()->RemoveTexture(textureName());
 		actor->GetProperty()->RemoveTexture(bumpTextureName());
 		actor->GetShaderProperty()->ClearAllShaderReplacements();
@@ -587,6 +619,8 @@ vtkImageDataPtr AirwayMucosaShader::createBumpImage(const AirwayMucosaShaderPara
 QString AirwayMucosaShader::vertexDeclarations(bool carinaHighlight)
 {
 	QString retval = "//VTK::PositionVC::Dec\n"
+					 "uniform vec3 mucosaMeshShift;\n"
+					 "uniform vec3 mucosaMeshScale;\n"
 					 "out vec3 mucosaPositionMC;\n"
 					 "out vec3 mucosaNormalMC;\n";
 	if(carinaHighlight)
@@ -598,7 +632,7 @@ QString AirwayMucosaShader::vertexDeclarations(bool carinaHighlight)
 QString AirwayMucosaShader::vertexImplementation(bool carinaHighlight)
 {
 	QString retval = "//VTK::PositionVC::Impl\n"
-					 "  mucosaPositionMC = vertexMC.xyz;\n"
+					 "  mucosaPositionMC = vertexMC.xyz/mucosaMeshScale + mucosaMeshShift;\n"
 					 "  mucosaNormalMC = normalMC;\n";
 	if(carinaHighlight)
 		retval += "  mucosaCarina = carinaHighlightMC;\n";

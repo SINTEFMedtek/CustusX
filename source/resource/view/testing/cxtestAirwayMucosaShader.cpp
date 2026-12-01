@@ -28,6 +28,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkImageData.h>
 #include <vtkOpenGLShaderProperty.h>
 #include <vtkUniforms.h>
+#include <vtkOpenGLPolyDataMapper.h>
+#include <vtkOpenGLVertexBufferObject.h>
 #include <cmath>
 
 namespace cxtest
@@ -103,9 +105,25 @@ double renderCenterBrightness(vtkSmartPointer<vtkActor> actor)
 	return retval;
 }
 
-/** Renders the actor seen from outside, returns the image. Optionally renders once before the shader is applied. */
-vtkSmartPointer<vtkImageData> renderImage(vtkSmartPointer<vtkActor> actor, bool drawBeforeApply, double distance)
+/** Renders the actor seen from outside, returns the image. Optionally renders once before the shader is applied,
+ *  and draws another, plain actor of the same mesh first in the same window, which shares the buffers of the mesh. */
+vtkSmartPointer<vtkImageData> renderImage(vtkSmartPointer<vtkActor> actor, bool drawBeforeApply, double distance, bool otherMapperOfMesh = false)
 {
+	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+	if(otherMapperOfMesh)
+	{
+		// Its renderer is drawn first, and the second renderer clears the window over it
+		vtkSmartPointer<vtkPolyDataMapper> otherMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+		otherMapper->SetInputData(vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()));
+		vtkSmartPointer<vtkActor> other = vtkSmartPointer<vtkActor>::New();
+		other->SetMapper(otherMapper);
+		vtkSmartPointer<vtkRenderer> otherRenderer = vtkSmartPointer<vtkRenderer>::New();
+		otherRenderer->AddActor(other);
+		otherRenderer->GetActiveCamera()->SetPosition(0, distance, 0);
+		otherRenderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+		otherRenderer->ResetCameraClippingRange();
+		renderWindow->AddRenderer(otherRenderer);
+	}
 	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
 	renderer->SetBackground(0, 0, 0);
 	renderer->AddActor(actor);
@@ -113,7 +131,6 @@ vtkSmartPointer<vtkImageData> renderImage(vtkSmartPointer<vtkActor> actor, bool 
 	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
 	renderer->GetActiveCamera()->SetViewAngle(20);
 	renderer->ResetCameraClippingRange();
-	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
 	renderWindow->SetOffScreenRendering(true);
 	renderWindow->SetSize(100, 100);
 	renderWindow->AddRenderer(renderer);
@@ -202,6 +219,18 @@ TEST_CASE("AirwayMucosaShader: Applied to a mesh drawn before, the vessels are a
 	vtkSmartPointer<vtkImageData> appliedFirst = renderImage(createMucosaActor(radius), false, 6*radius);
 	vtkSmartPointer<vtkImageData> drawnBefore = renderImage(createMucosaActor(radius), true, 6*radius);
 	CHECK(meanDifference(appliedFirst, drawnBefore) < 0.1);
+}
+
+TEST_CASE("AirwayMucosaShader: The vessels are where they are with the unshifted mesh coordinates, also when another mapper of the mesh shares the window", "[integration][resource][visualization]")
+{
+	// VTK keeps one position buffer per mesh array in a window, uploaded shifted and scaled by any of the mappers of a large mesh
+	double radius = 100;
+	vtkSmartPointer<vtkActor> unshifted = createMucosaActor(radius);
+	vtkOpenGLPolyDataMapper::SafeDownCast(unshifted->GetMapper())->SetVBOShiftScaleMethod(vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE);
+	vtkSmartPointer<vtkImageData> expected = renderImage(unshifted, false, 6*radius);
+	CHECK(meanDifference(expected, renderImage(createMucosaActor(radius), false, 6*radius)) < 0.1);
+	CHECK(meanDifference(expected, renderImage(createMucosaActor(radius), false, 6*radius, true)) < 0.1);
+	CHECK(meanDifference(expected, renderImage(createMucosaActor(radius), true, 6*radius, true)) < 0.1);
 }
 
 TEST_CASE("AirwayMucosaShader: A new strength or wetness changes uniforms, not the shader code or textures", "[unit][resource][visualization]")
