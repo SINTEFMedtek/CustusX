@@ -32,14 +32,22 @@ LungAlignment::Profile LungAlignment::createProfile(vtkImageDataPtr data, Transf
 	int dims[3];
 	data->GetDimensions(dims);
 	double* spacing = data->GetSpacing();
-	for (int k = 0; k < dims[2]; ++k)
+	int strideZ = std::max(1, int(std::floor(mStep / spacing[2])));
+	double huShift = (data->GetScalarTypeMin() >= 0) ? -1024 : 0;
+	for (int k = 0; k < dims[2]; k += strideZ)
 	{
-		addSlice(data, rMd, k, getStride(spacing[0]), getStride(spacing[1]), &retval);
+		addSlice(data, rMd, k, getStride(spacing[0]), getStride(spacing[1]), huShift, &retval);
 	}
 	return retval;
 }
 
-void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int strideX, int strideY, Profile* profile)
+bool LungAlignment::isAxial(Transform3D rMd)
+{
+	Vector3D sliceNormal_r = rMd.vector(Vector3D(0, 0, 1)).normalized();
+	return std::abs(sliceNormal_r[2]) > std::cos(mMaxTilt);
+}
+
+void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int strideX, int strideY, double huShift, Profile* profile)
 {
 	int dims[3];
 	data->GetDimensions(dims);
@@ -53,7 +61,7 @@ void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int s
 	{
 		for (int x = 0; x < nx; ++x)
 		{
-			double value = data->GetScalarComponentAsDouble(x * strideX, y * strideY, k, 0);
+			double value = data->GetScalarComponentAsDouble(x * strideX, y * strideY, k, 0) + huShift;
 			values[y * nx + x] = value;
 			if (value > mLungMax)
 			{
@@ -167,7 +175,7 @@ bool LungAlignment::findTranslation(vtkImageDataPtr fixed, Transform3D fixed_rMd
 	Profile movingProfile = createProfile(moving, moving_rMd);
 	std::map<int, double> fixedAreas = getLungAreas(fixedProfile, fixed);
 	std::map<int, double> movingAreas = getLungAreas(movingProfile, moving);
-	bool retval = (getVolume(fixedAreas) > mMinLungVolume) && (getVolume(movingAreas) > mMinLungVolume);
+	bool retval = isAxial(fixed_rMd) && isAxial(moving_rMd) && (getVolume(fixedAreas) > mMinLungVolume) && (getVolume(movingAreas) > mMinLungVolume);
 	double score = 0;
 	int shift = retval ? findShift(fixedAreas, movingAreas, &score) : 0;
 	retval = retval && (score > mMinScore);

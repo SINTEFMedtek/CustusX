@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 #include "catch.hpp"
 #include <random>
+#include <cmath>
 #include <vtkImageData.h>
 #include "cxLungAlignment.h"
 #include "cxTypeConversions.h"
@@ -26,6 +27,7 @@ struct Chest
 	bool hasLungs = true;
 	bool hasTable = true;
 	double noise = 0; ///< HU
+	bool isUnsigned = false; ///< Stored shifted by 1024
 };
 
 bool insideEllipsoid(cx::Vector3D p, cx::Vector3D center, cx::Vector3D radii)
@@ -69,10 +71,9 @@ vtkImageDataPtr createChest(const Chest& chest)
 	}
 	retval->SetDimensions(dims);
 	retval->SetSpacing(chest.spacing.data());
-	retval->AllocateScalars(VTK_SHORT, 1);
+	retval->AllocateScalars(chest.isUnsigned ? VTK_UNSIGNED_SHORT : VTK_SHORT, 1);
 	std::mt19937 generator(1);
 	std::normal_distribution<double> noise(0, std::max(chest.noise, 0.001));
-	short* pixels = static_cast<short*>(retval->GetScalarPointer());
 	for (int k = 0; k < dims[2]; ++k)
 	{
 		for (int j = 0; j < dims[1]; ++j)
@@ -81,7 +82,7 @@ vtkImageDataPtr createChest(const Chest& chest)
 			{
 				cx::Vector3D p = cx::Vector3D(i, j, k).array() * chest.spacing.array();
 				double value = getValue(chest, p) + ((chest.noise > 0) ? noise(generator) : 0);
-				pixels[(k * dims[1] + j) * dims[0] + i] = short(std::max(-1024.0, value));
+				retval->SetScalarComponentFromDouble(i, j, k, 0, std::max(-1024.0, value) + (chest.isUnsigned ? 1024 : 0));
 			}
 		}
 	}
@@ -127,6 +128,25 @@ TEST_CASE("LungAlignment: lungs are matched also when one CT cuts the top of the
 	cx::Vector3D expected = wholeBody_rMd.coord(wholeBody.lungs_d) - thorax.lungs_d;
 	INFO("Found " + qstring_cast(translation).toStdString() + ", expected " + qstring_cast(expected).toStdString());
 	CHECK((translation - expected).norm() < 25);
+}
+
+TEST_CASE("LungAlignment: lungs are found in CTs stored as unsigned values", "[unit][org.custusx.registration.method.commandline]")
+{
+	Chest thorax;
+	thorax.isUnsigned = true;
+	Chest shifted = thorax;
+	cx::Transform3D shifted_rMd = cx::createTransformTranslate(cx::Vector3D(0, 0, 100));
+	cx::Vector3D translation(0, 0, 0);
+	REQUIRE(cx::LungAlignment::findTranslation(createChest(thorax), cx::Transform3D::Identity(), createChest(shifted), shifted_rMd, &translation));
+	CHECK((translation - cx::Vector3D(0, 0, 100)).norm() < 5);
+}
+
+TEST_CASE("LungAlignment: no translation is found for a volume whose slices are not axial", "[unit][org.custusx.registration.method.commandline]")
+{
+	Chest thorax;
+	cx::Vector3D translation(0, 0, 0);
+	cx::Transform3D sagittal = cx::createTransformRotateY(M_PI / 2);
+	CHECK_FALSE(cx::LungAlignment::findTranslation(createChest(thorax), cx::Transform3D::Identity(), createChest(thorax), sagittal, &translation));
 }
 
 TEST_CASE("LungAlignment: no translation is found without lungs", "[unit][org.custusx.registration.method.commandline]")

@@ -40,7 +40,8 @@ public:
 	};
 	typedef std::map<int, Bin> Profile; ///< Bins of mStep mm along the r z axis
 
-	static Profile createProfile(vtkImageDataPtr data, Transform3D rMd);
+	static Profile createProfile(vtkImageDataPtr data, Transform3D rMd); ///< Unsigned data are CT values shifted by 1024
+	static bool isAxial(Transform3D rMd); ///< The slices are at most mMaxTilt from the r xy plane
 	static std::map<int, double> getLungAreas(const Profile& profile, vtkImageDataPtr data); ///< Lung area in each bin (mm2), less the smallest area, which is not lung
 	static bool findTranslation(vtkImageDataPtr fixed, Transform3D fixed_rMd, vtkImageDataPtr moving, Transform3D moving_rMd, Vector3D* moving_minus_fixed_r);
 	static bool findTranslation(ImagePtr fixed, ImagePtr moving, Vector3D* moving_minus_fixed_r); ///< False if the lungs are not found in both
@@ -50,13 +51,14 @@ public:
 	static constexpr double mLungMax = -500; ///< HU, above is tissue
 	static constexpr double mMinLungVolume = 300000; ///< mm3 of lung needed in each CT
 	static constexpr double mMinScore = 0.5; ///< Correlation [0-1] of the lung areas needed
+	static constexpr double mMaxTilt = 0.5; ///< Radians between the slices and the r xy plane
 
 private:
 	static int findShift(const std::map<int, double>& fixed, const std::map<int, double>& moving, double* score); ///< Moving bin = fixed bin + shift
 	static double getVolume(const std::map<int, double>& areas);
 	static Bin getBaseline(const Profile& profile); ///< The lung samples and their sum in one slice of the bin with least lung, which is not lung, like the table
 	static void addLungs(const Bin& bin, const Bin& baseline, Bin* lungs); ///< Adds the samples of one slice of bin, less the baseline moved to the z of the bin
-	static void addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int strideX, int strideY, Profile* profile);
+	static void addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int strideX, int strideY, double huShift, Profile* profile);
 };
 
 } // namespace cx
