@@ -34,12 +34,13 @@ public:
 	virtual QString getName() const;
 	virtual QString getType() const;
 	virtual TreeNodePtr getParent() const;
-	virtual bool isVisibleNode() const { return true; }
+	virtual bool isVisibleNode() const; ///< Only if some of its data are shown
 	virtual QIcon getIcon() const;
 	virtual QVariant getViewGroupVisibility(int index) const;
 	virtual void setViewGroupVisibility(int index, bool value);
 	virtual bool isDefaultExpanded() const { return false; }
 private:
+	std::vector<TreeNodePtr> getGroupChildren() const; ///< The cached children in the repository
 	QString mParentUid;
 	QString mName;
 };

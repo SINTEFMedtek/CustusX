@@ -418,6 +418,50 @@ TEST_CASE("Browser: a configured browser lists only the chosen data, with groups
 	CHECK(group->getViewGroupVisibility(1).toInt() == Qt::Checked);
 	group->setViewGroupVisibility(1, false);
 	CHECK(fixture.mServices->view()->getGroup(1)->getProperties(segment->getUid()).empty());
+
+	cx::MeshPtr segment2(new cx::Mesh("segment2", "segment2"));
+	fixture.mServices->patient()->insertData(segment2);
+	segment2->get_rMd_History()->setParentSpace(volume->getUid());
+	repo->update();
+	group = repo->getNode(cx::DataGroupTreeNode::createUid(volume->getUid(), "Segments"));
+	REQUIRE(group);
+	REQUIRE(group->getVisibleChildren().size() == 2);
+	fixture.mServices->view()->getGroup(1)->setProperties(segment->getUid(), cx::DataViewProperties::createSlice2D());
+	CHECK(group->getViewGroupVisibility(1).toInt() == Qt::PartiallyChecked);
+	group->setViewGroupVisibility(1, true);
+	CHECK(fixture.mServices->view()->getGroup(1)->getProperties(segment->getUid()).hasSlice2D());
+	CHECK_FALSE(fixture.mServices->view()->getGroup(1)->getProperties(segment->getUid()).hasSlice3D());
+	CHECK_FALSE(fixture.mServices->view()->getGroup(1)->getProperties(segment2->getUid()).empty());
+
+	repo->getVisibilityProperty()->setValue(QStringList() << "image");
+	repo->update();
+	CHECK(repo->getTopNode()->getVisibleChildren().front()->getVisibleChildren().empty());
+}
+
+TEST_CASE("Browser: grouped data in a parent cycle is listed under the reference space", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::MeshPtr first(new cx::Mesh("first", "first"));
+	cx::MeshPtr second(new cx::Mesh("second", "second"));
+	fixture.mServices->patient()->insertData(first);
+	fixture.mServices->patient()->insertData(second);
+	first->get_rMd_History()->setParentSpace(second->getUid());
+	second->get_rMd_History()->setParentSpace(first->getUid());
+
+	cx::BrowserConfig config;
+	config.dataGroup = [](cx::DataPtr) { return QString("Group"); };
+	cx::TreeRepositoryPtr repo = cx::TreeRepository::create(cx::XmlOptionFile(), fixture.mServices, config);
+	repo->update();
+
+	QStringList inReference;
+	for (const cx::TreeNodePtr& node : repo->getNode(cx::CoordinateSystem(cx::csREF).toString())->getVisibleChildren())
+	{
+		inReference << node->getName();
+	}
+	CHECK(inReference.contains("first"));
+	CHECK(inReference.contains("second"));
 }
 
 TEST_CASE("DataGroupTreeNode: a group is checked when all its data are, partly when some are", "[unit][gui]")

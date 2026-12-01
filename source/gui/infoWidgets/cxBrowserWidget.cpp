@@ -170,17 +170,33 @@ void BrowserWidget::createGUI()
 
 std::vector<DataPtr> BrowserWidget::getSelectedData()
 {
-	std::vector<TreeNodePtr> nodes;
+	return this->getData(expandDataGroups(this->getSelectedRows()));
+}
+
+std::vector<TreeNodePtr> BrowserWidget::getSelectedRows()
+{
+	std::vector<TreeNodePtr> retval;
 	QModelIndexList rows = mTreeView ? mTreeView->selectionModel()->selectedRows(0) : QModelIndexList();
 	for (const QModelIndex& index : rows)
 	{
 		TreeNodePtr node = mModel->getNodeFromIndex(index);
 		if (node)
 		{
-			nodes.push_back(node);
+			retval.push_back(node);
 		}
 	}
-	return this->getData(nodes);
+	return retval;
+}
+
+std::vector<TreeNodePtr> BrowserWidget::expandDataGroups(const std::vector<TreeNodePtr>& nodes)
+{
+	std::vector<TreeNodePtr> retval;
+	for (const TreeNodePtr& node : nodes)
+	{
+		std::vector<TreeNodePtr> children = (node->getType() == "datagroup") ? node->getVisibleChildren() : std::vector<TreeNodePtr>(1, node);
+		retval.insert(retval.end(), children.begin(), children.end());
+	}
+	return retval;
 }
 
 QStringList BrowserWidget::getUidsWithChildren(QStringList uids)
@@ -315,16 +331,7 @@ void BrowserWidget::editColor(TreeNodePtr node)
 
 std::vector<TreeNodePtr> BrowserWidget::getSelectedNodes()
 {
-	std::vector<TreeNodePtr> retval;
-	QModelIndexList rows = mTreeView->selectionModel()->selectedRows(0);
-	for (const QModelIndex& index : rows)
-	{
-		TreeNodePtr node = mModel->getNodeFromIndex(index);
-		if (node)
-		{
-			retval.push_back(node);
-		}
-	}
+	std::vector<TreeNodePtr> retval = this->getSelectedRows();
 	if (retval.empty() && mModel->getCurrentItem())
 	{
 		retval.push_back(mModel->getCurrentItem());
@@ -335,7 +342,7 @@ std::vector<TreeNodePtr> BrowserWidget::getSelectedNodes()
 std::vector<QVariant> BrowserWidget::getViewGroupStates(const std::vector<TreeNodePtr>& nodes, int group) const
 {
 	std::vector<QVariant> retval;
-	for (const TreeNodePtr& node : nodes)
+	for (const TreeNodePtr& node : expandDataGroups(nodes))
 	{
 		retval.push_back(node->getViewGroupVisibility(group));
 	}
@@ -351,7 +358,7 @@ void BrowserWidget::toggleInViewGroup(std::vector<TreeNodePtr> nodes, int group)
 void BrowserWidget::setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bool visible)
 {
 	std::vector<TreeNodePtr> changed;
-	for (const TreeNodePtr& node : nodes)
+	for (const TreeNodePtr& node : expandDataGroups(nodes))
 	{
 		QVariant state = node->getViewGroupVisibility(group);
 		bool isShown = state.isValid() && (state.toInt() != Qt::Unchecked);

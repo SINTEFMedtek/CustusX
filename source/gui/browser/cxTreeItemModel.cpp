@@ -44,11 +44,16 @@ TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QOb
 void TreeItemModel::onRepositoryChanged(TreeNode* node)
 {
 	int lastColumn = std::max(mColumnCount - 1, 0);
-	QModelIndex first = node ? this->indexFromItem(node, 0) : this->index(0, 0);
-	QModelIndex last = node ? this->indexFromItem(node, lastColumn) : this->index(this->rowCount() - 1, lastColumn);
+	QModelIndex first = node ? this->indexFromItem(node, 0) : QModelIndex();
+	QModelIndex last = node ? this->indexFromItem(node, lastColumn) : QModelIndex();
 	if (first.isValid() && last.isValid())
 	{
 		emit dataChanged(first, last);
+	}
+	else if (!node)
+	{
+		emit layoutAboutToBeChanged();
+		emit layoutChanged();
 	}
 }
 
@@ -57,7 +62,7 @@ QModelIndex TreeItemModel::indexFromItem(TreeNode* item, int column) const
 	QModelIndex retval;
 	TreeNodePtr parent = item->getVisibleParent();
 	std::vector<TreeNodePtr> siblings = parent ? parent->getVisibleChildren() : std::vector<TreeNodePtr>();
-	for (unsigned row = 0; row < siblings.size(); ++row)
+	for (unsigned row = 0; (row < siblings.size()) && !retval.isValid(); ++row)
 	{
 		if (siblings[row].get() == item)
 		{

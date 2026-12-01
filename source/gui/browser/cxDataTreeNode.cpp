@@ -119,11 +119,12 @@ TreeNodePtr DataTreeNode::getParent() const
 	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
 	ToolPtr probe = stream ? stream->getProbeTool() : ToolPtr();
 	TreeNodePtr retval = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
-	if (!retval)
+	bool inCycle = !retval && this->isInParentCycle();
+	if (!retval && !inCycle)
 	{
 		retval = this->repo()->getDataGroupNode(mData);
 	}
-	if (!retval && (mData->getParentSpace().isEmpty() || this->isInParentCycle()))
+	if (!retval && (mData->getParentSpace().isEmpty() || inCycle))
 	{
 		retval = this->repo()->getNode(CoordinateSystem(csREF).toString());
 	}

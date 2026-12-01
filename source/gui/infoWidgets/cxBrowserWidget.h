@@ -93,6 +93,8 @@ private:
   void editColor(TreeNodePtr node);
   void onContextMenu(const QPoint& pos);
   std::vector<TreeNodePtr> getSelectedNodes();
+  std::vector<TreeNodePtr> getSelectedRows();
+  static std::vector<TreeNodePtr> expandDataGroups(const std::vector<TreeNodePtr>& nodes); ///< The data of each group instead of the group
   std::vector<QVariant> getViewGroupStates(const std::vector<TreeNodePtr>& nodes, int group) const;
   void toggleInViewGroup(std::vector<TreeNodePtr> nodes, int group);
   void setInViewGroup(std::vector<TreeNodePtr> nodes, int group, bool visible);
