@@ -272,6 +272,29 @@ void repaint(QWidget* widget)
 
 }
 
+TEST_CASE("Browser: the name column fits data added after an empty list was shown", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::BrowserConfig config;
+	config.dataOnly = true;
+	cx::BrowserWidget browser(NULL, fixture.mServices, config);
+	browser.show();
+	repaint(&browser);
+	QTreeView* tree = browser.findChild<QTreeView*>();
+	REQUIRE(tree);
+	REQUIRE(tree->model()->rowCount() == 0);
+
+	cx::ImagePtr image = cxtest::Utilities::create3DImage();
+	image->setName("a volume with a long name to show");
+	fixture.mServices->patient()->insertData(image);
+	repaint(&browser);
+
+	REQUIRE(tree->model()->rowCount() == 1);
+	CHECK(tree->columnWidth(0) > tree->fontMetrics().horizontalAdvance(image->getName()));
+}
+
 TEST_CASE("Browser: data added after the user expanded a node starts expanded", "[integration][gui]")
 {
 	cxtest::SessionStorageTestFixture fixture;

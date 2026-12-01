@@ -768,7 +768,7 @@ void BrowserWidget::resetView()
 		{
 			mTreeView->resizeColumnToContents(i);
 		}
-		mColumnsFitted = true;
+		mColumnsFitted = (mModel->rowCount() > 0);
 	}
 
 	mModel->setActivateCurrent(false);
