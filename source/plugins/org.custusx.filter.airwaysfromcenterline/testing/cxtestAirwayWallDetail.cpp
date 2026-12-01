@@ -698,7 +698,7 @@ TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerli
 	CHECK(meanDeviation < 0.03*radius);
 }
 
-TEST_CASE("AirwayWallDetail: a thin airway doesn't bulge after it leaves a division", "[unit][org.custusx.filter.airwaysfromcenterline]")
+TEST_CASE("AirwayWallDetail: a thin flared airway after a division is not made wider than it is", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	double radius = 1.0;
 	cx::AirwayWallDetailParameters parameters;
@@ -718,7 +718,6 @@ TEST_CASE("AirwayWallDetail: a thin airway doesn't bulge after it leaves a divis
 		double z = 66.0 - distance;
 		double before = meanRadius(tube, z - 0.25, z + 0.25);
 		double after = meanRadius(detailed, z - 0.25, z + 0.25);
-		WARN("TMP distance " << distance << " before " << before << " after " << after);
 		CHECK(after < before + 0.03*radius);
 		if(distance >= 5.0)
 		{

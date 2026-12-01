@@ -688,9 +688,9 @@ void smoothAirwayWall(vtkPolyDataPtr polyData, const std::vector<VertexParameter
 			std::map<int, SegmentShifts>::const_iterator segment = segmentShifts.find(vertices[i].segmentId);
 			if(vertices[i].branchId >= 0 && segment != segmentShifts.end())
 				shrinkage = vertices[i].junctionWeight*segment->second.average(vertices[i].s);
-			Vector3D outward = shiftedPerpendicular(vertices[i], shifts[i]);
-			outward = (outward.length() > 1e-10) ? outward.normal() : Vector3D(-vertices[i].inward);
-			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] + shrinkage*outward;
+			// Along the original direction from the centerline, which is smooth over the wall. The direction after the smoothing
+			// depends on each vertex's own shift, which is large in thin airways, and made them rough.
+			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] - shrinkage*vertices[i].inward;
 			points->SetPoint(i, position.data());
 		}
 		points->Modified();
@@ -1355,7 +1355,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 25;
+	return 26;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown

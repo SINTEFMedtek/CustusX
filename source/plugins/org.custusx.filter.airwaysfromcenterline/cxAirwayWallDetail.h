@@ -55,7 +55,7 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double radiusFilterAngle = M_PI/12.0; ///< and within this angle around it
 	double radiusFilterTolerance = 0.3; ///< deviations from the median radius larger than this, or the relative tolerance, are limited
 	double radiusFilterRelativeTolerance = 0.05; ///< [0-1] of the median radius
-	double shrinkageCompensationDistance = 1.0; ///< smoothing shrinks thin airways; the shrinkage is averaged over this distance along the branch and undone. Short, as it changes along the airway
+	double shrinkageCompensationDistance = 1.0; ///< smoothing shrinks thin airways, and the shrinkage is undone: the median per mm along the airway, Gaussian averaged with this sigma. Short, as it changes along the airway
 	double carinaSharpening = 0.5; ///< [0-1) the wall between two child airways is compressed towards its middle by this fraction at the carina tip. CT blurs the thin carina into a broad hump
 	double carinaExtension = 0.3; ///< the carina tip is extended proximally by up to this times the child airway radius
 	double carinaSharpeningDistance = 3.0; ///< the carina sharpening fades out within this distance distally from the tip, in units of child airway radius
