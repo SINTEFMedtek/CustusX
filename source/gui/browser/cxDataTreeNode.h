@@ -51,6 +51,7 @@ public:
 private:
 	bool isInParentCycle() const; ///< True if following the parents leads back to this data
 	void onRegistrationChanged();
+	void onStreamToolChanged();
 	DataPtr mData;
 	QString mParentSpace;
 };

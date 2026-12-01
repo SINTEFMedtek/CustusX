@@ -24,7 +24,7 @@ typedef std::weak_ptr<TreeNode> TreeNodeWeakPtr;
 typedef std::shared_ptr<TreeNode> TreeNodePtr;
 
 
-class TreeNodeImpl : public TreeNode
+class cxGui_EXPORT TreeNodeImpl : public TreeNode
 {
   Q_OBJECT
 public:

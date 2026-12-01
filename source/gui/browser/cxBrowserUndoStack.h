@@ -33,6 +33,7 @@ public:
 	QString getUndoDescription() const;
 	void undo();
 	void clear();
+	void remove(QString description); ///< Remove all changes with this description
 
 private:
 	struct Entry

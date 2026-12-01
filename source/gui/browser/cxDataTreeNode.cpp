@@ -50,6 +50,21 @@ DataTreeNode::DataTreeNode(TreeRepositoryWeakPtr repo, DataPtr data) :
 	// Not connected to Data::transformChanged: it fires on every position change for metrics.
 	connect(mData.get(), &Data::propertiesChanged, this, &TreeNode::changed);
 	connect(mData->get_rMd_History().get(), &RegistrationHistory::currentChanged, this, &DataTreeNode::onRegistrationChanged);
+	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
+	if (stream)
+	{
+		connect(stream.get(), &TrackedStream::streaming, this, &TreeNode::changed);
+		connect(stream.get(), &TrackedStream::newTool, this, &DataTreeNode::onStreamToolChanged);
+	}
+}
+
+void DataTreeNode::onStreamToolChanged()
+{
+	TreeRepositoryPtr repository = this->repo();
+	if (repository)
+	{
+		repository->invalidate();
+	}
 }
 
 void DataTreeNode::onRegistrationChanged()

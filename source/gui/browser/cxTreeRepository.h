@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #ifndef CXTREEREPOSITORY_H
 #define CXTREEREPOSITORY_H
 
+#include "cxGuiExport.h"
 #include <vector>
 #include <functional>
 #include <map>
@@ -76,7 +77,7 @@ private:
 	std::vector<std::shared_ptr<QWidget> > mWidgets;
 };
 
-class TreeRepository : public QObject
+class cxGui_EXPORT TreeRepository : public QObject
 {
 	Q_OBJECT
 public:

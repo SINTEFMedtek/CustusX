@@ -61,7 +61,7 @@ keyboard focus back to the Browser.
 Right-click for a menu with:
 
 - **Undo**: undo the last show/hide, color change, Set parent or Delete. **Ctrl+Z** does the same while the tree has
-  focus. Undo only works until the patient is closed.
+  focus. Undo only works until the patient is closed, and only the last Delete can be undone.
 - **Show in view group N** for each view group.
 - **Set parent**: connect the selected data to another data, so they move together in registrations.
   Data that would create a loop are not offered. A parent that no longer exists is shown as

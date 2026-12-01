@@ -9,6 +9,7 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxBrowserUndoStack.h"
+#include <algorithm>
 
 namespace cx
 {
@@ -58,6 +59,14 @@ void BrowserUndoStack::undo()
 void BrowserUndoStack::clear()
 {
 	mEntries.clear();
+}
+
+void BrowserUndoStack::remove(QString description)
+{
+	mEntries.erase(std::remove_if(mEntries.begin(), mEntries.end(), [=](const Entry& entry)
+	{
+		return entry.description == description;
+	}), mEntries.end());
 }
 
 } // namespace cx
