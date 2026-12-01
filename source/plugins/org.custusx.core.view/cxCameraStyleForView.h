@@ -27,6 +27,9 @@ class QActionGroup;
 class vtkInteractorStyle;
 class vtkLight;
 
+class vtkRenderWindow;
+class vtkRenderer;
+
 namespace cx
 {
 typedef std::shared_ptr<class ViewportPreRenderListener> ViewportPreRenderListenerPtr;
@@ -151,6 +154,7 @@ private:
 	static double scopeLightFalloff();
 	static double scopeAmbient();
 	void createScopeRenderPasses();
+	bool otherRendererUsesScopePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer) const;
 	CameraInfo viewEntireAutoZoomROI(CameraInfo info);
 	void updateCamera(CameraInfo info);
 	Vector3D getToolTip_r();

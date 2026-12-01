@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <cmath>
 #include <vtkRenderer.h>
+#include <vtkRendererCollection.h>
 #include <vtkCamera.h>
 #include <vtkLightCollection.h>
 #include <vtkLight.h>
@@ -435,6 +436,19 @@ void CameraStyleForView::enableScopeRendering(vtkRendererPtr renderer)
 	}
 }
 
+/** Another view in the same window, as views can share a window, with the fly-through rendering */
+bool CameraStyleForView::otherRendererUsesScopePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer) const
+{
+	vtkRendererCollection* renderers = renderWindow->GetRenderers();
+	renderers->InitTraversal();
+	for (vtkRenderer* other = renderers->GetNextItem(); other; other = renderers->GetNextItem())
+	{
+		if (other != renderer && MaterialOverridePass::SafeDownCast(other->GetPass()))
+			return true;
+	}
+	return false;
+}
+
 void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
 {
 	if (mScopeLight && renderer->GetLights()->IsItemPresent(mScopeLight))
@@ -450,7 +464,8 @@ void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
 		renderer->SetPass(nullptr);
 		// Not with depth peeling, which needs the window without multisampling, as the depth peeling setting may have changed since
 		vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
-		if (mWindowMultiSamples && renderWindow && renderWindow->GetMultiSamples() == 0 && !renderer->GetUseDepthPeeling())
+		if (mWindowMultiSamples && renderWindow && renderWindow->GetMultiSamples() == 0 && !renderer->GetUseDepthPeeling()
+				&& !this->otherRendererUsesScopePass(renderWindow, renderer))
 		{
 			renderWindow->SetMultiSamples(mWindowMultiSamples);
 		}
