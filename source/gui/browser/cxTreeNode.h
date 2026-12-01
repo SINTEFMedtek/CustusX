@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #ifndef CXTREENODE_H
 #define CXTREENODE_H
 
+#include "cxGuiExport.h"
 #include <vector>
 #include <memory>
 #include <QString>
@@ -31,7 +32,7 @@ typedef std::weak_ptr<class TreeRepository> TreeRepositoryWeakPtr;
 typedef std::shared_ptr<class TreeRepository> TreeRepositoryPtr;
 
 
-class TreeNode : public QObject
+class cxGui_EXPORT TreeNode : public QObject
 {
   Q_OBJECT
 public:

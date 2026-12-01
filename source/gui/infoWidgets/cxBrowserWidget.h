@@ -103,7 +103,8 @@ private:
   void addSetParentAction(QMenu* menu, std::vector<DataPtr> datas, QString parentUid, QString text, QString current);
   void addDeleteAction(QMenu* menu, std::vector<TreeNodePtr> nodes);
   void deleteNodes(std::vector<TreeNodePtr> nodes);
-  void pushDeleteUndo(std::vector<DataPtr> datas);
+  void pushDeleteUndo(std::vector<DataPtr> datas); ///< Only the last delete can be undone, so older deleted data is freed
+  std::function<void()> setParentWithUndo(DataPtr data, QString parentUid); ///< Returns the undo
   void pushViewGroupUndo(int group, QString description, QStringList uids);
   QStringList getUidsWithChildren(QStringList uids); ///< Also the data in groups, so undo restores them
   std::map<QString, DataViewProperties> getViewGroupProperties(int group, QStringList uids) const;

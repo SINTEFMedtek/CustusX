@@ -22,7 +22,7 @@ namespace cx
  *
  * \ingroup cx_gui
  */
-class DataGroupTreeNode : public TreeNodeImpl
+class cxGui_EXPORT DataGroupTreeNode : public TreeNodeImpl
 {
 	Q_OBJECT
 public:

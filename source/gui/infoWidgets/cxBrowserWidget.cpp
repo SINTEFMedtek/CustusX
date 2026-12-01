@@ -115,6 +115,7 @@ void BrowserWidget::createGUI()
 	connect(mModel, &TreeItemModel::modelAboutToBeReset, this, &BrowserWidget::setModified);
 	connect(mModel, &TreeItemModel::currentItemChanged, this, &BrowserWidget::onCurrentItemChanged);
 	connect(mModel, &TreeItemModel::loaded, this, &BrowserWidget::onLoaded);
+	connect(mModel->getShowColumnsProperty().get(), &Property::changed, this, [=]() { mColumnsFitted = false; });
 
 	mTreeView = new QTreeView(this);
 	mTreeView->setModel(mModel);
@@ -459,22 +460,45 @@ void BrowserWidget::addSetParentAction(QMenu* menu, std::vector<DataPtr> datas, 
 	action->setToolTip("Data connected to a parent move together with it in registrations");
 	connect(action, &QAction::triggered, this, [=]()
 	{
-		std::map<DataPtr, QString> previous;
+		std::vector<std::function<void()> > undoFunctions;
 		for (const DataPtr& data : datas)
 		{
-			previous[data] = data->getParentSpace();
-			data->get_rMd_History()->addParentSpace(parentUid);
+			undoFunctions.push_back(this->setParentWithUndo(data, parentUid));
 		}
 		mUndo.push("set parent", [=]()
 		{
-			for (std::map<DataPtr, QString>::const_iterator iter = previous.begin(); iter != previous.end(); ++iter)
+			for (const std::function<void()>& undoFunction : undoFunctions)
 			{
-				iter->first->get_rMd_History()->addParentSpace(iter->second);
+				undoFunction();
 			}
 			this->refreshTree();
 		});
 		this->refreshTree();
 	});
+}
+
+std::function<void()> BrowserWidget::setParentWithUndo(DataPtr data, QString parentUid)
+{
+	RegistrationHistoryPtr history = data->get_rMd_History();
+	std::vector<ParentSpace> before = history->getParentSpaces();
+	QDateTime activeTime = history->getActiveTime();
+	history->addParentSpace(parentUid);
+	std::vector<ParentSpace> added;
+	for (const ParentSpace& entry : history->getParentSpaces())
+	{
+		if (std::find(before.begin(), before.end(), entry) == before.end())
+		{
+			added.push_back(entry);
+		}
+	}
+	return [=]()
+	{
+		for (const ParentSpace& entry : added)
+		{
+			history->removeParentSpace(entry);
+		}
+		history->setActiveTime(activeTime);
+	};
 }
 
 void BrowserWidget::addDeleteAction(QMenu* menu, std::vector<TreeNodePtr> nodes)
@@ -522,6 +546,7 @@ void BrowserWidget::pushDeleteUndo(std::vector<DataPtr> datas)
 	{
 		views.push_back(this->getViewGroupProperties(group, uids));
 	}
+	mUndo.remove("delete");
 	mUndo.push("delete", [=]()
 	{
 		for (const DataPtr& data : datas)
@@ -562,11 +587,12 @@ void BrowserWidget::restoreViewGroupProperties(int group, const std::map<QString
 	ViewGroupDataPtr groupData = mServices->view()->getGroup(group);
 	for (std::map<QString, DataViewProperties>::const_iterator iter = properties.begin(); (iter != properties.end()) && groupData; ++iter)
 	{
+		bool exists = bool(mServices->patient()->getData(iter->first));
 		DataViewProperties current = groupData->getProperties(iter->first);
 		bool same = (current.hasVolume3D() == iter->second.hasVolume3D())
 				&& (current.hasSlice3D() == iter->second.hasSlice3D())
 				&& (current.hasSlice2D() == iter->second.hasSlice2D());
-		if (!same)
+		if (exists && !same)
 		{
 			groupData->setProperties(iter->first, iter->second);
 		}
@@ -745,8 +771,9 @@ void BrowserWidget::resetView()
 		mColumnsFitted = true;
 	}
 
+	mModel->setActivateCurrent(false);
 	this->setCurrentNode(mActiveNodeUid, QModelIndex());
-
+	mModel->setActivateCurrent(true);
 }
 
 void BrowserWidget::onLoaded()

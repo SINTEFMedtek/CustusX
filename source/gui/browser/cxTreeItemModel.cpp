@@ -30,6 +30,7 @@ TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QOb
 	mColorIndex = 0;
 	mViewGroupIndex = 2;
 	mViewGroupCount = 3;
+	mActivateCurrent = true;
 
 	this->createShowColumnsProperty(config.columns);
 	this->onShowColumnsChanged();
@@ -42,17 +43,28 @@ TreeItemModel::TreeItemModel(XmlOptionFile options, VisServicesPtr services, QOb
 
 void TreeItemModel::onRepositoryChanged(TreeNode* node)
 {
-	if (node)
+	int lastColumn = std::max(mColumnCount - 1, 0);
+	QModelIndex first = node ? this->indexFromItem(node, 0) : this->index(0, 0);
+	QModelIndex last = node ? this->indexFromItem(node, lastColumn) : this->index(this->rowCount() - 1, lastColumn);
+	if (first.isValid() && last.isValid())
 	{
+		emit dataChanged(first, last);
+	}
+}
 
-		QModelIndex index0 = this->createIndex(0, 0, node);
-		QModelIndex index1 = this->createIndex(0, mColumnCount, node);
-		emit dataChanged(index0, index1);
-	}
-	else
+QModelIndex TreeItemModel::indexFromItem(TreeNode* item, int column) const
+{
+	QModelIndex retval;
+	TreeNodePtr parent = item->getVisibleParent();
+	std::vector<TreeNodePtr> siblings = parent ? parent->getVisibleChildren() : std::vector<TreeNodePtr>();
+	for (unsigned row = 0; row < siblings.size(); ++row)
 	{
-		emit dataChanged(QModelIndex(),QModelIndex());
+		if (siblings[row].get() == item)
+		{
+			retval = this->createIndex(row, column, item);
+		}
 	}
+	return retval;
 }
 
 
@@ -101,7 +113,7 @@ void TreeItemModel::onShowColumnsChanged()
 	mViewGroupIndex = (mViewGroupCount>0) ? mColumnCount : none;
 	mColumnCount += mViewGroupCount;
 
-
+	this->endResetModel();
 }
 
 
@@ -119,10 +131,19 @@ TreeItemModel::~TreeItemModel()
 void TreeItemModel::currentItemChangedSlot(const QModelIndex& current, const QModelIndex& previous)
 {
 	TreeNode *item = this->itemFromIndex(current);
-	if (!item)
-		return;
-	item->activate();
-	emit currentItemChanged();
+	if (item && mActivateCurrent)
+	{
+		item->activate();
+	}
+	if (item)
+	{
+		emit currentItemChanged();
+	}
+}
+
+void TreeItemModel::setActivateCurrent(bool on)
+{
+	mActivateCurrent = on;
 }
 
 TreeNodePtr TreeItemModel::getCurrentItem()

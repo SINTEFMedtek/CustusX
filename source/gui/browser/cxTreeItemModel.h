@@ -2,6 +2,7 @@
 #define CXTREEITEMMODEL_H
 
 #include "cxBaseWidget.h"
+#include "cxGuiExport.h"
 #include <memory>
 
 #include <QtGui>
@@ -27,7 +28,7 @@ typedef std::shared_ptr<class TreeRepository> TreeRepositoryPtr;
  * \ingroup cxGUI
  *
  */
-class TreeItemModel : public QAbstractItemModel
+class cxGui_EXPORT TreeItemModel : public QAbstractItemModel
 {
   Q_OBJECT
 public:
@@ -55,6 +56,7 @@ public:
   int getActiveViewGroup() const;
   bool hasViewGroupColumn(int group) const;
   int getViewGroupForColumn(int column) const; ///< -1 if the column is not a view group column
+  void setActivateCurrent(bool on); ///< Whether a new current item is activated, like setting the active data
 
 signals:
   void loaded();
@@ -71,6 +73,7 @@ private slots:
 
 private:
   int mViewGroupCount, mViewGroupIndex, mColorIndex, mNameIndex, mColumnCount;
+  bool mActivateCurrent;
 
   TreeRepositoryPtr mRepository;
   QItemSelectionModel* mSelectionModel;
@@ -81,6 +84,7 @@ private:
   int viewGroupFromColumn(int col) const;
 
   TreeNode* itemFromIndex(const QModelIndex& index) const;
+  QModelIndex indexFromItem(TreeNode* item, int column) const; ///< Invalid if the item is not shown
   void fillModelTreeFromViewManager(TreeNodePtr root);
   QIcon getColorIcon(QColor color) const;
   QVariant getToolTip(TreeNode* item, int column) const;

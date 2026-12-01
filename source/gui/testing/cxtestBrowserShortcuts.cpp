@@ -36,6 +36,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMesh.h"
 #include "cxViewService.h"
 #include "cxViewGroupData.h"
+#include "cxStringListProperty.h"
 
 namespace cxtest
 {
@@ -150,6 +151,19 @@ TEST_CASE("BrowserUndoStack: undo runs the last change first", "[unit][gui]")
 	CHECK_FALSE(stack.canUndo());
 	stack.undo();
 	CHECK(undone == QStringList() << "second" << "first");
+}
+
+TEST_CASE("BrowserUndoStack: remove drops the changes with a description", "[unit][gui]")
+{
+	cx::BrowserUndoStack stack;
+	QStringList undone;
+	stack.push("delete", [&]() { undone << "first delete"; });
+	stack.push("hide", [&]() { undone << "hide"; });
+	stack.push("delete", [&]() { undone << "second delete"; });
+	stack.remove("delete");
+	stack.undo();
+	CHECK_FALSE(stack.canUndo());
+	CHECK(undone == QStringList() << "hide");
 }
 
 TEST_CASE("BrowserUndoStack: only the newest changes are kept", "[unit][gui]")
@@ -318,6 +332,22 @@ TEST_CASE("Browser: data whose parents lead back to itself are shown", "[integra
 	QStringList names = getTreeNames(&model);
 	CHECK(names.contains("first"));
 	CHECK(names.contains("second"));
+}
+
+TEST_CASE("Browser: changing the columns resets the model", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::TreeItemModel model(cx::XmlOptionFile(), fixture.mServices);
+	model.update();
+	int resets = 0;
+	QObject::connect(&model, &QAbstractItemModel::modelReset, [&]() { ++resets; });
+
+	model.getShowColumnsProperty()->setValue(QStringList() << "color" << "vg0");
+
+	CHECK(resets == 1);
+	CHECK(model.columnCount() == 3);
 }
 
 TEST_CASE("Browser: a configured browser lists only the chosen data, with groups under their parent", "[integration][gui]")
