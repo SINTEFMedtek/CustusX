@@ -96,6 +96,7 @@ struct TranslucentRenderResult
 	double centerRed = 0;
 	double centerGreen = 0;
 	bool translucentVisible = false; ///< green somewhere around the red sphere
+	bool usedDepthPeeling = false; ///< as the renderer reports it
 };
 
 vtkSmartPointer<vtkActor> createSphereActor(double radius, double z, double r, double g, double b, double opacity)
@@ -158,6 +159,7 @@ TranslucentRenderResult renderTranslucentBehindOpaque(bool useFisheye, bool useD
 	image->GetDimensions(dims);
 	retval.centerRed = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
 	retval.centerGreen = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 1);
+	retval.usedDepthPeeling = renderer->GetLastRenderingUsedDepthPeeling();
 	for (int x = 0; x < dims[0]; ++x)
 	{
 		if (image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 1) > 50 && image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 0) < 50)
@@ -182,6 +184,7 @@ TEST_CASE("FisheyePass: Translucent actors are hidden behind opaque ones, withou
 		CHECK(result.centerRed > 200);
 		CHECK(result.centerGreen < 50);
 		CHECK(result.translucentVisible);
+		CHECK(result.usedDepthPeeling == useDepthPeeling); // read when depth peeling is turned on, which is turned off if it seems unsupported
 	}
 }
 

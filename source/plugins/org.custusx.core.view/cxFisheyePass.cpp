@@ -105,6 +105,9 @@ void FisheyePass::Render(const vtkRenderState* s)
 	vtkOpenGLState::ScopedglEnableDisable dsaver(ostate, GL_DEPTH_TEST);
 
 	this->updateTranslucentPass(r);
+	// vtkOpenGLRenderer sets this only when it renders the translucent geometry itself. Read when depth peeling is turned on, which
+	// is turned off for good if it seems unsupported.
+	this->SetLastRenderingUsedDepthPeeling(r, r->GetUseDepthPeeling() != 0);
 
 	int x, y, w, h;
 	r->GetTiledSizeAndOrigin(&w, &h, &x, &y);
