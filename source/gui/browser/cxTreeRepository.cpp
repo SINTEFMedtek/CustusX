@@ -279,7 +279,10 @@ std::vector<DataPtr> TreeRepository::getSortedData(const std::map<QString, DataP
 	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
 	{
 		retval.push_back(iter->second);
-		parents.insert(iter->second->getParentSpace());
+		if (this->isListed(iter->second))
+		{
+			parents.insert(iter->second->getParentSpace());
+		}
 	}
 	std::stable_sort(retval.begin(), retval.end(), [&parents](const DataPtr& a, const DataPtr& b)
 	{

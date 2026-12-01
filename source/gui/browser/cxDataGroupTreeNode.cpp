@@ -80,10 +80,26 @@ QIcon DataGroupTreeNode::getIcon() const
 	return QIcon(":icons/open_icon_library/document-open-7.png");
 }
 
+bool DataGroupTreeNode::isVisibleNode() const
+{
+	bool retval = false;
+	for (const TreeNodePtr& child : this->getChildren())
+	{
+		retval = retval || child->isVisibleNode();
+	}
+	return retval;
+}
+
+std::vector<TreeNodePtr> DataGroupTreeNode::getGroupChildren() const
+{
+	TreeNodePtr cached = this->repo()->getNode(this->getUid());
+	return cached ? cached->getVisibleChildren() : this->getVisibleChildren();
+}
+
 QVariant DataGroupTreeNode::getViewGroupVisibility(int index) const
 {
 	std::vector<QVariant> states;
-	for (const TreeNodePtr& child : this->getVisibleChildren())
+	for (const TreeNodePtr& child : this->getGroupChildren())
 	{
 		states.push_back(child->getViewGroupVisibility(index));
 	}
@@ -92,9 +108,14 @@ QVariant DataGroupTreeNode::getViewGroupVisibility(int index) const
 
 void DataGroupTreeNode::setViewGroupVisibility(int index, bool value)
 {
-	for (const TreeNodePtr& child : this->getVisibleChildren())
+	for (const TreeNodePtr& child : this->getGroupChildren())
 	{
-		child->setViewGroupVisibility(index, value);
+		QVariant state = child->getViewGroupVisibility(index);
+		bool isShown = state.isValid() && (state.toInt() != Qt::Unchecked);
+		if (isShown != value)
+		{
+			child->setViewGroupVisibility(index, value);
+		}
 	}
 }
 
