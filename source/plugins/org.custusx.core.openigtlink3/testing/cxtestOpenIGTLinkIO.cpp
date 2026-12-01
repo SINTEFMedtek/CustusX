@@ -29,6 +29,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxtestQueuedSignalListener.h"
 #include "cxNetworkHandler.h"
 #include "cxProbeSector.h"
+#include "cxtestUtilities.h"
+#include <igtlioUsSectorDefinitions.h>
 #include "cxUtilHelpers.h"
 
 #include "cxtestPlusReceiver.h"
@@ -139,6 +141,10 @@ public:
 	cx::ThreadResult testProcessImage(cx::ThreadResult result)
 	{
 		return this->processImage(result);
+	}
+	void testUpdateProbeSector(cx::ThreadResult& result)
+	{
+		this->updateProbeSector(result);
 	}
 	void addImageThread(std::function<cx::ThreadResult()> work)
 	{
@@ -540,6 +546,48 @@ TEST_CASE("NetworkHandler: processed images are emitted in the order they were r
 	networkHandler.testFutureImageFinished();
 	INFO("emitted: " << emitted.join(",").toStdString());
 	CHECK(emitted == QStringList({"first", "second"}));
+}
+
+void setValidLinearProbe(cx::ProbeDefinitionFromStringMessagesPtr parser, QString depths)
+{
+	parser->parseValue(IGTLIO_KEY_PROBE_TYPE, "2");
+	parser->parseValue(IGTLIO_KEY_ORIGIN, "0.0 0.0 0.0");
+	parser->parseValue(IGTLIO_KEY_ANGLES, "0.0 0.0");
+	parser->parseValue(IGTLIO_KEY_BOUNDING_BOX, "0 30 0 50");
+	parser->parseValue(IGTLIO_KEY_DEPTHS, depths);
+	parser->parseValue(IGTLIO_KEY_LINEAR_WIDTH, "30");
+	parser->parseValue(IGTLIO_KEY_SPACING_X, "0.5");
+	parser->parseValue(IGTLIO_KEY_SPACING_Y, "0.5");
+}
+
+TEST_CASE("NetworkHandler: the probe sector mask is made once per change, on the main thread", "[plugins][org.custusx.core.openigtlink3][unit]")
+{
+	NetworkHandlerTester networkHandler(igtlioLogicPointer::New());
+	cx::ThreadResult first = networkHandler.testCreateThreadResultObject("BK", cxtest::Utilities::create3DImage());
+	setValidLinearProbe(first.probeDefinitionFromStringMessages, "10 30");
+	REQUIRE(first.probeDefinitionFromStringMessages->haveValidValues());
+	networkHandler.testUpdateProbeSector(first);
+	CHECK(first.probeDefinitionHaveChanged);
+	REQUIRE(first.USMask);
+	REQUIRE(first.probeDefinition);
+	CHECK(first.sectorGeneration == 1);
+
+	cx::ThreadResult second = networkHandler.testCreateThreadResultObject("BK", cxtest::Utilities::create3DImage());
+	networkHandler.testUpdateProbeSector(second);
+	CHECK_FALSE(second.probeDefinitionHaveChanged);
+	CHECK(second.USMask == first.USMask);
+	CHECK(second.sectorGeneration == 1);
+
+	cx::ThreadResult third = networkHandler.testCreateThreadResultObject("BK", cxtest::Utilities::create3DImage());
+	setValidLinearProbe(third.probeDefinitionFromStringMessages, "20 40");
+	networkHandler.testUpdateProbeSector(third);
+	CHECK(third.probeDefinitionHaveChanged);
+	CHECK(third.USMask != first.USMask);
+	CHECK(third.sectorGeneration == 2);
+
+	first.zeroesInImage = false;
+	networkHandler.testSaveThreadResult(first);
+	CHECK(networkHandler.getDevices()["BK"].zeroesInImage);
 }
 
 TEST_CASE("NetworkHandler Process empty ThreadResult", "[plugins][org.custusx.core.openigtlink3][unit]")

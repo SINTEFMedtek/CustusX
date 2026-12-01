@@ -44,6 +44,7 @@ struct ThreadResult
 	bool zeroesInImage;
 	int skippedImages;
 	int sentNumProbeDefinitions = 0;
+	int sectorGeneration = 0; ///< Increased by the main thread each time the probe sector changes
 	bool shouldEmitProbeDefinition()
 	{
 		bool retval = probeDefinitionHaveChanged;
@@ -115,7 +116,9 @@ protected:
 	double synchronizedTimestamp(QString clockId, double sentTimestampSec, double received_ms); ///< The sender's timestamp converted to the system clock, with an offset estimated per clockId
 	void clearTimestampSynchronization(); ///< A new connection may have another sender clock
 	void saveThreadResult(ThreadResult &threadResult);
-	void reportDroppedImage(QString deviceName); ///< Once per connection
+	void reportDroppedImage(const QString& deviceName); ///< Once per connection
+	void updateProbeSector(ThreadResult& result);
+	void emitProbeDefinitionIfNeeded(const ThreadResult& result);
 	ThreadResult createThreadResultObject(QString deviceName, ImagePtr image = ImagePtr());
 
 	igtlioLogicPointer mLogic;
@@ -128,7 +131,7 @@ protected:
 	QSet<QString> mInvalidMetadataReported;
 
 	std::list<QFutureWatcher<ThreadResult>*> mSaveImageThreads; ///< In the order the images were received
-	const unsigned mMaxImageThreads = 20; ///< More than the messages OpenIGTLinkIO keeps per device (5), so a burst of queued images isn't dropped
+	const unsigned mMaxImageThreads = 20; ///< Four times the messages OpenIGTLinkIO keeps per device (5), so bursts of queued images from up to two devices aren't dropped
 	bool mDroppedImagesReported = false;
 	std::map<QString, ThreadResult> mDevices;
 };

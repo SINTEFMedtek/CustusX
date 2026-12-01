@@ -17,6 +17,7 @@ import argparse
 import bisect
 import ctypes
 import glob
+import math
 import os
 import re
 import socket
@@ -275,7 +276,8 @@ def serveClient(connection, args, contents, metaData, toolPositions, crc):
 			if now < nextTime:
 				time.sleep(nextTime - now)
 			elif now - nextTime > interval:
-				statistics.late += 1
+				statistics.late += int((now - nextTime) / interval)
+				nextTime = now
 			timestamp = time.time()
 			frameIndex = index % len(contents)
 			imageMetaData = dict(metaData)
@@ -308,11 +310,18 @@ def serveClient(connection, args, contents, metaData, toolPositions, crc):
 	print('Client disconnected after %d images' % index, flush=True)
 
 
+def positiveFloat(text):
+	retval = float(text)
+	if not (math.isfinite(retval) and retval > 0):
+		raise argparse.ArgumentTypeError('must be a finite number larger than 0: %s' % text)
+	return retval
+
+
 def parseArguments():
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument('folder', help='US acquisition folder with numbered *_N.mhd frames and a *.probedata.xml')
 	parser.add_argument('--port', type=int, default=18944, help='server port (default 18944)')
-	parser.add_argument('--fps', type=float, default=45, help='images per second (default 45)')
+	parser.add_argument('--fps', type=positiveFloat, default=45, help='images per second (default 45)')
 	parser.add_argument('--rgb', action='store_true', help='send grayscale frames as RGB, like a color BK stream')
 	parser.add_argument('--device', default='BK', help='image device name, used as the video source uid (default BK)')
 	parser.add_argument('--tool-device', default='', help='also send the recorded tool positions as TRANSFORM messages with this device name')
