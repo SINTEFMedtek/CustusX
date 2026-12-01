@@ -27,6 +27,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxCustomMetaImage.h"
 #include "cxPatientModelService.h"
 #include "cxStringHelpers.h"
+#include "cxLungAlignment.h"
 
 namespace cx
 {
@@ -88,6 +89,7 @@ bool ElastixExecuter::setInput(QString application,
 	// create output dir (required by ElastiX)
 	QDir().mkpath(outdir);
 
+	mStart_r = this->findStartTranslation();
 	QString initFilename = this->writeInitTransformToElastixfile(fixed, moving, outdir);
 	this->writeInitTransformToCalfile(fixed, moving, outdir);
 
@@ -128,6 +130,11 @@ void ElastixExecuter::setMasks(QString fixedMask, QString movingMask)
 void ElastixExecuter::setStartFromCenters(bool on)
 {
 	mStartFromCenters = on;
+}
+
+void ElastixExecuter::setStartFromLungs(bool on)
+{
+	mStartFromLungs = on;
 }
 
 void ElastixExecuter::updateProcessName(bool transformix)
@@ -313,7 +320,7 @@ QString ElastixExecuter::writeInitTransformToElastixfile(
 	Transform3D rMm = moving->get_rMd();
 	Transform3D ffMf = this->getFileTransform_ddMd(fixed);
 	Transform3D mmMm = this->getFileTransform_ddMd(moving);
-	Transform3D mCenterMfCenter_r = centerToCenterTranslation(true);
+	Transform3D mCenterMfCenter_r = mStart_r;
 
 //	Transform3D mMf = rMm.inv() * rMf;
 	// -->
@@ -355,7 +362,7 @@ QString ElastixExecuter::writeInitTransformToCalfile(
 	DataPtr moving,
 	QString outdir)
 {
-	Transform3D mCenterMfCenter_r = centerToCenterTranslation();
+	Transform3D mCenterMfCenter_r = mStart_r;
 	Transform3D mMf = moving->get_rMd().inv() * mCenterMfCenter_r * fixed->get_rMd();
 
 	TransformFile file(outdir+"/moving_M_fixed_initial.cal");
@@ -364,16 +371,23 @@ QString ElastixExecuter::writeInitTransformToCalfile(
 	return file.fileName();
 }
 
-Transform3D ElastixExecuter::centerToCenterTranslation(bool printDebug)
+Transform3D ElastixExecuter::findStartTranslation()
 {
+	Vector3D lungs_r(0, 0, 0);
+	bool lungsFound = mStartFromLungs && LungAlignment::findTranslation(std::dynamic_pointer_cast<Image>(mFixed), std::dynamic_pointer_cast<Image>(mMoving), &lungs_r);
 	Vector3D fCenter_r = mFixed->get_rMd().coord(mFixed->boundingBox().center());
 	Vector3D mCenter_r = mMoving->get_rMd().coord(mMoving->boundingBox().center());
-	Transform3D mCenterMfCenter_r = mStartFromCenters ? createTransformTranslate(mCenter_r - fCenter_r) : Transform3D::Identity();//center to center translation in r
-	if(printDebug && mStartFromCenters)
+	Vector3D centers_r = mStartFromCenters ? Vector3D(mCenter_r - fCenter_r) : Vector3D(0, 0, 0);
+	Vector3D start_r = lungsFound ? lungs_r : centers_r;
+	if (lungsFound)
 	{
-		CX_LOG_DEBUG() << "ElastixExecuter: Applying transform to move center to center:\n" << mCenterMfCenter_r;
+		report(QString("Elastix starts with the lungs of %1 and %2 matched, a translation of %3 mm").arg(mMoving->getName(), mFixed->getName()).arg(start_r.norm(), 0, 'f', 0));
 	}
-	return mCenterMfCenter_r;
+	else if (mStartFromLungs)
+	{
+		report(QString("Elastix: the lungs were not found in both %1 and %2, so it starts with %3").arg(mMoving->getName(), mFixed->getName(), mStartFromCenters ? "the volume centers matched" : "their current positions"));
+	}
+	return createTransformTranslate(start_r);
 }
 
 void ElastixExecuter::processReadyRead()

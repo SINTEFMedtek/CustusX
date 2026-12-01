@@ -13,6 +13,10 @@ Add parameter files to the folder config/elastix in order to show them to Custus
 
 If a nonlinear registration is selected, CustusX will attempt to import the volume produced by ElastiX.
 
+The registration starts with the centers of the two volumes moved together. Fraxinus registers a PET
+CT to the thorax CT starting with their lungs matched instead: the lungs are found by their air in
+both CTs, so this works also for a whole-body PET CT, and for scans with different table positions.
+
 If you use Elastix in your work, please cite:
 
 * S. Klein, M. Staring, K. Murphy, M.A. Viergever, J.P.W. Pluim, "elastix: a toolbox for intensity

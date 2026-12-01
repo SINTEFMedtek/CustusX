@@ -65,6 +65,7 @@ public:
 	QString getTransformixApplication() const; ///< Next to the Elastix executable of the last registration
 	void setProcessEnvironment(QProcess *process); ///< Lets the Elastix and Transformix executables find their libraries
 	void setStartFromCenters(bool on); ///< Start by moving the volume centers together (default), or from the current positions
+	void setStartFromLungs(bool on); ///< Start with the lungs of two chest CTs matched, when they are found in both. Else as set by setStartFromCenters
 	bool runTransformix(ImagePtr deformImage);
 	virtual void execute();
 	virtual bool isFinished() const;
@@ -97,7 +98,7 @@ private:
 	 *  highest i. All other transform files can be found from
 	 *  this one.
 	 */
-	Transform3D centerToCenterTranslation(bool printDebug = false);
+	Transform3D findStartTranslation(); ///< The translation in r from the fixed to the moving volume to start from
 	QString findMostRecentTransformOutputFile() const;
 	/** Return the result of the latest registration as a linear transform mMf.
 	 *
@@ -144,6 +145,8 @@ private:
 	QString mFixedMask;
 	QString mMovingMask;
 	bool mStartFromCenters = true;
+	bool mStartFromLungs = false;
+	Transform3D mStart_r = Transform3D::Identity();
 };
 
 /**Reader class for an Elastix-style parameter file.
