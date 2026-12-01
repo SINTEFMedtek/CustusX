@@ -92,15 +92,16 @@ void setMeshCoordinatesInShader(vtkActorPtr actor)
 		return;
 	mapper->SetVBOShiftScaleMethod(vtkOpenGLVertexBufferObject::DISABLE_SHIFT_SCALE);
 	// A mesh drawn before keeps its shift and scale with the new method, and its points are only packed again if they are newer
+	// Only then, as all mappers of the mesh build their buffers again when the points are modified
 	vtkOpenGLVertexBufferObject* positions = mapper->GetVBOs() ? mapper->GetVBOs()->GetVBO("vertexMC") : nullptr;
-	if(positions && positions->GetPackedVBO().empty())
+	if(positions && positions->GetCoordShiftAndScaleEnabled() && positions->GetPackedVBO().empty())
 	{
 		positions->SetShift(0, 0, 0);
 		positions->SetScale(1, 1, 1);
+		vtkPolyData* polyData = mapper->GetInput();
+		if(polyData && polyData->GetPoints())
+			polyData->GetPoints()->Modified();
 	}
-	vtkPolyData* polyData = mapper->GetInput();
-	if(polyData && polyData->GetPoints())
-		polyData->GetPoints()->Modified();
 }
 
 /** Hands the carinaHighlight array of the mesh to the vertex shader. Returns false if off or the mesh has no such array. */
