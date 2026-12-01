@@ -15,6 +15,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QTableWidget>
+#include "cxMesh.h"
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QUrl>
@@ -182,6 +183,27 @@ TEST_CASE("ImportDataTypeWidget: only the recommended series are selected for im
 	CHECK_FALSE(widget->isSelectedForImport(smaller));
 	CHECK(widget->isSelectedForImport(largest));
 
+}
+
+TEST_CASE("ImportDataTypeWidget: the type column shows the modality of images", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr ct = createCTSeries(12);
+	cx::ImagePtr unknown = cxtest::Utilities::create3DImage();
+	unknown->setModality(cx::imUNKNOWN);
+	cx::MeshPtr mesh = cx::Mesh::create("mesh");
+	CHECK(cx::ImportDataTypeWidget::getTypeText(ct) == "CT");
+	CHECK(cx::ImportDataTypeWidget::getTypeText(unknown) == unknown->getType());
+	CHECK(cx::ImportDataTypeWidget::getTypeText(mesh) == mesh->getType());
+
+	std::vector<cx::DataPtr> datas;
+	datas.push_back(ct);
+	ImportDataTypeWidgetVariables variables(datas);
+	std::unique_ptr<ImportDataTypeWidgetTest> widget(new ImportDataTypeWidgetTest(variables));
+	QTableWidget* table = widget->findChild<QTableWidget*>();
+	REQUIRE(table);
+	CHECK(table->item(0, 4)->text() == "CT");
+	ct->setModality(cx::imPET);
+	CHECK(table->item(0, 4)->text() == "PET");
 }
 
 TEST_CASE("ImportDataTypeWidget: setData selects exactly the given data for import", "[unit][org.custusx.core.filemanager]")

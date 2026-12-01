@@ -237,7 +237,8 @@ void ImportDataTypeWidget::addDataRow(unsigned index)
 		mRowData.push_back(data);
 		mTableWidget->setItem(newRowIndex, mNumSlicesColumn, createNumberItem("1", 1));
 		mTableWidget->setItem(newRowIndex, mFilenameColumn, new SortableItem(data->getName()));
-		mTableWidget->setItem(newRowIndex, mTypeColumn, new SortableItem(data->getType()));
+		mTableWidget->setItem(newRowIndex, mTypeColumn, new SortableItem(ImportDataTypeWidget::getTypeText(data)));
+		connect(data.get(), &Data::propertiesChanged, this, [=]() { this->updateTypeText(data); });
 		if (mSources.count(data->getUid()))
 		{
 			mTableWidget->setItem(newRowIndex, mSourceColumn, new SortableItem(mSources[data->getUid()]));
@@ -247,6 +248,7 @@ void ImportDataTypeWidget::addDataRow(unsigned index)
 	if (data)
 	{
 		this->createDataSpecificGui(index, mModalitySuggestion, mSubtype);
+		this->updateTypeText(data);
 	}
 	mSettingSelection = false;
 }
@@ -1232,6 +1234,24 @@ int ImportDataTypeWidget::getRowDataCount() const
 int ImportDataTypeWidget::getSimpleTableDetailsColumn() const
 {
 	return this->getSimpleTableRoleColumn(mSimpleTableRoleNames.size()) + (mSimpleTableHasSources ? 1 : 0);
+}
+
+QString ImportDataTypeWidget::getTypeText(DataPtr data)
+{
+	ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+	bool hasModality = image && (image->getModality() != imUNKNOWN) && (image->getModality() != imCOUNT);
+	return hasModality ? enum2string(image->getModality()) : data->getType();
+}
+
+void ImportDataTypeWidget::updateTypeText(DataPtr data)
+{
+	std::vector<DataPtr>::iterator iter = std::find(mRowData.begin(), mRowData.end(), data);
+	int row = (iter != mRowData.end()) ? this->getTableRow(int(iter - mRowData.begin())) : -1;
+	QTableWidgetItem* item = (row >= 0) ? mTableWidget->item(row, mTypeColumn) : NULL;
+	if (item)
+	{
+		item->setText(ImportDataTypeWidget::getTypeText(data));
+	}
 }
 
 QString ImportDataTypeWidget::getDetails(DataPtr data)

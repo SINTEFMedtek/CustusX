@@ -59,6 +59,7 @@ public:
 	int getSimpleTableDetailsColumn() const;
 	int getSimpleTableRoleColumn(int role) const; ///< The check box column for a role of the import profile
 	static QString getDetails(DataPtr data); ///< Image type and DICOM details, for the lists
+	static QString getTypeText(DataPtr data); ///< The modality of an image, like CT or PET, else the data type
 	static void setPetCtType(DataPtr data, const ImportSeriesInfo& info); ///< A CT in the frame of reference of a PET, without a type, is a PET CT
 	DataPtr getRowData(int rowDataIndex) const;
 	std::vector<DataPtr> getRowDatas() const; ///< The data shown in the rows, in the order they were added
@@ -103,6 +104,7 @@ private:
 	void setRecommendationToolTips();
 	int getRowDataIndex(int tableRow) const; ///< Index into mRowData, or -1 for rows without data
 	int getTableRow(int rowDataIndex) const;
+	void updateTypeText(DataPtr data);
 	QString getItemText(int row, int column) const;
 	void createDataSpecificGui(int index, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype);
 	void updateTableWithNumberOfSlices(ImagePtr image);

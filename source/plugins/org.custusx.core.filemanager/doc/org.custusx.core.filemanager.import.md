@@ -21,6 +21,8 @@ in each row decides which of them are imported.
   Original series are preferred to derived series, like reformats and MIPs. Series with fewer
   than 10 slices, like localizer or overview images, are not selected.
   Hold the mouse over a row to see why it was selected or not.
+* The **Type** column shows the modality of each image, like CT, MR, PET or US, and the data
+  type of other data, like a mesh. Change the modality below the list.
 * The **Details** column shows what the DICOM files tell about each series: derived or not, body
   part, contrast, CT reconstruction kernel, slice thickness and PET tracer. These details are saved
   with the patient. No information that identifies the patient is read.
