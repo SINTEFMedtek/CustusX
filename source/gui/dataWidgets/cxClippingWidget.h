@@ -58,6 +58,7 @@ private slots:
 	void clearButtonClickedSlot();
 	void saveButtonClickedSlot();
 	void imageChangedSlot();
+	void activeImageChangedSlot(); ///< The volume selected in the Browser or elsewhere is the one to clip
 };
 
 /**

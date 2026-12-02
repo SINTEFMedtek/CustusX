@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxInteractiveClipper.h"
 #include "cxSelectDataStringProperty.h"
 #include "cxImage.h"
+#include "cxActiveData.h"
 #include "cxPatientModelService.h"
 #include "cxViewService.h"
 #include "cxVisServices.h"
@@ -53,6 +54,7 @@ void ClippingWidget::setupUI()
 	mDataAdapter = StringPropertySelectData::New(mServices->patient());
 	LabeledComboBoxWidget* imageCombo = new LabeledComboBoxWidget(this, mDataAdapter);
 	connect(mDataAdapter.get(), SIGNAL(changed()), this, SLOT(imageChangedSlot()));
+	connect(mServices->patient()->getActiveData().get(), &ActiveData::activeImageChanged, this, &ClippingWidget::activeImageChangedSlot);
 
 	this->setToolTip("Interactive volume clipping");
 
@@ -91,6 +93,7 @@ void ClippingWidget::setupUI()
 	layout->addStretch();
 
 	this->clipperChangedSlot();
+	this->activeImageChangedSlot();
 }
 
 void ClippingWidget::clipperChangedSlot()
@@ -99,6 +102,15 @@ void ClippingWidget::clipperChangedSlot()
 	mInvertPlaneCheckBox->setChecked(mInteractiveClipper->getInvertPlane());
 	if (mInteractiveClipper->getData())
 		mDataAdapter->setValue(mInteractiveClipper->getData()->getUid());
+}
+
+void ClippingWidget::activeImageChangedSlot()
+{
+	ImagePtr image = mServices->patient()->getActiveData()->getActive<Image>();
+	if (image)
+	{
+		mDataAdapter->setValue(image->getUid());
+	}
 }
 
 void ClippingWidget::imageChangedSlot()

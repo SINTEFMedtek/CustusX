@@ -25,6 +25,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxPatientModelService.h"
 #include "cxImage.h"
 #include <QCheckBox>
+#include <QComboBox>
+#include <QApplication>
+#include "cxClippingWidget.h"
+#include "cxActiveData.h"
 #include <QDomDocument>
 
 namespace cxtest
@@ -256,6 +260,40 @@ TEST_CASE("InteractiveClipper: whether the clipper is used is saved", "[integrat
 	REQUIRE(loaded->getUseClipper());
 	loaded->parseXml(element);
 	CHECK_FALSE(loaded->getUseClipper());
+}
+
+TEST_CASE("ClippingWidget: the volume to clip is the active volume", "[integration][gui][widget][clip]")
+{
+	cxtest::SessionStorageTestFixture storage;
+	storage.createSessions();
+	storage.loadSession1();
+	cx::ImagePtr first = cxtest::Utilities::create3DImage();
+	first->setName("first");
+	cx::ImagePtr second = cxtest::Utilities::create3DImage();
+	second->setName("second");
+	storage.mServices->patient()->insertData(first);
+	storage.mServices->patient()->insertData(second);
+	storage.mServices->patient()->getActiveData()->setActive(second);
+
+	cx::ClippingWidget widget(storage.mServices, NULL);
+	widget.show();
+	qApp->processEvents();
+	QStringList shown;
+	for (QComboBox* box : widget.findChildren<QComboBox*>())
+	{
+		shown << box->currentText();
+	}
+	CHECK(shown.contains("second"));
+
+	storage.mServices->patient()->getActiveData()->setActive(first);
+	widget.repaint();
+	qApp->processEvents();
+	shown.clear();
+	for (QComboBox* box : widget.findChildren<QComboBox*>())
+	{
+		shown << box->currentText();
+	}
+	CHECK(shown.contains("first"));
 }
 
 }//cxtest
