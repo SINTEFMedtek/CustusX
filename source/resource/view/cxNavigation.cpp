@@ -95,6 +95,23 @@ void Navigation::centerToDataInViewGroup(ViewGroupDataPtr group, DataViewPropert
 		this->centerToData(visibleData);
 }
 
+void Navigation::centerToDataInViewGroupIfToolOutside(ViewGroupDataPtr group)
+{
+	std::vector<DataPtr> data = group ? group->getData(DataViewProperties::createFull()) : std::vector<DataPtr>();
+	bool toolInside = !data.empty() && findEnclosingBoundingBox(data).contains(this->getToolPosition_r());
+	if (!data.empty() && !toolInside)
+	{
+		this->centerToDataInViewGroup(group);
+	}
+}
+
+Vector3D Navigation::getToolPosition_r() const
+{
+	ToolPtr tool = mServices->tracking()->getActiveTool();
+	Vector3D p_pr = tool ? tool->get_prMt().coord(Vector3D(0, 0, tool->getTooltipOffset())) : Vector3D(0, 0, 0);
+	return mServices->patient()->get_rMpr().coord(p_pr);
+}
+
 /**Place the global center at the current position of the
  * tooltip of the active tool.
  */
@@ -140,7 +157,7 @@ void Navigation::focusViewGroup(ViewServicePtr view, int index)
 		NavigationPtr navigation = view->getNavigation(index);
 		if (navigation)
 		{
-			navigation->centerToDataInViewGroup(view->getGroup(index));
+			navigation->centerToDataInViewGroupIfToolOutside(view->getGroup(index));
 		}
 		ViewPtr view3D = view->get3DView(index, 0);
 		if (view3D && view3D->getRenderer())
