@@ -42,9 +42,33 @@ ProbeDefinition::ProbeDefinition(TYPE type) :
 	mType(type), mDepthStart(0), mDepthEnd(0), mWidth(0),
 	mTemporalCalibration(0), mCenterOffset(0), mSoundSpeedCompensationFactor(1.0),
 	mUid("default"),
-	mOrigin_p(0, 0, 0), mSpacing(-1, -1, -1), mClipRect_p(0, 0, 0, 0), mSize(0, 0),
+	mOrigin_p(0, 0, 0), mArrayCenter_p(0, 0, 0), mHasArrayCenter_p(false), mCalibrationReference(crSECTOR_ORIGIN),
+	mSpacing(-1, -1, -1), mClipRect_p(0, 0, 0, 0), mSize(0, 0),
 	mDigital(false)
 {}
+
+QString ProbeDefinition::calibrationReferenceToString(CALIBRATION_REFERENCE reference)
+{
+	QString retval = "sectorOrigin";
+	if (reference == crARRAY_CENTER)
+		retval = "arrayCenter";
+	return retval;
+}
+
+ProbeDefinition::CALIBRATION_REFERENCE ProbeDefinition::calibrationReferenceFromString(QString text, bool* ok)
+{
+	QString value = text.trimmed();
+	CALIBRATION_REFERENCE retval = crSECTOR_ORIGIN;
+	bool valid = value.isEmpty() || value.compare("sectorOrigin", Qt::CaseInsensitive) == 0;
+	if (value.compare("arrayCenter", Qt::CaseInsensitive) == 0)
+	{
+		retval = crARRAY_CENTER;
+		valid = true;
+	}
+	if (ok)
+		*ok = valid;
+	return retval;
+}
 
 void ProbeDefinition::addXml(QDomNode dataNode) const
 {
@@ -58,6 +82,9 @@ void ProbeDefinition::addXml(QDomNode dataNode) const
 	elem.setAttribute("centerOffset", qstring_cast(mCenterOffset));
 
 	elem.setAttribute("uid", qstring_cast(mUid));
+	// Only when it isn't the default, so that files from older versions and for other scanners don't change
+	if (mCalibrationReference != crSECTOR_ORIGIN)
+		elem.setAttribute("calibrationReference", calibrationReferenceToString(mCalibrationReference));
 
 	QDomElement imageNode = dataNode.ownerDocument().createElement(Image::getTypeName());
 	this->addImageXml(imageNode);
@@ -76,6 +103,7 @@ void ProbeDefinition::parseXml(QDomNode dataNode)
 	mTemporalCalibration = loadAttribute(elem, "temporalCalibration", 0);
 	mCenterOffset = loadAttribute(elem, "centerOffset", 0);
 	mUid = elem.attribute("uid");
+	mCalibrationReference = calibrationReferenceFromString(elem.attribute("calibrationReference"));
 
 	QDomNode imageNode = dataNode.namedItem(Image::getTypeName());
 	this->parseImageXml(imageNode);
@@ -86,6 +114,8 @@ void ProbeDefinition::addImageXml(QDomNode dataNode) const
 	QDomElement elem = dataNode.toElement();
 
 	elem.setAttribute("origin_p", qstring_cast(mOrigin_p));
+	if (mHasArrayCenter_p)
+		elem.setAttribute("arrayCenter_p", qstring_cast(mArrayCenter_p));
 	elem.setAttribute("spacing", qstring_cast(mSpacing));
 	elem.setAttribute("clipRect_p", qstring_cast(mClipRect_p));
 	elem.setAttribute("width", qstring_cast(mSize.width()));
@@ -97,6 +127,8 @@ void ProbeDefinition::parseImageXml(QDomNode dataNode)
 	QDomElement elem = dataNode.toElement();
 
 	mOrigin_p = Vector3D::fromString(elem.attribute("origin_p"));
+	mHasArrayCenter_p = elem.hasAttribute("arrayCenter_p");
+	mArrayCenter_p = mHasArrayCenter_p ? Vector3D::fromString(elem.attribute("arrayCenter_p")) : Vector3D(0, 0, 0);
 	mSpacing = Vector3D::fromString(elem.attribute("spacing"));
 	mClipRect_p = DoubleBoundingBox3D::fromString(elem.attribute("clipRect_p"));
 	mSize.setWidth(loadAttribute(elem, "width", 0));
@@ -159,6 +191,7 @@ void ProbeDefinition::resample(QSize newSize)
 	Vector3D factor(double(newSize.width())/mSize.width(), double(newSize.height())/mSize.height(), 1);
 
 	mOrigin_p = multiply_elems(mOrigin_p, factor);
+	mArrayCenter_p = multiply_elems(mArrayCenter_p, factor);
 	mSpacing = divide_elems(mSpacing, factor);
 
 	Vector3D cr0 = multiply_elems(mClipRect_p.corner(0,0,0), factor);
@@ -229,6 +262,54 @@ Vector3D ProbeDefinition::transform_p_to_u(const Vector3D& q_p) const
 Vector3D ProbeDefinition::getOrigin_u() const
 {
 	return this->transform_p_to_u(mOrigin_p);
+}
+
+Vector3D ProbeDefinition::getCalibrationReference_u() const
+{
+	Vector3D reference_p = mOrigin_p;
+	if (mCalibrationReference == crARRAY_CENTER)
+		reference_p = this->getArrayCenter_p();
+	return this->transform_p_to_u(reference_p);
+}
+
+ProbeDefinition::CALIBRATION_REFERENCE ProbeDefinition::getCalibrationReference() const
+{
+	return mCalibrationReference;
+}
+
+void ProbeDefinition::setCalibrationReference(CALIBRATION_REFERENCE reference)
+{
+	mCalibrationReference = reference;
+}
+
+Vector3D ProbeDefinition::getArrayCenter_p() const
+{
+	Vector3D retval = mArrayCenter_p;
+	if (!mHasArrayCenter_p)
+	{
+		// The top of the sector on its center line, which points down in the image (both probe types)
+		retval = mOrigin_p;
+		if (mSpacing[1] > 0)
+			retval[1] += mDepthStart / mSpacing[1];
+	}
+	return retval;
+}
+
+bool ProbeDefinition::hasArrayCenter_p() const
+{
+	return mHasArrayCenter_p;
+}
+
+void ProbeDefinition::setArrayCenter_p(Vector3D arrayCenter_p)
+{
+	mArrayCenter_p = arrayCenter_p;
+	mHasArrayCenter_p = true;
+}
+
+void ProbeDefinition::clearArrayCenter_p()
+{
+	mArrayCenter_p = Vector3D(0, 0, 0);
+	mHasArrayCenter_p = false;
 }
 
 DoubleBoundingBox3D ProbeDefinition::getClipRect_u() const

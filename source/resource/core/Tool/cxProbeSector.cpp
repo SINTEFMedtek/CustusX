@@ -182,7 +182,8 @@ Transform3D ProbeSector::get_tMu() const
 	Transform3D Rx = createTransformRotateX(-M_PI / 2.0);
 	Transform3D Rz = createTransformRotateY(M_PI / 2.0);
 	Transform3D R = (Rx * Rz);
-	Transform3D T = createTransformTranslate(-mData.getOrigin_u());
+	// The sector origin, or the array center if the probe is calibrated relative to it (CustusX#78)
+	Transform3D T = createTransformTranslate(-mData.getCalibrationReference_u());
 
 	Transform3D tMu = R * T;
 	return tMu;
@@ -292,7 +293,7 @@ vtkPolyDataPtr ProbeSector::getOriginPolyData()
 	{ 1, 0, 2, 3 };
 	sides->InsertNextCell(4, cells);
 
-	Vector3D o_u = mData.getOrigin_u();
+	Vector3D o_u = mData.getCalibrationReference_u(); // The origin of t space (CustusX#78)
 	double length = (mData.getDepthStart() - mData.getDepthEnd())/15;
 	length = constrainValue(length, 2.0, 10.0);
 	Vector3D tip = o_u + Vector3D(0, -length, 0);

@@ -100,6 +100,14 @@ void ProbeDefinitionFromStringMessages::parseValue(QString name, QString value)
 			mSectorInfo->mOrigin = doubleVector;
 		}
 	}
+	else if (name == CX_KEY_ARRAY_CENTER)
+	{
+		if(mSectorInfo->mArrayCenter != doubleVector)
+		{
+			mSectorInfo->mHaveChanged  = true;
+			mSectorInfo->mArrayCenter = doubleVector;
+		}
+	}
 	else if (name == IGTLIO_KEY_ANGLES)
 	{
 		if(mSectorInfo->mAngles != doubleVector)
@@ -217,6 +225,8 @@ ProbeDefinitionPtr ProbeDefinitionFromStringMessages::createProbeDefintion(QStri
 	ProbeDefinitionPtr probeDefinition = this->initProbeDefinition();
 	probeDefinition->setUid(uid);
 	probeDefinition->setOrigin_p(origin_p);
+	if(mSectorInfo->mArrayCenter.size() == 3)
+		probeDefinition->setArrayCenter_p(Vector3D(mSectorInfo->mArrayCenter[0], mSectorInfo->mArrayCenter[1], mSectorInfo->mArrayCenter[2]));
 	probeDefinition->setSpacing(spacing);
 	probeDefinition->setClipRect_p(this->getBoundingBox());
 	probeDefinition->setSector(mSectorInfo->mDepths[0], mSectorInfo->mDepths[1], this->getWidth());

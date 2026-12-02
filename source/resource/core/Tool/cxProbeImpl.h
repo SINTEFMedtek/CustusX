@@ -65,6 +65,10 @@ public:
 	virtual void setTemporalCalibration(double val);
 	virtual void setSoundSpeedCompensationFactor(double val);
 	virtual void setProbeDefinition(ProbeDefinition probeDefinition);
+	/** The point the probe calibration is relative to, from the tool file (<calibration><probe_reference>).
+	 *  Applied to all the probe definitions of this probe, also those received later (CustusX#78) */
+	void setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE reference);
+	ProbeDefinition::CALIBRATION_REFERENCE getCalibrationReference() const;
 	virtual void setRTSource(VideoSourcePtr source);
 	virtual void removeRTSource(VideoSourcePtr source);
 
@@ -103,6 +107,7 @@ private:
 	double mSoundSpeedCompensationFactor;
 	bool mOverrideTemporalCalibration;
 	double mTemporalCalibration;
+	ProbeDefinition::CALIBRATION_REFERENCE mCalibrationReference;
 
 	ProbeXmlConfigParserPtr mXml; ///< the xml parser for the ultrasoundImageConfigs.xml
 	QString mConfigurationId; ///< The probe sector configuration matching the config id in ultrasoundImageConfigs.xml

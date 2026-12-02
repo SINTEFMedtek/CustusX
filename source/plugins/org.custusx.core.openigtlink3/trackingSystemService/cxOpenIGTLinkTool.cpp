@@ -46,7 +46,9 @@ OpenIGTLinkTool::OpenIGTLinkTool(ConfigurationFileParser::ToolStructure configFi
 		// See ProbeCalibsConfigs.xml
 		// PlusDeviceSet_OpenIGTLinkCommandsTest - needs to be the same as <USScanner><Name>
 		// ProbeToReference - needs to be the same as <USProbe><Name>
-		mProbe = ProbeImpl::New("ProbeToReference", "PlusDeviceSet_OpenIGTLinkCommandsTest");
+		ProbeImplPtr probe = ProbeImpl::New("ProbeToReference", "PlusDeviceSet_OpenIGTLinkCommandsTest");
+		probe->setCalibrationReference(ProbeDefinition::calibrationReferenceFromString(toolFileToolStructure->mProbeCalibrationReference));
+		mProbe = probe;
 		connect(mProbe.get(), SIGNAL(sectorChanged()), this, SIGNAL(toolProbeSector()));
 	}
 

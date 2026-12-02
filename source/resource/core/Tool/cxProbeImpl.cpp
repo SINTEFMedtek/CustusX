@@ -175,9 +175,23 @@ void ProbeImpl::setProbeDefinition(ProbeDefinition probeDefinition)
 {
 	if (probeDefinition.getUid().isEmpty())
 		probeDefinition.setUid(mActiveUid);
+	probeDefinition.setCalibrationReference(mCalibrationReference);
 
 	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;
 	emit sectorChanged();
+}
+
+void ProbeImpl::setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE reference)
+{
+	mCalibrationReference = reference;
+	for (std::map<QString, ProbeDefinition>::iterator iter=mProbeDefinition.begin(); iter!=mProbeDefinition.end(); ++iter)
+		iter->second.setCalibrationReference(mCalibrationReference);
+	emit sectorChanged();
+}
+
+ProbeDefinition::CALIBRATION_REFERENCE ProbeImpl::getCalibrationReference() const
+{
+	return mCalibrationReference;
 }
 
 void ProbeImpl::setRTSource(VideoSourcePtr source)
@@ -298,7 +312,8 @@ ProbeImpl::ProbeImpl(QString instrumentUid, QString scannerUid) :
 		mScannerUid(scannerUid),
 		mSoundSpeedCompensationFactor(1.0),
 		mOverrideTemporalCalibration(false),
-		mTemporalCalibration(0.0)
+		mTemporalCalibration(0.0),
+		mCalibrationReference(ProbeDefinition::crSECTOR_ORIGIN)
 {
 	ProbeDefinition probeDefinition;
 	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;

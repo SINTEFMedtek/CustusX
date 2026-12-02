@@ -173,6 +173,13 @@ void ReconstructPreprocessor::flipProbeDefinitionLaterally()
 
 	sector.setOrigin_p(origin_p);
 	sector.setClipRect_p(clipRect_p);
+	// A received array center moves with the origin (otherwise it is computed from it)
+	if (sector.hasArrayCenter_p())
+	{
+		Vector3D arrayCenter_p = sector.getArrayCenter_p();
+		arrayCenter_p[0] = lastColumn - arrayCenter_p[0];
+		sector.setArrayCenter_p(arrayCenter_p);
+	}
 	mFileData.mProbeDefinition.setData(sector);
 }
 
@@ -198,6 +205,14 @@ void ReconstructPreprocessor::cropInputData()
 
 	sector.setClipRect_p(clipRect_p);
 	sector.setOrigin_p(origin_p);
+	// A received array center moves with the origin (otherwise it is computed from it)
+	if (sector.hasArrayCenter_p())
+	{
+		Vector3D arrayCenter_p = sector.getArrayCenter_p();
+		for (unsigned i=0; i<3; ++i)
+			arrayCenter_p[i] -= shift[i];
+		sector.setArrayCenter_p(arrayCenter_p);
+	}
 	sector.setSize(QSize(size[0], size[1]));
 	mFileData.mProbeDefinition.setData(sector);
 }

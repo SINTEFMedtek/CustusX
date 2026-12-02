@@ -204,6 +204,10 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 
 		ThreadResult result = createThreadResultObject(deviceName, cximage);
 
+		// Optional, so not in igtlioLabels, which warns when one is missing (CustusX#78)
+		if(receivedDevice->GetMetaDataElement(CX_KEY_ARRAY_CENTER, metaDataValue))
+			result.probeDefinitionFromStringMessages->parseValue(CX_KEY_ARRAY_CENTER, metaDataValue.c_str());
+
 		for (int i = 0; i < igtlioLabels.size(); ++i)
 		{
 			metaLabel = igtlioLabels[i].toStdString();

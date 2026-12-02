@@ -49,8 +49,10 @@ ToolUsingNDI::ToolUsingNDI(NdiToolPtr ndiTool) :
 
 	if (getToolFileToolStructure()->mIsProbe)
 	{
-		mProbe = ProbeImpl::New(getToolFileToolStructure()->mInstrumentId,
+		ProbeImplPtr probe = ProbeImpl::New(getToolFileToolStructure()->mInstrumentId,
 								getToolFileToolStructure()->mInstrumentScannerId);
+		probe->setCalibrationReference(ProbeDefinition::calibrationReferenceFromString(getToolFileToolStructure()->mProbeCalibrationReference));
+		mProbe = probe;
 		connect(mProbe.get(), SIGNAL(sectorChanged()), this, SIGNAL(toolProbeSector()));
 	}
 }

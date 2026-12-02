@@ -38,18 +38,23 @@ namespace cx
  *
  *  Sector probe:
  *
- *                    *   -------------- origin of t space
- *                  '   '
+ *                    *   -------------- origin (origin_p): origin of t space with calibrationReference
+ *                  '   '                sectorOrigin (the default)
  *                '       '
  *              '           '
  *            '  '         '  '
- *          '      ' ' ' '      '  ----- depth start
- *        '                       '
+ *          '      ' '#' '      '  ----- depth start. # = array center (arrayCenter_p): origin of t space
+ *        '                       '      with calibrationReference arrayCenter, like the linear probe
  *      '                           '
  *        ' ' '               ' ' '
  *              ' ' ' ' ' ' '  --------- depth end
  *
  *             width in radians
+ *
+ *  Calibrating to the array center (CustusX#78): on some scanners (BK) the sector origin moves when the
+ *  sector width changes, while the array center stays put, so a calibration relative to the origin only
+ *  holds for one width. The array center is received (ArrayCenter metadata) or computed as depth start
+ *  below the origin. origin_p is always the sector origin, also with calibrationReference arrayCenter.
  *
  *
  * Linear probe:
@@ -73,7 +78,7 @@ namespace cx
  *       |
  *       | ' ' ' ' ' ' ' ' ' ' '
  *      y. '                   '  spacing in mm
- *         '    y<--t@         '  @ = point called origin: calibration center = origin of t (tool) space.
+ *         '    y<--t@         '  @ = calibration center = origin of t (tool) space: the origin, or the array center (CALIBRATION_REFERENCE).
  *         '         |         '  (See also sscTool.h for definition of t space)
  *      y^ '        z.         '
  *       | '                   '
@@ -108,6 +113,17 @@ public:
 				};
 
 public:
+	/** The point in the image that is the origin of the probe tool space t, which the probe calibration
+	 *  (sMt) is relative to. CustusX#78
+	 *  - crSECTOR_ORIGIN: the origin of the sector (origin_p), as before. The default.
+	 *  - crARRAY_CENTER: the center of the transducer array (arrayCenter_p), the top of the sector on its
+	 *    center line. Use it for scanners where the sector origin moves when the sector width changes
+	 *    (e.g. BK, see bkinterface#37), so that the calibration holds for all widths and depths.
+	 */
+	enum CALIBRATION_REFERENCE { crSECTOR_ORIGIN=0, crARRAY_CENTER=1 };
+	static QString calibrationReferenceToString(CALIBRATION_REFERENCE reference);
+	static CALIBRATION_REFERENCE calibrationReferenceFromString(QString text, bool* ok = nullptr);
+
 	ProbeDefinition(TYPE type = tNONE);
 	void addXml(QDomNode dataNode) const;
 	void parseXml(QDomNode dataNode);
@@ -132,6 +148,16 @@ public:
     double getSoundSpeedCompensationFactor() const;
 
 	Vector3D getOrigin_u() const; ///< probe origin in image space u. (lower-left corner origin)
+	Vector3D getCalibrationReference_u() const; ///< origin of the probe tool space t in image space u: the sector origin or the array center (see CALIBRATION_REFERENCE)
+	CALIBRATION_REFERENCE getCalibrationReference() const;
+	void setCalibrationReference(CALIBRATION_REFERENCE reference);
+	/** The center of the transducer array in pixels (upper-left corner origin), as received (ArrayCenter
+	 *  OpenIGTLink metadata) or recorded. If it isn't set: the top of the sector on its center line, depthStart
+	 *  below origin_p. origin_p is still the sector origin. */
+	Vector3D getArrayCenter_p() const;
+	bool hasArrayCenter_p() const; ///< Set, not computed from origin_p and depthStart
+	void setArrayCenter_p(Vector3D arrayCenter_p);
+	void clearArrayCenter_p(); ///< Compute it from origin_p and depthStart again
 	DoubleBoundingBox3D getClipRect_u() const; ///< sector clipping rect in image space u. (lower-left corner origin)
 
 	Vector3D getOrigin_p() const;
@@ -162,6 +188,9 @@ private:
 
 	//ProbeImageData variables
 	Vector3D mOrigin_p; ///< probe origin in space p, measured in pixels. (upper-left corner origin)
+	Vector3D mArrayCenter_p; ///< center of the transducer array in space p, if mHasArrayCenter_p
+	bool mHasArrayCenter_p;
+	CALIBRATION_REFERENCE mCalibrationReference;
 	Vector3D mSpacing;//(_p)
 	DoubleBoundingBox3D mClipRect_p; ///< sector clipping rect, in addition to the standard sector definition. The probe sector is the intersection of the sector definition and the clip rect.
 	QSize mSize;//_p

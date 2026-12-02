@@ -20,7 +20,8 @@ The probe sector geometry is defined by the following properties:
 | Name            | Description
 | --------------- |-----------------------------
 | Type            | sector or linear.
-| Origin          | Position of geometry origin in the US image. This is always the origin of the [tool space t](\ref coordinate_systems).
+| Origin          | Position of geometry origin in the US image (`origin_p`). By default the origin of the [tool space t](\ref coordinate_systems).
+| Array Center    | Center of the transducer array in the US image (`arrayCenter_p`): the top of the sector on its center line, Depth Start from the origin. Received from the scanner (`ArrayCenter` OpenIGTLink metadata), or else computed from the origin and Depth Start. The origin of tool space t when the probe is calibrated to the array center, see \ref cx_us_probe_calibration_reference.
 | Width           | Angle for sector, mm for linear.
 | Depth Start/End | Defining the extent of the sector either radially from the origin (sector) or along the tool z axis (linear). For sector probes the Depth Start is zero, and nonzero for curvilinear probes.
 | Clip Rectangle  | An additional constraint that can be added in the case that some parts of the sector is obfuscated by other information on the US scanner.
@@ -29,6 +30,33 @@ The two images show the probe definitions for linear and sector/curvilinear prob
 
 \image html cx_coordinate_systems/cx_coords_us_probe_linear.png "Linear US Probe"
 \image html cx_coordinate_systems/cx_coords_us_probe_sector.png "Sector and Curvilinear US Probe"
+
+Calibration reference point {#cx_us_probe_calibration_reference}
+-----------------------------------------------------------
+The probe calibration `sMt` is relative to the origin of tool space t, which is one of these points in the image:
+
+- `sectorOrigin` (default): the sector origin. For linear probes it is also the center of the array.
+- `arrayCenter`: the center of the transducer array, also for sector probes.
+
+\image html cx_coordinate_systems/cx_coords_us_probe_sector_array_center.png "Sector probe calibrated to the array center"
+
+Use `arrayCenter` for scanners where the sector origin moves when the sector width changes, such as BK with
+bkinterface: from 47 mm to 23 mm above the image between 80% and 180% width for the I14C5T, while the array
+stays put. A calibration relative to the sector origin then only holds for the width it was made at.
+Set it in the \ref cx_tool_file, next to the calibration file:
+
+\verbatim
+  <calibration>
+    <cal_file>BK_I14C5T.cal</cal_file>
+    <probe_reference>arrayCenter</probe_reference>
+  </calibration>
+\endverbatim
+
+The probe definitions in US acquisitions store the point (`calibrationReference` and `arrayCenter_p`), so
+reconstructions use the same one. `origin_p` is always the sector origin.
+
+To change an existing calibration from `sectorOrigin` to `arrayCenter`, move it by the Depth Start of the
+sector width it was made at, along the tool z axis, or calibrate again.
 
 Probe Calibration Configuration File {#cx_probe_config_file}
 -----------------------------------------------------------
