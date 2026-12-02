@@ -795,6 +795,19 @@ TEST_CASE("ImportWidget: the Fraxinus dialog closes by itself when the automatic
 	CHECK(image->getDicomImageInfo().imageType.contains("ORIGINAL"));
 }
 
+TEST_CASE("ImportWidget: the Fraxinus import chooses by itself only for one CT, or one PET with two CTs", "[unit][org.custusx.core.filemanager]")
+{
+	cx::ImagePtr ct1 = createSeries("1.2.840.20.1", "CT 1", cx::imCT, 40, "frame1");
+	cx::ImagePtr ct2 = createSeries("1.2.840.20.2", "CT 2", cx::imCT, 40, "frame2");
+	cx::ImagePtr ct3 = createSeries("1.2.840.20.3", "CT 3", cx::imCT, 60, "frame3");
+	cx::ImagePtr pet = createSeries("1.2.840.20.4", "PET", cx::imPET, 40, "frame2");
+	CHECK(cx::ImportWidget::isUnambiguousCtPet({ct1}));
+	CHECK(cx::ImportWidget::isUnambiguousCtPet({ct1, ct2, pet}));
+	CHECK_FALSE(cx::ImportWidget::isUnambiguousCtPet({ct1, ct2}));
+	CHECK_FALSE(cx::ImportWidget::isUnambiguousCtPet({ct1, ct2, ct3, pet}));
+	CHECK_FALSE(cx::ImportWidget::isUnambiguousCtPet({pet}));
+}
+
 TEST_CASE("ImportDataTypeWidget: the type suggested by an import action doesn't replace a type from DICOM", "[unit][org.custusx.core.filemanager]")
 {
 	cx::ImagePtr pet = createSeries("1.2.840.10.1", "PET", cx::imPET, 40, "petframe");

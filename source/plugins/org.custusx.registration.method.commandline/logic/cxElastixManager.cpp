@@ -182,8 +182,10 @@ void ElastixManager::postponedRegistration()
 
 	DataPtr movingData = mServices->registration()->getMovingData();
 
-	//Need to temporarily remove parents from deformImage, and the nonlinear copy of deformImage to prevent parents and children to be moved
-	QString parentSpace = removeParent(deformImage);
+	//Put deformImage temporarily under the fixed data, and remove the parent of its nonlinear copy, so only deformImage is moved and no new frame is made
+	QString parentSpace = deformImage->getParentSpace();
+	DataPtr fixedData = mServices->registration()->getFixedData();
+	setParent(deformImage, fixedData ? fixedData->getUid() : QString());
 	QString parentSpaceNl = removeParent(mLastNonLonearImage);
 
 	mServices->registration()->setMovingData(deformImage);

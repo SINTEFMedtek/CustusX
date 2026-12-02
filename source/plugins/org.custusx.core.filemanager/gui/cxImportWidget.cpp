@@ -667,6 +667,7 @@ bool ImportWidget::tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget)
 	bool hasPet = patient->getImage(imCT, istPET_CT) || patient->getImage(imPET, istPET);
 
 	std::vector<DataPtr> chosen;
+	allImages = allImages && ImportWidget::isUnambiguousCtPet(datas);
 	if (allImages && (choice.pet < 0) && (choice.thoraxCt >= 0) && !hasThoraxCt)
 	{
 		this->setImageType(datas[choice.thoraxCt], imCT, istTHORAX_CT, chosen);
@@ -682,6 +683,21 @@ bool ImportWidget::tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget)
 		widget->setData(chosen);
 	}
 	return !chosen.empty();
+}
+
+bool ImportWidget::isUnambiguousCtPet(const std::vector<DataPtr>& datas)
+{
+	int cts = 0;
+	int pets = 0;
+	for (const DataPtr& data : datas)
+	{
+		ImagePtr image = std::dynamic_pointer_cast<Image>(data);
+		cts += (image && (image->getModality() == imCT)) ? 1 : 0;
+		pets += (image && (image->getModality() == imPET)) ? 1 : 0;
+	}
+	bool oneCt = (cts == 1) && (pets == 0);
+	bool petExam = (cts == 2) && (pets == 1);
+	return (int(datas.size()) == cts + pets) && (oneCt || petExam);
 }
 
 void ImportWidget::setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen)
