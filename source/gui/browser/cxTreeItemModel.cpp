@@ -12,6 +12,7 @@
 #include "cxViewGroupData.h"
 #include "cxTypeConversions.h"
 #include "cxTreeRepository.h"
+#include "cxBrowserShortcuts.h"
 #include "cxLogger.h"
 #include <QVariant>
 #include "cxStringListProperty.h"
@@ -239,7 +240,7 @@ QVariant TreeItemModel::data(const QModelIndex& index, int role) const
 				if (color.canConvert<QColor>())
 				{
 					QColor oldColor = color.value<QColor>().toHsv();
-					QColor newColor = this->adjustColorToContrastWithWhite(oldColor);
+					QColor newColor = BrowserShortcuts::readableOnWhite(oldColor);
 					return newColor;
 				}
 			}
@@ -428,31 +429,6 @@ QIcon TreeItemModel::getColorIcon(QColor color) const
 	painter.drawRoundedRect(image.rect(), 75, 75, Qt::RelativeSize);
 	return QIcon(QPixmap::fromImage(image));
 }
-
-QColor TreeItemModel::adjustColorToContrastWithWhite(QColor color) const
-{
-	// use some tricks in HSV space to get contrasting colors while
-	// keeping the original color as much as possible.
-	// for colors: strengthen the saturation: s' = s+(1-s)/2
-	// for for grayscale: lower value, or give up for whites:
-	//           if s<0.1: v = max(0.7, v)
-	double h = color.hueF();
-	double s = color.hsvSaturationF();
-	double v = color.valueF();
-
-	double isChromatic = s > 0.1; // our definition
-	if (isChromatic)
-	{
-		s = s+(1.0-s)/2;
-	}
-	else
-	{
-		v = std::min(0.6, v);
-	}
-
-	return QColor::fromHsvF(h,s,v);
-}
-
 
 }//end namespace cx
 

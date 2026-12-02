@@ -525,3 +525,28 @@ TEST_CASE("Navigation: data shown in a view group moves the tool only if the too
 	navigation.centerToDataInViewGroupIfToolOutside(group);
 	CHECK((getToolPosition(fixture.mServices) - center_r).norm() < 0.01);
 }
+
+TEST_CASE("BrowserShortcuts: light colors are darkened to be read on white, keeping their hue", "[unit][gui]")
+{
+	QColor yellow = cx::BrowserShortcuts::readableOnWhite(QColor("yellow"));
+	CHECK(cx::BrowserShortcuts::getLuminance(yellow) <= 0.18);
+	CHECK(std::abs(yellow.hsvHueF() - QColor("yellow").hsvHueF()) < 0.01);
+	QColor pink = cx::BrowserShortcuts::readableOnWhite(QColor(250, 200, 200));
+	CHECK(cx::BrowserShortcuts::getLuminance(pink) <= 0.18);
+	CHECK(cx::BrowserShortcuts::readableOnWhite(QColor("darkblue")) == QColor("darkblue"));
+}
+
+TEST_CASE("Browser: data registered together are listed under a registration frame", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::ImagePtr image = cxtest::Utilities::create3DImage();
+	fixture.mServices->patient()->insertData(image);
+	image->get_rMd_History()->setParentSpace("frame_3");
+	cx::TreeRepositoryPtr repo = cx::TreeRepository::create(cx::XmlOptionFile(), fixture.mServices);
+	repo->update();
+	cx::TreeNodePtr frame = repo->getNode(cx::CoordinateSystem(cx::csDATA, "frame_3").toString());
+	REQUIRE(frame);
+	CHECK(frame->getName() == "Registered together");
+}
