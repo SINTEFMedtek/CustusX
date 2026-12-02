@@ -38,6 +38,7 @@ public:
 
 private:
 	QString getDescription() const;
+	bool isRegistrationFrame() const; ///< A space a registration made for data registered together, like frame_3
 	QString getDataInSpace() const;
 	CoordinateSystem mSpace;
 };

@@ -88,7 +88,6 @@ private:
   void fillModelTreeFromViewManager(TreeNodePtr root);
   QIcon getColorIcon(QColor color) const;
   QVariant getToolTip(TreeNode* item, int column) const;
-  QColor adjustColorToContrastWithWhite(QColor color) const;
   QVariant getHeaderText(int section) const;
   void createShowColumnsProperty(QStringList defaultColumns);
   void onShowColumnsChanged();
