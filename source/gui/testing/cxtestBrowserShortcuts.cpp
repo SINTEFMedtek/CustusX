@@ -37,6 +37,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxViewService.h"
 #include "cxViewGroupData.h"
 #include "cxStringListProperty.h"
+#include "cxNavigation.h"
+#include "cxTrackingService.h"
+#include "cxTool.h"
 
 namespace cxtest
 {
@@ -489,4 +492,36 @@ TEST_CASE("BrowserShortcuts: the views are centered on data shown in an empty vi
 	CHECK(cx::BrowserShortcuts::shouldFocusViewGroup(true, true));
 	CHECK_FALSE(cx::BrowserShortcuts::shouldFocusViewGroup(true, false));
 	CHECK_FALSE(cx::BrowserShortcuts::shouldFocusViewGroup(false, true));
+}
+
+namespace
+{
+cx::Vector3D getToolPosition(cx::VisServicesPtr services)
+{
+	cx::ToolPtr tool = services->tracking()->getActiveTool();
+	return services->patient()->get_rMpr().coord(tool->get_prMt().coord(cx::Vector3D(0, 0, tool->getTooltipOffset())));
+}
+}
+
+TEST_CASE("Navigation: data shown in a view group moves the tool only if the tool is outside the data", "[integration][gui]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::ImagePtr image = cxtest::Utilities::create3DImage();
+	fixture.mServices->patient()->insertData(image);
+	cx::ViewGroupDataPtr group = fixture.mServices->view()->getGroup(2);
+	REQUIRE(group);
+	group->setProperties(image->getUid(), cx::DataViewProperties::createDefault());
+	cx::Vector3D center_r = image->get_rMd().coord(image->boundingBox().center());
+	cx::Navigation navigation(fixture.mServices);
+
+	cx::Vector3D inside_r = center_r + cx::Vector3D(1, 1, 1);
+	navigation.centerToPosition(inside_r);
+	navigation.centerToDataInViewGroupIfToolOutside(group);
+	CHECK((getToolPosition(fixture.mServices) - inside_r).norm() < 0.01);
+
+	navigation.centerToPosition(center_r + cx::Vector3D(1000, 0, 0));
+	navigation.centerToDataInViewGroupIfToolOutside(group);
+	CHECK((getToolPosition(fixture.mServices) - center_r).norm() < 0.01);
 }

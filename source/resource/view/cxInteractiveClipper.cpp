@@ -62,6 +62,7 @@ void InteractiveClipper::addXml(QDomNode& dataNode)
 	elem.setAttribute("plane", plane);
 	elem.setAttribute("invert", this->getInvertPlane());
 	elem.setAttribute("uids", this->getDataUids());
+	elem.setAttribute("use", this->getUseClipper());
 	}
 
 void InteractiveClipper::parseXml(QDomNode dataNode)
@@ -74,6 +75,7 @@ void InteractiveClipper::parseXml(QDomNode dataNode)
 	this->setSlicePlane(newPlane);
 	this->invertPlane(elem.attribute("invert", QString::number(this->getInvertPlane())).toInt());
 	this->setDataUids(elem.attribute("uids", this->getDataUids()));
+	this->useClipper(elem.attribute("use", QString::number(this->getUseClipper())).toInt());
 }
 
 QString InteractiveClipper::getDataUids()

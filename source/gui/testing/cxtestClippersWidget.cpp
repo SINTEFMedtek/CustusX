@@ -20,6 +20,12 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxtestSessionStorageTestFixture.h"
 #include "cxLogicManager.h"
 #include "cxViewService.h"
+#include "cxInteractiveClipper.h"
+#include "cxtestUtilities.h"
+#include "cxPatientModelService.h"
+#include "cxImage.h"
+#include <QCheckBox>
+#include <QDomDocument>
 
 namespace cxtest
 {
@@ -205,5 +211,51 @@ TEST_CASE("ClippersWidget: New patient gets default clippers", "[unit][gui][widg
 //	CHECK(range.size() == 7);
 //	CHECK(newClipperName == mClipperSelector->getValue());
 //}
+
+TEST_CASE("ManageClippersWidget: a clipper in use is selected, marked, and can be turned off", "[integration][gui][widget][clip]")
+{
+	cxtest::SessionStorageTestFixture storage;
+	storage.createSessions();
+	storage.loadSession1();
+	cx::ImagePtr image = cxtest::Utilities::create3DImage();
+	storage.mServices->patient()->insertData(image);
+	cx::ClippersPtr clippers = storage.mServices->view()->getClippers();
+	cx::InteractiveClipperPtr any = clippers->getClipper("Any");
+	any->useClipper(true);
+	any->addData(image);
+
+	ManageClippersWidgetFixture widget(storage.mServices);
+	CHECK(widget.getClipperSelector()->getValue() == "Any");
+	CHECK(widget.getCurrentClipper() == any);
+	CHECK(widget.getClipperSelector()->convertInternal2Display("Any") == "Any (in use)");
+
+	QCheckBox* enable = nullptr;
+	for (QCheckBox* box : widget.findChildren<QCheckBox*>())
+	{
+		enable = (box->text() == "Enable") ? box : enable;
+	}
+	REQUIRE(enable);
+	enable->setChecked(false);
+	CHECK_FALSE(any->getUseClipper());
+	CHECK(widget.getClipperSelector()->convertInternal2Display("Any") == "Any");
+	any->removeData(image);
+}
+
+TEST_CASE("InteractiveClipper: whether the clipper is used is saved", "[integration][gui][clip]")
+{
+	cxtest::SessionStorageTestFixture storage;
+	storage.createSessions();
+	storage.loadSession1();
+	cx::InteractiveClipperPtr saved(new cx::InteractiveClipper(storage.mServices));
+	saved->useClipper(false);
+	QDomDocument document;
+	QDomElement element = document.createElement("clipper");
+	saved->addXml(element);
+
+	cx::InteractiveClipperPtr loaded(new cx::InteractiveClipper(storage.mServices));
+	REQUIRE(loaded->getUseClipper());
+	loaded->parseXml(element);
+	CHECK_FALSE(loaded->getUseClipper());
+}
 
 }//cxtest
