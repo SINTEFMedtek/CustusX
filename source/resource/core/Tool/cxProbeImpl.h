@@ -65,6 +65,7 @@ public:
 	virtual void setTemporalCalibration(double val);
 	virtual void setSoundSpeedCompensationFactor(double val);
 	virtual void setProbeDefinition(ProbeDefinition probeDefinition);
+	virtual void setRecordedProbeDefinition(ProbeDefinition probeDefinition);
 	/** The point the probe calibration is relative to, from the tool file (<calibration><probe_reference>).
 	 *  Applied to all the probe definitions of this probe, also those received later (CustusX#78) */
 	void setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE reference);

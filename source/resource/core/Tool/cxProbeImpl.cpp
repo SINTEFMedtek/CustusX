@@ -181,6 +181,15 @@ void ProbeImpl::setProbeDefinition(ProbeDefinition probeDefinition)
 	emit sectorChanged();
 }
 
+void ProbeImpl::setRecordedProbeDefinition(ProbeDefinition probeDefinition)
+{
+	if (probeDefinition.getUid().isEmpty())
+		probeDefinition.setUid(mActiveUid);
+	// Not this probe's calibration reference: the one the recording was made with
+	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;
+	emit sectorChanged();
+}
+
 void ProbeImpl::setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE reference)
 {
 	mCalibrationReference = reference;

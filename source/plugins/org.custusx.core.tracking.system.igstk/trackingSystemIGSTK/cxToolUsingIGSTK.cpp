@@ -85,9 +85,15 @@ QString ToolUsingIGSTK::getName() const
 
 double ToolUsingIGSTK::getTooltipOffset() const
 {
-	if(this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
-		return this->getProbe()->getProbeDefinition().getDepthStart();
-	return ToolImpl::getTooltipOffset();
+	double retval = ToolImpl::getTooltipOffset();
+	if (this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
+	{
+		// The array face, from the origin of t space: depthStart, or 0 for a probe calibrated to the array
+		// center (CustusX#78)
+		ProbeDefinition definition = this->getProbe()->getProbeDefinition();
+		retval = definition.getDepthStart() - definition.getCalibrationReferenceDepth();
+	}
+	return retval;
 }
 
 void ToolUsingIGSTK::setTooltipOffset(double val)

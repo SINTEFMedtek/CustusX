@@ -122,3 +122,19 @@ TEST_CASE_METHOD(cxtest::ProbeFixture, "Probe: Set active stream", "[unit][servi
 	CHECK(mProbe->getProbeDefinition().getUid().compare(streamName) == 0);
 }
 
+
+TEST_CASE_METHOD(cxtest::ProbeFixture, "Probe: live probe definitions get the tool's calibration reference, recorded ones keep theirs", "[unit][service][tracking][org.custus.core.tracking]")
+{
+	// CustusX#78: a tool calibrated to the array center
+	mProbe->setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);
+	CHECK(mProbe->getProbeDefinition().getCalibrationReference() == cx::ProbeDefinition::crARRAY_CENTER);
+
+	cx::ProbeDefinition definition(cx::ProbeDefinition::tSECTOR);
+	definition.setUid("stream");
+	mProbe->setProbeDefinition(definition);
+	CHECK(mProbe->getProbeDefinition("stream").getCalibrationReference() == cx::ProbeDefinition::crARRAY_CENTER);
+
+	// A recording made while the tool was calibrated to the sector origin: its positions are relative to that
+	mProbe->setRecordedProbeDefinition(definition);
+	CHECK(mProbe->getProbeDefinition("stream").getCalibrationReference() == cx::ProbeDefinition::crSECTOR_ORIGIN);
+}

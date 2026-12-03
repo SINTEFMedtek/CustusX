@@ -88,11 +88,15 @@ QString ToolUsingNDI::getName() const
 
 double ToolUsingNDI::getTooltipOffset() const
 {
+	double retval = ToolImpl::getTooltipOffset();
 	if (this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
 	{
-		return this->getProbe()->getProbeDefinition().getDepthStart();
+		// The array face, from the origin of t space: depthStart, or 0 for a probe calibrated to the array
+		// center (CustusX#78)
+		ProbeDefinition definition = this->getProbe()->getProbeDefinition();
+		retval = definition.getDepthStart() - definition.getCalibrationReferenceDepth();
 	}
-	return ToolImpl::getTooltipOffset();
+	return retval;
 }
 
 void ToolUsingNDI::setTooltipOffset(double val)

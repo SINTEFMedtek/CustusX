@@ -281,6 +281,14 @@ ProbeDefinition::CALIBRATION_REFERENCE ProbeDefinition::getCalibrationReference(
 	return mCalibrationReference;
 }
 
+double ProbeDefinition::getCalibrationReferenceDepth() const
+{
+	double retval = 0;
+	if (mCalibrationReference == crARRAY_CENTER && mSpacing[1] > 0)
+		retval = (this->getArrayCenter_p()[1] - mOrigin_p[1]) * mSpacing[1];
+	return retval;
+}
+
 void ProbeDefinition::setCalibrationReference(CALIBRATION_REFERENCE reference)
 {
 	mCalibrationReference = reference;

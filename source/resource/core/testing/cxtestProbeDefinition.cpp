@@ -321,4 +321,16 @@ TEST_CASE("ProbeDefinition: xml with the array radius", "[unit][resource][core][
 	CHECK(parse(toXml(definition)).getArrayRadius() == 0);
 }
 
+TEST_CASE("ProbeDefinition: depths from the origin of t space", "[unit][resource][core][ProbeDefinition]")
+{
+	// The tool tip (the array face) and the sector center are depths from the origin, minus where t space starts
+	cx::ProbeDefinition definition = createBKSector(46.975, 1.0);
+	CHECK(definition.getCalibrationReferenceDepth() == 0);
+	definition.setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);
+	CHECK(cx::similar(definition.getCalibrationReferenceDepth(), definition.getDepthStart()));
+	// A received array center
+	definition.setArrayCenter_p(definition.getOrigin_p() + cx::Vector3D(0, 40.0 / definition.getSpacing()[1], 0));
+	CHECK(cx::similar(definition.getCalibrationReferenceDepth(), 40.0));
+}
+
 }

@@ -186,7 +186,8 @@ Transform3D CXVBcameraPath::moveToolPositionToAirwayWall(Transform3D prMt)
 
 	ProbeDefinition probeDefinition = USprobe->getProbeDefinition();
 	int index = (int) (mPositionPercentage * (mRoutePositions.size() - 1));
-	double probeOffset = probeDefinition.getDepthStart();
+	// The array face, from the origin of t space (CustusX#78)
+	double probeOffset = probeDefinition.getDepthStart() - probeDefinition.getCalibrationReferenceDepth();
 	int distanceToWall = mRadius[index] - probeOffset;
 	Transform3D tMw = Transform3D::Identity();
 	tMw.matrix().col(3).head(3) = Vector3D(0, 0, 1) * distanceToWall;

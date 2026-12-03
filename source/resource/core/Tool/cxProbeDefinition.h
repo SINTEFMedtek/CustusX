@@ -154,6 +154,10 @@ public:
 	Vector3D getOrigin_u() const; ///< probe origin in image space u. (lower-left corner origin)
 	Vector3D getCalibrationReference_u() const; ///< origin of the probe tool space t in image space u: the sector origin or the array center (see CALIBRATION_REFERENCE)
 	CALIBRATION_REFERENCE getCalibrationReference() const;
+	/** Distance from the origin to the origin of t space (the calibration reference) along the probe axis: 0 for
+	 *  sectorOrigin, depthStart for arrayCenter. Subtract it from depths, which are from the origin, to get
+	 *  positions along the z axis of t space, e.g. the tool tip (the array face) and the sector center */
+	double getCalibrationReferenceDepth() const;
 	void setCalibrationReference(CALIBRATION_REFERENCE reference);
 	/** The center of the transducer array in pixels (upper-left corner origin), as received (ArrayCenter
 	 *  OpenIGTLink metadata) or recorded. If it isn't set: the top of the sector on its center line, depthStart

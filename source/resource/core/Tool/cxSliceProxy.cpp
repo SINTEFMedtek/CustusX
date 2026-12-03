@@ -114,7 +114,8 @@ void SliceProxy::updateProbe()
 	if (probe && probe->getProbeDefinition().getType() != ProbeDefinition::tNONE)
 	{
 		ProbeDefinition definition = probe->getProbeDefinition();
-		depth_mm = (definition.getDepthStart() + definition.getDepthEnd()) / 2.0;
+		// From the origin of t space, which is the array center for a probe calibrated to it (CustusX#78)
+		depth_mm = (definition.getDepthStart() + definition.getDepthEnd()) / 2.0 - definition.getCalibrationReferenceDepth();
 	}
 	mCutplane->setProbeSectorCenterDepth(depth_mm);
 }
