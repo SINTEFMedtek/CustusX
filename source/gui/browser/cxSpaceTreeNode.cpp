@@ -9,7 +9,7 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxSpaceTreeNode.h"
-#include <QRegExp>
+#include <QRegularExpression>
 #include "cxLogger.h"
 #include "cxTreeRepository.h"
 #include <QIcon>
@@ -109,7 +109,7 @@ std::shared_ptr<QWidget> SpaceTreeNode::createPropertiesWidget() const
 
 bool SpaceTreeNode::isRegistrationFrame() const
 {
-	return (mSpace.mId == csDATA) && QRegExp("frame_\\d+").exactMatch(mSpace.mRefObject);
+	return (mSpace.mId == csDATA) && QRegularExpression("^frame_\\d+$").match(mSpace.mRefObject).hasMatch();
 }
 
 QString SpaceTreeNode::getDescription() const
