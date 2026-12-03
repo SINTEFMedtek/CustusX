@@ -118,9 +118,7 @@ Vector3D Navigation::getToolPosition_r() const
  */
 void Navigation::centerToTooltip()
 {
-	ToolPtr tool = mServices->tracking()->getActiveTool();
-	Vector3D p_pr = tool->get_prMt().coord(Vector3D(0, 0, tool->getTooltipOffset()));
-	Vector3D p_r = mServices->patient()->get_rMpr().coord(p_pr);
+	Vector3D p_r = this->getToolPosition_r();
 
 	this->centerToPosition(p_r);
 //	// set center to calculated position
