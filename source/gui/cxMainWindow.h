@@ -108,7 +108,7 @@ private:
 
 	void closeEvent(QCloseEvent *event);///< Save geometry and window state at close
 	bool offerToSaveSessionWithoutPatient(); ///< False if the user cancels quitting
-	QDockWidget* addAsDockWidget(QWidget* widget, QString groupname);
+	QDockWidget* addAsDockWidget(QWidget* widget, QString groupname, bool shownInMenu=true); ///< Not shown in the menus if the Browser has the same widget
 	void connectContextSensitiveHelpAction(QDockWidget* dockWidget);
 
 	//menus

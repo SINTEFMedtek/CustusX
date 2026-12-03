@@ -11,7 +11,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #ifndef CXTREEREPOSITORY_H
 #define CXTREEREPOSITORY_H
 
+#include "cxGuiExport.h"
 #include <vector>
+#include <functional>
+#include <map>
 #include <memory>
 #include <QString>
 #include <QObject>
@@ -20,6 +23,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxCoordinateSystemHelpers.h"
 #include "cxXmlOptionItem.h"
 #include "cxMetricUtilities.h"
+#include "cxBrowserConfig.h"
 #include "cxLogger.h"
 
 namespace cx
@@ -56,16 +60,28 @@ public:
 
 	void add(std::shared_ptr<QWidget> widget);
 
+	template<class WIDGET>
+	std::shared_ptr<QWidget> findOrCreate(std::function<WIDGET*()> create)
+	{
+		std::shared_ptr<WIDGET> retval = this->find<WIDGET>();
+		if (!retval)
+		{
+			retval.reset(create());
+			this->add(retval);
+		}
+		return retval;
+	}
+
 private:
 	typedef QPointer<QWidget> QWidgetPtr;
 	std::vector<std::shared_ptr<QWidget> > mWidgets;
 };
 
-class TreeRepository : public QObject
+class cxGui_EXPORT TreeRepository : public QObject
 {
 	Q_OBJECT
 public:
-	static TreeRepositoryPtr create(XmlOptionFile options, VisServicesPtr services);
+	static TreeRepositoryPtr create(XmlOptionFile options, VisServicesPtr services, BrowserConfig config = BrowserConfig());
 	~TreeRepository();
 
 	std::vector<TreeNodePtr> getNodes();
@@ -78,11 +94,12 @@ public:
 
 	WidgetTypeRepositoryPtr getWidgetTypeRepository();
 
-	QString getMode() const;
-	StringPropertyPtr getModeProperty() { return mModeProperty; }
 	QStringList getVisibleNodeTypes() const;
 	StringListPropertyPtr getVisibilityProperty() { return mVisibilityProperty; }
 	QStringList getAllNodeTypes() const;
+	const BrowserConfig& getConfig() const { return mConfig; }
+	bool isListed(DataPtr data) const; ///< Passes the data filter of the config
+	TreeNodePtr getDataGroupNode(DataPtr data); ///< The group node the data is listed in, if any
 
 public slots:
 	void update();
@@ -95,7 +112,6 @@ signals:
 
 private:
 	void createVisibilityProperty();
-	void createModeProperty();
 	void onChanged();
 
 	std::vector<TreeNodePtr> mNodes;
@@ -103,19 +119,23 @@ private:
 	bool mInvalid;
 	VisServicesPtr mServices;
 
-	StringPropertyPtr mModeProperty;
 	StringListPropertyPtr mVisibilityProperty;
 
 	XmlOptionFile mOptions;
 	WidgetTypeRepositoryPtr mWidgetTypeRepository;
+	BrowserConfig mConfig;
 
-	explicit TreeRepository(XmlOptionFile options, VisServicesPtr services);
+	explicit TreeRepository(XmlOptionFile options, VisServicesPtr services, BrowserConfig config);
 	void rebuild();
 	void insertTopNode();
 	void insertDataNode(DataPtr data);
 	void insertSpaceNode(CoordinateSystem space);
 	void insertToolNode(ToolPtr tool);
 	void insertGroupNode(QString groupname);
+	void insertWidgetNodes();
+	void insertDataGroupNode(DataPtr data);
+	void insertNonDataNodes();
+	std::vector<DataPtr> getSortedData(const std::map<QString, DataPtr>& source) const;
 	void appendNode(TreeNode* rawNode);
 	void startListen();
 	void stopListen();

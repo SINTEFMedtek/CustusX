@@ -114,6 +114,7 @@ public:
 	virtual CameraControlPtr getCameraControl();
 	virtual QActionGroup* getInteractorStyleActionGroup();
 	virtual void centerToImageCenterInActiveViewGroup();
+	virtual void setActiveViewGroup(int groupIdx);
 	virtual void addDefaultLayout(LayoutData layoutData);
 	virtual void enableContextMenuForViews(bool enable=true);
 

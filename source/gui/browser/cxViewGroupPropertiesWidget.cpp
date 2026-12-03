@@ -238,10 +238,6 @@ void ViewGroupPropertiesWidget::onToolChanged()
 	if(mToolSelector->isActiveToolSelected())
 		tool.reset();
 	
-	//if(tool)
-	//	CX_LOG_DEBUG() << "Changing controlling tool: " << tool->getName();
-	//else
-	//	CX_LOG_DEBUG() << "Clear controlling tool value. Active tool will be used";
 	
 	group->setControllingTool(tool);
 }

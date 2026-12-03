@@ -9,7 +9,14 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxDataTreeNode.h"
+#include "cxRegistrationTransform.h"
+#include <QRegularExpression>
+#include "cxTrackedStream.h"
+#include "cxTool.h"
+#include "cxStreamPropertiesWidget.h"
+#include "cxDataBasicInfoWidget.h"
 #include <memory>
+#include <set>
 #include "cxPatientModelService.h"
 #include "cxDefinitions.h"
 #include "cxData.h"
@@ -21,6 +28,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxViewGroupData.h"
 #include "cxVisServices.h"
 #include <QFont>
+#include "cxNavigation.h"
+#include "cxBrowserShortcuts.h"
 #include <QLabel>
 #include "cxMesh.h"
 #include "cxMeshInfoWidget.h"
@@ -36,16 +45,40 @@ namespace cx
 
 
 DataTreeNode::DataTreeNode(TreeRepositoryWeakPtr repo, DataPtr data) :
-	TreeNodeImpl(repo), mData(data)
+	TreeNodeImpl(repo), mData(data), mParentSpace(data->getParentSpace())
 {
-	// too expensive: this happens for every position change in some cases (metrics),
-	// while nothing is changed in the gui.
-//	connect(mData.get(), &Data::transformChanged, this, &TreeNode::changed);
+	// Not connected to Data::transformChanged: it fires on every position change for metrics.
+	connect(mData.get(), &Data::propertiesChanged, this, &TreeNode::changed);
+	connect(mData->get_rMd_History().get(), &RegistrationHistory::currentChanged, this, &DataTreeNode::onRegistrationChanged);
+	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
+	if (stream)
+	{
+		connect(stream.get(), &TrackedStream::streaming, this, &TreeNode::changed);
+		connect(stream.get(), &TrackedStream::newTool, this, &DataTreeNode::onStreamToolChanged);
+	}
+}
+
+void DataTreeNode::onStreamToolChanged()
+{
+	TreeRepositoryPtr repository = this->repo();
+	if (repository)
+	{
+		repository->invalidate();
+	}
+}
+
+void DataTreeNode::onRegistrationChanged()
+{
+	TreeRepositoryPtr repository = this->repo();
+	if (repository && (mData->getParentSpace() != mParentSpace))
+	{
+		mParentSpace = mData->getParentSpace();
+		repository->invalidate();
+	}
 }
 
 DataTreeNode::~DataTreeNode()
 {
-//	disconnect(mData.get(), &Data::transformChanged, this, &TreeNode::changed);
 }
 
 QString DataTreeNode::getUid() const
@@ -65,33 +98,57 @@ QString DataTreeNode::getType() const
 
 bool DataTreeNode::isVisibleNode() const
 {
-	QStringList visible = this->repo()->getVisibleNodeTypes();
-
-	bool hasData = visible.contains(this->getType());
-	if (!hasData)
-		return false;
-
-	if (std::dynamic_pointer_cast<Mesh>(mData) && !visible.contains("model"))
-		return false;
-	if (std::dynamic_pointer_cast<Image>(mData) && !visible.contains("image"))
-		return false;
-	if (std::dynamic_pointer_cast<DataMetric>(mData) && !visible.contains("metric"))
-		return false;
-
-	return true;
+	QString itemType = "data";
+	if (std::dynamic_pointer_cast<Mesh>(mData))
+	{
+		itemType = "model";
+	}
+	else if (std::dynamic_pointer_cast<Image>(mData))
+	{
+		itemType = "image";
+	}
+	else if (std::dynamic_pointer_cast<DataMetric>(mData))
+	{
+		itemType = "metric";
+	}
+	return this->repo()->getVisibleNodeTypes().contains(itemType) && this->repo()->isListed(mData);
 }
 
 TreeNodePtr DataTreeNode::getParent() const
 {
-	if (this->repo()->getMode()=="flat")
-		return this->repo()->getNodeForGroup("data");
+	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
+	ToolPtr probe = stream ? stream->getProbeTool() : ToolPtr();
+	TreeNodePtr retval = probe ? this->repo()->getNode(probe->getUid()) : TreeNodePtr();
+	bool inCycle = !retval && this->isInParentCycle();
+	if (!retval && !inCycle)
+	{
+		retval = this->repo()->getDataGroupNode(mData);
+	}
+	if (!retval && (mData->getParentSpace().isEmpty() || inCycle))
+	{
+		retval = this->repo()->getNode(CoordinateSystem(csREF).toString());
+	}
+	else if (!retval)
+	{
+		retval = this->repo()->getNode(mData->getParentSpace());
+		if (!retval)
+		{
+			retval = this->repo()->getNode(CoordinateSystem(csDATA, mData->getParentSpace()).toString());
+		}
+	}
+	return retval;
+}
 
-	if (mData->getParentSpace().isEmpty())
-		return this->repo()->getNode(CoordinateSystem(csREF).toString());
-	TreeNodePtr parent = this->repo()->getNode(mData->getParentSpace());
-	if (!parent)
-		parent = this->repo()->getNode(CoordinateSystem(csDATA, mData->getParentSpace()).toString());
-	return parent;
+bool DataTreeNode::isInParentCycle() const
+{
+	std::set<QString> visited;
+	DataPtr current = mData;
+	while (current && !visited.count(current->getUid()))
+	{
+		visited.insert(current->getUid());
+		current = this->getServices()->patient()->getData(current->getParentSpace());
+	}
+	return current && (current->getUid() == mData->getUid());
 }
 
 void DataTreeNode::activate()
@@ -116,23 +173,48 @@ QVariant DataTreeNode::getColor() const
 	if (mesh)
 		return mesh->getColor();
 	return QVariant();
-//	return QColor("black");
+}
+
+bool DataTreeNode::isColorEditable() const
+{
+	return std::dynamic_pointer_cast<DataMetric>(mData) || std::dynamic_pointer_cast<Mesh>(mData);
+}
+
+void DataTreeNode::setColor(QColor color)
+{
+	DataMetricPtr metric = std::dynamic_pointer_cast<DataMetric>(mData);
+	MeshPtr mesh = std::dynamic_pointer_cast<Mesh>(mData);
+	if (metric)
+	{
+		metric->setColor(color);
+	}
+	else if (mesh)
+	{
+		mesh->setColor(color);
+	}
 }
 
 QVariant DataTreeNode::getFont() const
 {
-	if (this->getServices()->patient()->getActiveData()->getActive()==mData)
+	QVariant retval;
+	QString sameType = QString("^%1$").arg(QRegularExpression::escape(mData->getType()));
+	if (this->getServices()->patient()->getActiveData()->getActiveUsingRegexp(sameType) == mData)
 	{
 		QFont font;
 		font.setBold(true);
-		return font;
+		retval = font;
 	}
-	return QVariant();
+	return retval;
 }
 
 bool DataTreeNode::isDefaultExpanded() const
 {
-	return (this->repo()->getMode()!="flat");
+	bool hasChildData = false;
+	for (const TreeNodePtr& child : this->getChildren())
+	{
+		hasChildData = hasChildData || (child->getType() == "data");
+	}
+	return hasChildData;
 }
 
 void DataTreeNode::remove()
@@ -148,15 +230,20 @@ QVariant DataTreeNode::getViewGroupVisibility(int index) const
 	if ((props.hasVolume3D() || props.hasSlice3D()) && props.hasSlice2D())
 		return Qt::CheckState(2);
 	return Qt::CheckState(1);
-//	return true;
 }
 
 void DataTreeNode::setViewGroupVisibility(int index, bool value)
 {
+	ViewGroupDataPtr group = this->getServices()->view()->getGroup(index);
+	bool wasEmpty = group->getData().empty();
 	if (value)
-		this->getServices()->view()->getGroup(index)->setProperties(mData->getUid(), DataViewProperties::createDefault());
+		group->setProperties(mData->getUid(), DataViewProperties::createDefault());
 	else
-		this->getServices()->view()->getGroup(index)->setProperties(mData->getUid(), DataViewProperties());
+		group->setProperties(mData->getUid(), DataViewProperties());
+	if (BrowserShortcuts::shouldFocusViewGroup(value, wasEmpty))
+	{
+		Navigation::focusViewGroup(this->getServices()->view(), index);
+	}
 }
 
 std::shared_ptr<QWidget> DataTreeNode::createPropertiesWidget() const
@@ -199,7 +286,20 @@ std::shared_ptr<QWidget> DataTreeNode::createPropertiesWidget() const
 		return widget;
 
 	}
-	return std::shared_ptr<QWidget>(new QLabel(QString("Data widget %1 ").arg(mData->getName())));
+	if (std::dynamic_pointer_cast<TrackedStream>(mData))
+	{
+		std::shared_ptr<StreamPropertiesWidget> widget = wrepo->find<StreamPropertiesWidget>();
+		if (!widget)
+		{
+			widget.reset(new StreamPropertiesWidget(this->getServices()->patient(), this->getServices()->view(), NULL));
+			wrepo->add(widget);
+		}
+		widget->setStream(mData->getUid());
+		return widget;
+	}
+	DataBasicInfoWidget* info = new DataBasicInfoWidget(this->getServices()->patient(), NULL);
+	info->setData(mData);
+	return std::shared_ptr<QWidget>(info);
 }
 
 
