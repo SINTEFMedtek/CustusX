@@ -98,7 +98,8 @@ void Navigation::centerToDataInViewGroup(ViewGroupDataPtr group, DataViewPropert
 void Navigation::centerToDataInViewGroupIfToolOutside(ViewGroupDataPtr group)
 {
 	std::vector<DataPtr> data = group ? group->getData(DataViewProperties::createFull()) : std::vector<DataPtr>();
-	bool toolInside = !data.empty() && findEnclosingBoundingBox(data).contains(this->getToolPosition_r());
+	bool hasTool = bool(mServices->tracking()->getActiveTool());
+	bool toolInside = hasTool && !data.empty() && findEnclosingBoundingBox(data).contains(this->getToolPosition_r());
 	if (!data.empty() && !toolInside)
 	{
 		this->centerToDataInViewGroup(group);
