@@ -16,6 +16,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxProbeSector.h"
 #include "cxTypeConversions.h"
 #include <QDomDocument>
+#include <vtkImageData.h>
+#include <vtkPolyData.h>
+#include <cmath>
 #include "cxVector3D.h"
 #include "cxBoundingBox3D.h"
 
@@ -219,6 +222,103 @@ TEST_CASE("ProbeDefinition: calibration reference names", "[unit][resource][core
 	cx::ProbeDefinition::calibrationReferenceFromString("center", &ok);
 	CHECK_FALSE(ok);
 	CHECK(cx::ProbeDefinition::calibrationReferenceToString(cx::ProbeDefinition::crARRAY_CENTER) == "arrayCenter");
+}
+
+namespace
+{
+// The I14C5T at 170% width on the BK scanner (bkinterface#37): steered lines that meet 34.90 mm above the image,
+// start at the curved array face (radius 69.63 mm, 4.17 mm below the top of the image in the middle), and are
+// 60.01 mm long. 794 x 596 pixels
+cx::ProbeDefinition createBKSteeredSector()
+{
+	cx::ProbeDefinition definition(cx::ProbeDefinition::tSECTOR);
+	cx::Vector3D spacing(85.5042 / 794, 64.18195 / 596, 1);
+	definition.setSpacing(spacing);
+	definition.setSize(QSize(794, 596));
+	definition.setOrigin_p(cx::Vector3D(397, -34.90 / spacing[1], 0));
+	definition.setSector(39.08, 39.08 + 60.01, 2.19005513 - 0.95153749);
+	definition.setClipRect_p(cx::DoubleBoundingBox3D(0, 793, 0, 595, 0, 0));
+	definition.setArrayRadius(69.63);
+	return definition;
+}
+
+bool insideMask(cx::ProbeDefinition definition, int x, double mmBelowTop)
+{
+	cx::ProbeSector sector;
+	sector.setData(definition);
+	vtkImageDataPtr mask = sector.getMask();
+	int y = int(std::lround(mmBelowTop / definition.getSpacing()[1]));
+	return static_cast<unsigned char*>(mask->GetScalarPointer(x, y, 0))[0] != 0;
+}
+}
+
+TEST_CASE("ProbeDefinition: the lines of a steered sector start at the curved array face", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSteeredSector();
+	double half = definition.getWidth() / 2;
+	CHECK(definition.getSectorLineStart(0) == Approx(39.08));
+	CHECK(definition.getSectorLineEnd(0) == Approx(99.09));
+	// The outermost lines start at the outermost elements, 42.45 mm from the origin
+	CHECK(cx::similar(definition.getSectorLineStart(half), 42.45, 0.05));
+	CHECK(cx::similar(definition.getSectorLineEnd(half), 42.45 + 60.01, 0.05));
+
+	// Without the radius, or with the radius equal to depthStart: an ordinary sector
+	definition.setArrayRadius(0);
+	CHECK(definition.getSectorLineStart(half) == Approx(39.08));
+	definition.setArrayRadius(39.08);
+	CHECK(definition.getSectorLineStart(half) == Approx(39.08));
+}
+
+TEST_CASE("ProbeSector: the mask follows the curved array face", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSteeredSector();
+	// Middle: from the array center to the bottom of the image
+	CHECK_FALSE(insideMask(definition, 397, 3.9));
+	CHECK(insideMask(definition, 397, 4.5));
+	CHECK(insideMask(definition, 397, 63.9));
+	// At the left edge of the image the image ends 56.3 mm below the top (as seen in CustusX), and an ordinary
+	// sector would end at 54.5 mm
+	CHECK(insideMask(definition, 0, 55.7));
+	CHECK_FALSE(insideMask(definition, 0, 56.9));
+	definition.setArrayRadius(0);
+	CHECK_FALSE(insideMask(definition, 0, 55.7));
+	CHECK(insideMask(definition, 0, 54.0));
+}
+
+TEST_CASE("ProbeSector: the sector is drawn at the same place whichever point the probe is calibrated to", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSteeredSector();
+	cx::ProbeSector sectorOrigin;
+	sectorOrigin.setData(definition);
+	vtkPolyDataPtr expected = sectorOrigin.getSector();
+
+	definition.setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);
+	cx::ProbeSector arrayCenter;
+	arrayCenter.setData(definition);
+	vtkPolyDataPtr actual = arrayCenter.getSector();
+
+	// The points are in image space u, so they don't depend on the origin of t space
+	REQUIRE(actual->GetNumberOfPoints() == expected->GetNumberOfPoints());
+	REQUIRE(expected->GetNumberOfPoints() > 0);
+	for (vtkIdType i = 0; i < expected->GetNumberOfPoints(); ++i)
+		CHECK(cx::similar(cx::Vector3D(actual->GetPoint(i)), cx::Vector3D(expected->GetPoint(i)), 1e-6));
+
+	// The first point is the start of the outermost line: at the outermost element, which is 0.33 mm above the
+	// top of the image and 24.64 mm to the side (in u: y up from the bottom row)
+	cx::Vector3D first(expected->GetPoint(0));
+	double top_u = (596 - 1) * definition.getSpacing()[1];
+	CHECK(cx::similar(std::fabs(first[0] - 397 * definition.getSpacing()[0]), 24.64, 0.05));
+	CHECK(cx::similar(first[1] - top_u, 0.33, 0.05));
+}
+
+TEST_CASE("ProbeDefinition: xml with the array radius", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSteeredSector();
+	cx::ProbeDefinition copy = parse(toXml(definition));
+	CHECK(copy.getArrayRadius() == Approx(69.63));
+	definition.setArrayRadius(0);
+	CHECK_FALSE(toXml(definition).contains("arrayRadius"));
+	CHECK(parse(toXml(definition)).getArrayRadius() == 0);
 }
 
 }

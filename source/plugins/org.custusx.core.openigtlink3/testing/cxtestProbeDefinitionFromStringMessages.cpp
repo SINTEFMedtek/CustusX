@@ -189,6 +189,13 @@ TEST_CASE("ProbeDefinitionFromStringMessages reads the optional ArrayCenter", "[
 	CHECK(definition->hasArrayCenter_p());
 	CHECK(cx::similar(definition->getArrayCenter_p(), cx::Vector3D(3, 4.5, 0)));
 	CHECK(cx::similar(definition->getOrigin_p(), cx::Vector3D(0, 0, 0)));
+	CHECK(definition->getArrayRadius() == 0);
+
+	messages->parseValue(CX_KEY_ARRAY_RADIUS, "69.63");
+	CHECK(messages->haveChanged());
+	definition = messages->createProbeDefintion("probe");
+	REQUIRE(definition);
+	CHECK(definition->getArrayRadius() == Approx(69.63));
 }
 
 }//cxtest

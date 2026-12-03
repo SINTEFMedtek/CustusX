@@ -248,6 +248,7 @@ void VideoConnection::updateStatus(ProbeDefinitionPtr msg)
 		data.setArrayCenter_p(msg->getArrayCenter_p());
 	else
 		data.clearArrayCenter_p();
+	data.setArrayRadius(msg->getArrayRadius());
 	data.setSize(msg->getSize());
 	data.setSpacing(msg->getSpacing());
 	data.setClipRect_p(msg->getClipRect_p());

@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxProbeDefinition.h"
 #include <QDomNode>
 #include "cxTypeConversions.h"
+#include <cmath>
 #include <iostream>
 #include "cxLogger.h"
 #include "cxImage.h"
@@ -42,7 +43,7 @@ ProbeDefinition::ProbeDefinition(TYPE type) :
 	mType(type), mDepthStart(0), mDepthEnd(0), mWidth(0),
 	mTemporalCalibration(0), mCenterOffset(0), mSoundSpeedCompensationFactor(1.0),
 	mUid("default"),
-	mOrigin_p(0, 0, 0), mArrayCenter_p(0, 0, 0), mHasArrayCenter_p(false), mCalibrationReference(crSECTOR_ORIGIN),
+	mOrigin_p(0, 0, 0), mArrayCenter_p(0, 0, 0), mHasArrayCenter_p(false), mArrayRadius(0), mCalibrationReference(crSECTOR_ORIGIN),
 	mSpacing(-1, -1, -1), mClipRect_p(0, 0, 0, 0), mSize(0, 0),
 	mDigital(false)
 {}
@@ -85,6 +86,8 @@ void ProbeDefinition::addXml(QDomNode dataNode) const
 	// Only when it isn't the default, so that files from older versions and for other scanners don't change
 	if (mCalibrationReference != crSECTOR_ORIGIN)
 		elem.setAttribute("calibrationReference", calibrationReferenceToString(mCalibrationReference));
+	if (mArrayRadius > 0)
+		elem.setAttribute("arrayRadius", qstring_cast(mArrayRadius));
 
 	QDomElement imageNode = dataNode.ownerDocument().createElement(Image::getTypeName());
 	this->addImageXml(imageNode);
@@ -104,6 +107,7 @@ void ProbeDefinition::parseXml(QDomNode dataNode)
 	mCenterOffset = loadAttribute(elem, "centerOffset", 0);
 	mUid = elem.attribute("uid");
 	mCalibrationReference = calibrationReferenceFromString(elem.attribute("calibrationReference"));
+	mArrayRadius = loadAttribute(elem, "arrayRadius", 0);
 
 	QDomNode imageNode = dataNode.namedItem(Image::getTypeName());
 	this->parseImageXml(imageNode);
@@ -304,6 +308,37 @@ void ProbeDefinition::setArrayCenter_p(Vector3D arrayCenter_p)
 {
 	mArrayCenter_p = arrayCenter_p;
 	mHasArrayCenter_p = true;
+}
+
+double ProbeDefinition::getArrayRadius() const
+{
+	return mArrayRadius;
+}
+
+void ProbeDefinition::setArrayRadius(double radius_mm)
+{
+	mArrayRadius = radius_mm;
+}
+
+double ProbeDefinition::getSectorLineStart(double angle) const
+{
+	double retval = mDepthStart;
+	if (mType == tSECTOR && mArrayRadius > 0 && fabs(mArrayRadius - mDepthStart) > 1e-9)
+	{
+		// The face circle has its center radius - depthStart from the origin along the axis. The line from the
+		// origin starts where it crosses the face, at the far crossing (the same in bkinterface's sectormask)
+		double w = mArrayRadius - mDepthStart;
+		double uw = cos(angle) * w;
+		double discriminant = uw * uw - w * w + mArrayRadius * mArrayRadius;
+		if (discriminant >= 0)
+			retval = -uw + sqrt(discriminant);
+	}
+	return retval;
+}
+
+double ProbeDefinition::getSectorLineEnd(double angle) const
+{
+	return this->getSectorLineStart(angle) + mDepthEnd - mDepthStart;
 }
 
 void ProbeDefinition::clearArrayCenter_p()

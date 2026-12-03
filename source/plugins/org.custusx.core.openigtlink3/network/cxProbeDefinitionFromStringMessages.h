@@ -22,6 +22,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 // Optional image metadata: the center of the transducer array in pixels, like Origin (bkinterface#37, CustusX#78)
 #define CX_KEY_ARRAY_CENTER "ArrayCenter"
+// Optional image metadata: the radius (mm) of the curved array face of a sector probe (bkinterface#37, CustusX#78)
+#define CX_KEY_ARRAY_RADIUS "ArrayRadius"
 
 namespace cx
 {
@@ -54,6 +56,7 @@ struct SectorInfo
 	//new standard
 	std::vector<double> mOrigin;
 	std::vector<double> mArrayCenter;// Optional (CustusX#78)
+	double mArrayRadius;// Optional, 0 if not received (CustusX#78)
 	std::vector<double> mAngles;
 	std::vector<double> mBoundingBox;
 	std::vector<double> mDepths;
@@ -73,6 +76,7 @@ struct SectorInfo
 		//new standard
 		mOrigin.clear();
 		mArrayCenter.clear();
+		mArrayRadius = 0;
 		mAngles.clear();
 		mBoundingBox.clear();
 		mDepths.clear();

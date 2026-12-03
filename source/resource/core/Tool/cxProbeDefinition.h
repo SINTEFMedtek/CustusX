@@ -56,6 +56,10 @@ namespace cx
  *  holds for one width. The array center is received (ArrayCenter metadata) or computed as depth start
  *  below the origin. origin_p is always the sector origin, also with calibrationReference arrayCenter.
  *
+ *  With an array radius (sector probes, optional) the lines start at the curved array face instead of at
+ *  depth start, and are depth end - depth start long: needed when the lines are steered to meet closer to the
+ *  array than the center of the face (BK above 100% width). Without it, the sector is as drawn above.
+ *
  *
  * Linear probe:
  *
@@ -158,6 +162,15 @@ public:
 	bool hasArrayCenter_p() const; ///< Set, not computed from origin_p and depthStart
 	void setArrayCenter_p(Vector3D arrayCenter_p);
 	void clearArrayCenter_p(); ///< Compute it from origin_p and depthStart again
+	/** Sector probes: the radius (mm) of the curved array face, which passes through the array center, depthStart
+	 *  from the origin on the center line. The lines start at the face and are depthEnd - depthStart long.
+	 *  0 (default) or depthStart: an ordinary sector, where all lines start depthStart from the origin. On the BK
+	 *  scanner above 100% sector width the lines are steered, and meet closer to the array than the center of
+	 *  the face (bkinterface#37, CustusX#78) */
+	double getArrayRadius() const;
+	void setArrayRadius(double radius_mm);
+	double getSectorLineStart(double angle) const; ///< Sector probes: distance from the origin to the start of the line at angle (rad) from the probe axis
+	double getSectorLineEnd(double angle) const; ///< Sector probes: distance from the origin to the end of that line
 	DoubleBoundingBox3D getClipRect_u() const; ///< sector clipping rect in image space u. (lower-left corner origin)
 
 	Vector3D getOrigin_p() const;
@@ -190,6 +203,7 @@ private:
 	Vector3D mOrigin_p; ///< probe origin in space p, measured in pixels. (upper-left corner origin)
 	Vector3D mArrayCenter_p; ///< center of the transducer array in space p, if mHasArrayCenter_p
 	bool mHasArrayCenter_p;
+	double mArrayRadius; ///< mm, 0 for an ordinary sector
 	CALIBRATION_REFERENCE mCalibrationReference;
 	Vector3D mSpacing;//(_p)
 	DoubleBoundingBox3D mClipRect_p; ///< sector clipping rect, in addition to the standard sector definition. The probe sector is the intersection of the sector definition and the clip rect.
