@@ -237,6 +237,20 @@ TEST_CASE("DICOMReader: Two readers don't delete each other's database", "[integ
 	CHECK_FALSE(QDir(first.getDICOMDatabaseDirectory()).exists());
 }
 
+TEST_CASE("DICOMReader: A reader that starts while another reads doesn't delete its database", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	DICOMReaderTest first;
+	QStringList series = first.startReadingSeries(inputDicomDataDirectory);
+	REQUIRE(series.size() == 1);
+
+	DICOMReaderTest starting(true);
+
+	CHECK(first.readSeries(series[0]));
+	first.finishReadingSeries();
+	CHECK_FALSE(QDir(first.getDICOMDatabaseDirectory()).exists());
+}
+
 TEST_CASE("DICOMReader: A database left behind by a crash is deleted", "[unit]")
 {
 	QString databaseDir;

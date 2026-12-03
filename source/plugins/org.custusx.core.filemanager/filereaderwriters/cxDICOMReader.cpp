@@ -26,6 +26,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDicomImageReader.h"
 #include "cxReporter.h"
 #include "cxProfile.h"
+#include <QLockFile>
 
 //dcmtk includes
 #include "dcmtk/config/osconfig.h"
@@ -51,10 +52,30 @@ DICOMReader::~DICOMReader()
 void DICOMReader::deleteLeftoverDatabases()
 {
 	QDir dir(this->getDICOMDatabaseDirectory());
-	if (dir.exists() && !dir.removeRecursively())
+	QStringList folders = dir.exists() ? dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot) : QStringList();
+	for (const QString& name : folders)
 	{
-		CX_LOG_WARNING() << "DICOMReader: Could not delete the temporary DICOM database folder: " << dir.absolutePath();
+		QString folder = dir.absoluteFilePath(name);
+		QLockFile lock(getLockFileName(folder));
+		lock.setStaleLockTime(0);
+		bool unused = lock.tryLock(0);
+		lock.unlock();
+		if (unused && !QDir(folder).removeRecursively())
+		{
+			CX_LOG_WARNING() << "DICOMReader: Could not delete the temporary DICOM database folder: " << folder;
+		}
 	}
+	QStringList files = dir.exists() ? dir.entryList(QDir::Files) : QStringList();
+	for (const QString& name : files)
+	{
+		dir.remove(name);
+	}
+	QDir().rmdir(dir.absolutePath());
+}
+
+QString DICOMReader::getLockFileName(QString databaseFolder)
+{
+	return databaseFolder + "/in_use.lock";
 }
 
 // This function is used for checking all readers if they can read a file,
@@ -211,6 +232,10 @@ QString DICOMReader::setupDatabaseFiles()
 	this->setupDatabaseDirectory();
 	QString folder = this->getDICOMDatabaseDirectory() + "/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
 	QDir().mkpath(folder);
+	std::shared_ptr<QLockFile> lock(new QLockFile(getLockFileName(folder)));
+	lock->setStaleLockTime(0);
+	lock->tryLock(0);
+	mDatabaseLocks.push_back(lock);
 	mDatabaseFolders << folder;
 	QString databaseFileName = folder + QString("/ctkDICOM.sql");
 	return databaseFileName;
@@ -231,6 +256,11 @@ bool DICOMReader::deleteDatabase(ctkDICOMDatabasePtr database)
 	}
 
 	bool retval = true;
+	for (const std::shared_ptr<QLockFile>& lock : mDatabaseLocks)
+	{
+		lock->unlock();
+	}
+	mDatabaseLocks.clear();
 	for (const QString& folder : mDatabaseFolders)
 	{
 		if(!QDir(folder).removeRecursively())

@@ -15,8 +15,10 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxFileReaderWriterService.h"
 #include "org_custusx_core_filemanager_Export.h"
 class QProgressDialog;
+class QLockFile;
 #include <functional>
 #include <memory>
+#include <vector>
 
 typedef QSharedPointer<class ctkDICOMDatabase> ctkDICOMDatabasePtr;
 
@@ -79,11 +81,13 @@ protected:
 	bool deleteDatabase(ctkDICOMDatabasePtr database);
 	QString setupDatabaseFiles();
 	void stopQtMessages(bool stopMessages);
-	void deleteLeftoverDatabases(); ///< Databases left behind by a crash
+	void deleteLeftoverDatabases(); ///< Databases left behind by a crash, not those another program is reading with
+	static QString getLockFileName(QString databaseFolder); ///< Held while the database is in use
 
 	ctkDICOMDatabasePtr mSeriesDatabase;
 	std::shared_ptr<DicomConverter> mConverter;
 	QStringList mDatabaseFolders; ///< One folder for each reading, so readers don't delete each other's database
+	std::vector<std::shared_ptr<QLockFile> > mDatabaseLocks;
 	int mSeriesCount = 0;
 	int mReadSeriesCount = 0;
 };

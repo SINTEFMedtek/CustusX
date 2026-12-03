@@ -546,6 +546,14 @@ bool ImportWidget::areAllDicom(QStringList filenames) const
 
 void ImportWidget::readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile)
 {
+	if (!this->isReadingDicom())
+	{
+		this->startDicomWithDialog(folders, modalitySuggestion, subtype, profile);
+	}
+}
+
+void ImportWidget::startDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile)
+{
 	QStringList names;
 	for(const QString& folder : folders)
 	{
@@ -619,6 +627,14 @@ void ImportWidget::addLiverFiles(bool fromUSB, bool importWhenRead)
 }
 
 void ImportWidget::readLiverFolders(QStringList folders, bool importWhenRead)
+{
+	if (!this->isReadingDicom())
+	{
+		this->startLiverFolders(folders, importWhenRead);
+	}
+}
+
+void ImportWidget::startLiverFolders(QStringList folders, bool importWhenRead)
 {
 	mImportWhenRead = importWhenRead;
 	QStringList names;
@@ -906,7 +922,12 @@ void ImportWidget::finishDicomFolder()
 		this->setLoading(false);
 		this->generateParentCandidates();
 		emit loadingFinished();
-		bool importNow = mImportWhenRead && !mCancelLoading;
+		bool onlyThisList = (this->getImportListCount() == 1);
+		bool importNow = mImportWhenRead && !mCancelLoading && onlyThisList;
+		if (mImportWhenRead && !onlyThisList)
+		{
+			report("The import list has other data too, so press Import to import all of it");
+		}
 		mImportWhenRead = false;
 		if (importNow)
 		{

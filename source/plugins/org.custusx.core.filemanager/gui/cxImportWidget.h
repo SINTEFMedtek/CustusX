@@ -131,6 +131,8 @@ private:
 	QString generateFileTypeFilter() const;
 
 	bool tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget);
+	void startDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile);
+	void startLiverFolders(QStringList folders, bool importWhenRead);
 	void addLiverFiles(bool fromUSB, bool importWhenRead);
 	QString getPatientCtPetText() const;
 	void setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen);
