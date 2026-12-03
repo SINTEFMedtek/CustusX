@@ -57,7 +57,9 @@ The probe definitions in US acquisitions store the point (`calibrationReference`
 reconstructions use the same one. `origin_p` is always the sector origin.
 
 To change an existing calibration from `sectorOrigin` to `arrayCenter`, move it by the Depth Start of the
-sector width it was made at, along the tool z axis, or calibrate again.
+sector width it was made at, along the tool z axis (`sMt_new = sMt_old * Translate(0, 0, depthStart)`), or
+calibrate again. The probe model (`geo_file`) is drawn in tool space t too, so move it as well: by
+`-depthStart` in z.
 
 Probe Calibration Configuration File {#cx_probe_config_file}
 -----------------------------------------------------------
