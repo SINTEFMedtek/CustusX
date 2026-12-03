@@ -135,6 +135,7 @@ public:
 	void setImage(ImagePtr image);
 	bool haveValidValues();
 	bool haveChanged();
+	bool takeChanged(); ///< Whether the values changed since the last call, or since createProbeDefintion()
 	ProbeDefinitionPtr createProbeDefintion(QString uid);
 
 	void parseValue(QString name, QString value);

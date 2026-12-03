@@ -51,7 +51,7 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 	this->connectToConnectionEvents();
 	this->connectToDeviceEvents();
 	connect(this, &NetworkHandler::connected, this, &NetworkHandler::clearTimestampSynchronization);
-	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); });
+	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); mDroppedImagesReported = false; });
 
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(periodicProcess()));
 	mTimer->start(5);
@@ -60,11 +60,9 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 NetworkHandler::~NetworkHandler()
 {
 	mTimer->stop();
-	std::list<QFutureWatcher<ThreadResult>*>::iterator iter;
-	int i = 0;
-	for (iter=mSaveImageThreads.begin(); iter!=mSaveImageThreads.end();)
+	for (QFutureWatcher<ThreadResult>* watcher : mSaveImageThreads)
 	{
-		(*iter)->waitForFinished();
+		watcher->waitForFinished();
 	}
 }
 
@@ -233,24 +231,30 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 			bool thread = true;
 			if(thread)
 			{
-				//Discarding images to prevent crash, especially as debug mode can stack up a high number of threads
-				if(mSaveImageThreads.size() < 5)
+				//Limit the images being processed, especially as debug mode can stack up a high number of threads
+				if(mSaveImageThreads.size() < mMaxImageThreads)
 				{
 					result.image = cximage->copy();//Thread need a copy, as VTK object isn't threadsafe
+					this->updateProbeSector(result);
 					QFuture<ThreadResult> future = QtConcurrent::run(this, &NetworkHandler::processImage, result);
-					QFutureWatcher<ThreadResult>* futureWatcher = new QFutureWatcher<ThreadResult>();
+					QFutureWatcher<ThreadResult>* futureWatcher = new QFutureWatcher<ThreadResult>(this);
 					connect(futureWatcher, SIGNAL(finished()), this, SLOT(futureImageFinished()));
 					futureWatcher->setFuture(future);
 					mSaveImageThreads.push_back(futureWatcher);
+				}
+				else
+				{
+					this->reportDroppedImage(deviceName);
 				}
 			}
 			else
 			{
 				result.image = cximage;
+				this->updateProbeSector(result);
 				result = processImage(result);
-				if(result.shouldEmitProbeDefinition())
-					emit probedefinition(result.deviceName, result.probeDefinition);
+				this->emitProbeDefinitionIfNeeded(result);
 				emit image(cximage);
+				this->saveThreadResult(result);
 			}
 		}
 		else
@@ -333,6 +337,8 @@ ThreadResult NetworkHandler::createThreadResultObject(QString deviceName, ImageP
 	{
 		result.deviceName = deviceName;
 		result.probeDefinitionFromStringMessages = ProbeDefinitionFromStringMessagesPtr(new ProbeDefinitionFromStringMessages);
+		mDevices[deviceName].deviceName = deviceName;
+		mDevices[deviceName].probeDefinitionFromStringMessages = result.probeDefinitionFromStringMessages;
 	}
 	if(image)
 	{
@@ -351,43 +357,77 @@ void NetworkHandler::resendProbedefinition()
 	}
 }
 
+/** Emits the processed images in the order they were received, stopping at the first one still being processed */
 void NetworkHandler::futureImageFinished()
 {
-	std::list<QFutureWatcher<ThreadResult>*>::iterator iter;
-	int i = 0;
-	for (iter=mSaveImageThreads.begin(); iter!=mSaveImageThreads.end();)
+	while (!mSaveImageThreads.empty() && mSaveImageThreads.front()->isFinished())
 	{
-		++i;
-		if (!(*iter)->isFinished())
-		{
-			++iter;
-			continue;
-		}
-		ThreadResult threadResult = (*iter)->future().result();
-		delete *iter;
-		iter = mSaveImageThreads.erase(iter);
+		QFutureWatcher<ThreadResult>* watcher = mSaveImageThreads.front();
+		mSaveImageThreads.pop_front();
+		ThreadResult threadResult = watcher->future().result();
+		watcher->deleteLater();
 
-		//Always emitting probedefinitions slows down fps from 30 to 17. No threading gives 13
-		//Probedefinitions may still need to be always be sent for combining IGSTK tracking with OpenIGTLink video?
-		if(threadResult.probeDefinitionFromStringMessages->haveValidValues())
-		{
-			if(threadResult.shouldEmitProbeDefinition())
-			{
-				// CX_LOG_DEBUG() << "emit probedefinition for " << threadResult.deviceName;
-				emit probedefinition(threadResult.deviceName, threadResult.probeDefinition);
-			}
-		}
+		this->emitProbeDefinitionIfNeeded(threadResult);
 		emit image(threadResult.image);
 		saveThreadResult(threadResult);
 	}
 	 // CX_LOG_DEBUG() << "Threads: " << mSaveImageThreads.size();
 }
 
+void NetworkHandler::reportDroppedImage(const QString& deviceName)
+{
+	if (!mDroppedImagesReported)
+	{
+		CX_LOG_WARNING() << "NetworkHandler: Dropping images from " << deviceName << ", as the image processing doesn't keep up";
+		mDroppedImagesReported = true;
+	}
+}
+
+/** On the main thread: keeps the zero conversion state of a result from the current probe sector */
 void NetworkHandler::saveThreadResult(ThreadResult &threadResult)
 {
-	if (threadResult.sentNumProbeDefinitions > 1 && mDevices[threadResult.deviceName].sentNumProbeDefinitions == 0)
-		threadResult.sentNumProbeDefinitions = 0;
-	mDevices[threadResult.deviceName] = threadResult;
+	ThreadResult& stored = mDevices[threadResult.deviceName];
+	if (threadResult.sectorGeneration == stored.sectorGeneration)
+	{
+		stored.zeroesInImage = threadResult.zeroesInImage;
+		stored.skippedImages = threadResult.skippedImages;
+	}
+}
+
+/** On the main thread: a new probe definition and sector mask when the received probe values change.
+ *  The image threads only read them, and never use the probe definition parser.
+ */
+void NetworkHandler::updateProbeSector(ThreadResult& result)
+{
+	ThreadResult& stored = mDevices[result.deviceName];
+	bool changed = result.probeDefinitionFromStringMessages->takeChanged();
+	if (changed)
+	{
+		stored.probeDefinition = result.probeDefinitionFromStringMessages->createProbeDefintion(result.deviceName);
+		stored.USMask = vtkImageDataPtr();
+		this->createMask(stored);
+		++stored.sectorGeneration;
+		stored.zeroesInImage = true;
+		stored.skippedImages = 0;
+		stored.sentNumProbeDefinitions = 0;
+	}
+	result.probeDefinitionHaveChanged = changed;
+	result.probeDefinition = stored.probeDefinition;
+	result.USMask = stored.USMask;
+	result.sectorGeneration = stored.sectorGeneration;
+	result.zeroesInImage = stored.zeroesInImage;
+	result.skippedImages = stored.skippedImages;
+}
+
+/** On the main thread: emitting probe definitions for every image slows down the frame rate, so only when needed */
+void NetworkHandler::emitProbeDefinitionIfNeeded(const ThreadResult& result)
+{
+	ThreadResult& stored = mDevices[result.deviceName];
+	stored.probeDefinitionHaveChanged = result.probeDefinitionHaveChanged;
+	if (result.probeDefinition && stored.shouldEmitProbeDefinition())
+	{
+		emit probedefinition(result.deviceName, result.probeDefinition);
+	}
 }
 
 void NetworkHandler::onConnectionEvent(vtkObject* caller, void* connector, unsigned long event , void*)
@@ -489,22 +529,9 @@ void NetworkHandler::reportInvalidMetadata(QString devicename, QString invalidMe
 	}
 }
 
+/** On an image thread: converts zero pixels inside the sector, using the mask from updateProbeSector() */
 ThreadResult NetworkHandler::processImage(ThreadResult result)
 {
-	if(result.probeDefinitionFromStringMessages->haveValidValues())
-	{
-		result.probeDefinitionHaveChanged = result.probeDefinitionFromStringMessages->haveChanged();
-		result.probeDefinition = result.probeDefinitionFromStringMessages->createProbeDefintion(result.deviceName);
-	}
-
-	if (result.probeDefinitionHaveChanged)
-	{
-		result.sentNumProbeDefinitions = 0;
-		result.zeroesInImage = true;
-		result.skippedImages = 0;
-		this->createMask(result); //Only create mask once for each probeDefinition
-	}
-
 	// Turn off zero conversion if we get a frame without zeroes. Recheck for zeroes every 30 images
 	if(result.zeroesInImage || (result.skippedImages > 30))
 	{
