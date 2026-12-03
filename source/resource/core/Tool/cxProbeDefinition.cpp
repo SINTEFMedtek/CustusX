@@ -331,15 +331,21 @@ void ProbeDefinition::setArrayRadius(double radius_mm)
 double ProbeDefinition::getSectorLineStart(double angle) const
 {
 	double retval = mDepthStart;
-	if (mType == tSECTOR && mArrayRadius > 0 && fabs(mArrayRadius - mDepthStart) > 1e-9)
+	// The face passes through the array center. If the image starts deeper than the face (a start depth on the
+	// scanner), the array center is closer to the origin than depthStart
+	double faceDepth = mDepthStart;
+	if (mHasArrayCenter_p && mSpacing[1] > 0)
+		faceDepth = (mArrayCenter_p[1] - mOrigin_p[1]) * mSpacing[1];
+	if (mType == tSECTOR && mArrayRadius > 0 && fabs(mArrayRadius - faceDepth) > 1e-9)
 	{
-		// The face circle has its center radius - depthStart from the origin along the axis. The line from the
-		// origin starts where it crosses the face, at the far crossing (the same in bkinterface's sectormask)
-		double w = mArrayRadius - mDepthStart;
+		// The face circle has its center radius - faceDepth from the origin along the axis. A line crosses the
+		// face at its far crossing, and starts as far beyond it as the image starts (the same in bkinterface's
+		// sectormask)
+		double w = mArrayRadius - faceDepth;
 		double uw = cos(angle) * w;
 		double discriminant = uw * uw - w * w + mArrayRadius * mArrayRadius;
 		if (discriminant >= 0)
-			retval = -uw + sqrt(discriminant);
+			retval = -uw + sqrt(discriminant) + mDepthStart - faceDepth;
 	}
 	return retval;
 }

@@ -175,7 +175,12 @@ void ProbeImpl::setProbeDefinition(ProbeDefinition probeDefinition)
 {
 	if (probeDefinition.getUid().isEmpty())
 		probeDefinition.setUid(mActiveUid);
-	probeDefinition.setCalibrationReference(mCalibrationReference);
+	// A recorded stream keeps the calibration reference of the recording, also when its definition is changed
+	// later (resampled, or in the probe config widget)
+	if (!mRecordedUids.count(probeDefinition.getUid()) || !mProbeDefinition.count(probeDefinition.getUid()))
+		probeDefinition.setCalibrationReference(mCalibrationReference);
+	else
+		probeDefinition.setCalibrationReference(mProbeDefinition[probeDefinition.getUid()].getCalibrationReference());
 
 	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;
 	emit sectorChanged();
@@ -186,6 +191,7 @@ void ProbeImpl::setRecordedProbeDefinition(ProbeDefinition probeDefinition)
 	if (probeDefinition.getUid().isEmpty())
 		probeDefinition.setUid(mActiveUid);
 	// Not this probe's calibration reference: the one the recording was made with
+	mRecordedUids.insert(probeDefinition.getUid());
 	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;
 	emit sectorChanged();
 }
@@ -194,7 +200,8 @@ void ProbeImpl::setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE r
 {
 	mCalibrationReference = reference;
 	for (std::map<QString, ProbeDefinition>::iterator iter=mProbeDefinition.begin(); iter!=mProbeDefinition.end(); ++iter)
-		iter->second.setCalibrationReference(mCalibrationReference);
+		if (!mRecordedUids.count(iter->first))
+			iter->second.setCalibrationReference(mCalibrationReference);
 	emit sectorChanged();
 }
 

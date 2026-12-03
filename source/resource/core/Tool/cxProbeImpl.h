@@ -21,6 +21,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXPROBEIMPL_H_
 
 #include "cxResourceExport.h"
+#include <set>
 #include <memory>
 
 #include "cxProbe.h"
@@ -109,6 +110,7 @@ private:
 	bool mOverrideTemporalCalibration;
 	double mTemporalCalibration;
 	ProbeDefinition::CALIBRATION_REFERENCE mCalibrationReference;
+	std::set<QString> mRecordedUids; ///< Streams with a recorded probe definition, which keep its calibration reference
 
 	ProbeXmlConfigParserPtr mXml; ///< the xml parser for the ultrasoundImageConfigs.xml
 	QString mConfigurationId; ///< The probe sector configuration matching the config id in ultrasoundImageConfigs.xml

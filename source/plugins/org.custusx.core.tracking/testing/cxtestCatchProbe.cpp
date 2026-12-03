@@ -137,4 +137,9 @@ TEST_CASE_METHOD(cxtest::ProbeFixture, "Probe: live probe definitions get the to
 	// A recording made while the tool was calibrated to the sector origin: its positions are relative to that
 	mProbe->setRecordedProbeDefinition(definition);
 	CHECK(mProbe->getProbeDefinition("stream").getCalibrationReference() == cx::ProbeDefinition::crSECTOR_ORIGIN);
+	// Also when the recorded definition is changed later, e.g. resampled to the size of the played back frames
+	cx::ProbeDefinition resampled = mProbe->getProbeDefinition("stream");
+	resampled.setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);// As if it was lost on the way
+	mProbe->setProbeDefinition(resampled);
+	CHECK(mProbe->getProbeDefinition("stream").getCalibrationReference() == cx::ProbeDefinition::crSECTOR_ORIGIN);
 }

@@ -102,10 +102,12 @@ void ProbeDefinitionFromStringMessages::parseValue(QString name, QString value)
 	}
 	else if (name == CX_KEY_ARRAY_CENTER)
 	{
-		if(mSectorInfo->mArrayCenter != doubleVector)
+		// Empty when not received
+		std::vector<double> arrayCenter = value.trimmed().isEmpty() ? std::vector<double>() : doubleVector;
+		if(mSectorInfo->mArrayCenter != arrayCenter)
 		{
 			mSectorInfo->mHaveChanged  = true;
-			mSectorInfo->mArrayCenter = doubleVector;
+			mSectorInfo->mArrayCenter = arrayCenter;
 		}
 	}
 	else if (name == CX_KEY_ARRAY_RADIUS)

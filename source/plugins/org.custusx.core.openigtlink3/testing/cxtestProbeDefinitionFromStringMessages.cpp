@@ -196,6 +196,15 @@ TEST_CASE("ProbeDefinitionFromStringMessages reads the optional ArrayCenter", "[
 	definition = messages->createProbeDefintion("probe");
 	REQUIRE(definition);
 	CHECK(definition->getArrayRadius() == Approx(69.63));
+
+	// An image without them (another streamer with the same device name) clears them
+	messages->parseValue(CX_KEY_ARRAY_CENTER, "");
+	messages->parseValue(CX_KEY_ARRAY_RADIUS, "0");
+	CHECK(messages->haveChanged());
+	definition = messages->createProbeDefintion("probe");
+	REQUIRE(definition);
+	CHECK_FALSE(definition->hasArrayCenter_p());
+	CHECK(definition->getArrayRadius() == 0);
 }
 
 }//cxtest

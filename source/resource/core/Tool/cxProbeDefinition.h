@@ -166,8 +166,9 @@ public:
 	bool hasArrayCenter_p() const; ///< Set, not computed from origin_p and depthStart
 	void setArrayCenter_p(Vector3D arrayCenter_p);
 	void clearArrayCenter_p(); ///< Compute it from origin_p and depthStart again
-	/** Sector probes: the radius (mm) of the curved array face, which passes through the array center, depthStart
-	 *  from the origin on the center line. The lines start at the face and are depthEnd - depthStart long.
+	/** Sector probes: the radius (mm) of the curved array face, which passes through the array center (depthStart
+	 *  from the origin on the center line, unless the image starts deeper). The lines start at the face (as much
+	 *  deeper as depthStart is beyond the array center) and are depthEnd - depthStart long.
 	 *  0 (default) or depthStart: an ordinary sector, where all lines start depthStart from the origin. On the BK
 	 *  scanner above 100% sector width the lines are steered, and meet closer to the array than the center of
 	 *  the face (bkinterface#37, CustusX#78) */

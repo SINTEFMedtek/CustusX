@@ -333,4 +333,17 @@ TEST_CASE("ProbeDefinition: depths from the origin of t space", "[unit][resource
 	CHECK(cx::similar(definition.getCalibrationReferenceDepth(), 40.0));
 }
 
+TEST_CASE("ProbeDefinition: the lines start as much beyond the array face as the image starts", "[unit][resource][core][ProbeDefinition]")
+{
+	// A start depth of 20 mm on the scanner: the array center is 20 mm closer to the origin than depthStart
+	cx::ProbeDefinition definition = createBKSteeredSector();
+	double half = definition.getWidth() / 2;
+	double atFace = definition.getSectorLineStart(half);
+	definition.setArrayCenter_p(definition.getOrigin_p() + cx::Vector3D(0, 39.08 / definition.getSpacing()[1], 0));
+	definition.setSector(59.08, 119.09, definition.getWidth());
+	CHECK(cx::similar(definition.getSectorLineStart(0), 59.08, 1e-6));
+	CHECK(cx::similar(definition.getSectorLineStart(half), atFace + 20, 1e-6));
+	CHECK(cx::similar(definition.getSectorLineEnd(half), atFace + 20 + 60.01, 1e-6));
+}
+
 }
