@@ -120,14 +120,25 @@ class TestMirrorThirdParty(unittest.TestCase):
 
     def test_mirrors_the_other_files_after_an_unexpected_error(self):
         entries = [self._entry('a.nupkg', b'a'), self._entry('b.nupkg', b'b')]
+        entries[0]['package'] = 'broken'
         fileSha256s = self.registry.fileSha256s
-        def failForA(package, version):
-            if not self.registry.uploads:
+        def failForBroken(package, version):
+            if package == 'broken':
                 raise KeyError('id')
             return fileSha256s(package, version)
-        self.registry.fileSha256s = failForA
-        with mock.patch.object(cxMirrorThirdParty, 'download', side_effect=lambda url, path: shutil.copyfile(url[len('file://'):], path)):
-            self.assertEqual(self._mirror(entries), 2)
+        self.registry.fileSha256s = failForBroken
+        self.assertEqual(self._mirror(entries), 1)
+        self.assertEqual(self.registry.uploads, ['b.nupkg'])
+
+    def test_uploads_to_the_custusx_project_also_in_a_fork(self):
+        with mock.patch.dict(os.environ, {'CI_PROJECT_ID': '999', 'CI_JOB_TOKEN': 't'}, clear=True), \
+                mock.patch.object(cxMirrorThirdParty, 'mirror', return_value=0) as mirror:
+            self.assertEqual(cxMirrorThirdParty.main([]), 0)
+        self.assertEqual(mirror.call_args[0][1].project, cxMirrorThirdParty.DEFAULT_PROJECT)
+        with mock.patch.dict(os.environ, {'CX_MIRROR_PROJECT': '42', 'CI_JOB_TOKEN': 't'}, clear=True), \
+                mock.patch.object(cxMirrorThirdParty, 'mirror', return_value=0) as mirror:
+            cxMirrorThirdParty.main([])
+        self.assertEqual(mirror.call_args[0][1].project, '42')
 
     def test_registry_reads_all_pages(self):
         registry = cxMirrorThirdParty.Registry('https://gitlab.example.com/api/v4', '1', {})

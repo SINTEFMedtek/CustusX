@@ -7,6 +7,9 @@ mirror-third-party, or by hand with a token that can write to the package regist
 
     GITLAB_TOKEN=... python3 install/cx/thirdparty/cxMirrorThirdParty.py
 
+Always uploads to CustusX's registry, where the users download from, also when run in a
+fork. Set CX_MIRROR_PROJECT to upload to another project, e.g. to test the job.
+
 Standard library only.
 '''
 import argparse
@@ -145,7 +148,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--list', default=FILES_LIST, help='The list of files, default: %(default)s')
     args = parser.parse_args(argv)
-    registry = Registry(os.environ.get('CI_API_V4_URL', DEFAULT_API_URL), os.environ.get('CI_PROJECT_ID', DEFAULT_PROJECT), tokenHeaderFromEnvironment())
+    registry = Registry(os.environ.get('CI_API_V4_URL', DEFAULT_API_URL), os.environ.get('CX_MIRROR_PROJECT', DEFAULT_PROJECT), tokenHeaderFromEnvironment())
     failures = mirror(loadFiles(args.list), registry)
     return 1 if failures else 0
 
