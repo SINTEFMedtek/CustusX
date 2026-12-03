@@ -61,7 +61,8 @@ void ManageClippersWidget::initClipperSelector()
 void ManageClippersWidget::selectClipperInUse()
 {
 	QStringList names = getClippers()->getClipperNames();
-	bool currentInUse = isInUse(getClippers()->getClipper(mClipperSelector->getValue()));
+	QString current = mClipperSelector->getValue();
+	bool currentInUse = !current.isEmpty() && isInUse(getClippers()->getClipper(current));
 	for (int i = 0; (i < names.size()) && !currentInUse; ++i)
 	{
 		currentInUse = isInUse(getClippers()->getClipper(names[i]));
