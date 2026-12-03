@@ -105,7 +105,7 @@ public:
 	void readDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile = ImportProfile::ctPet()); ///< The series are shown in the dialog while they are read
 	static std::vector<QString> findParentsToClear(std::map<QString, QString> parents, const std::vector<QString>& imported); ///< Imported data whose parent is missing or a descendant. parents: uid to parent uid for all data
 	static QStringList removeDirIfSubdirIsIncluded(QStringList importFiles);
-	static bool isUnambiguousCtPet(const std::vector<DataPtr>& datas); ///< One CT, or one PET and two CTs, so the Fraxinus import can choose without asking
+	static bool isUnambiguousCtPet(const std::vector<DataPtr>& datas); ///< One CT, or one PET and two CTs, not counting CT localizers, so the Fraxinus import can choose without asking
 
 signals:
 	void readyToImport();

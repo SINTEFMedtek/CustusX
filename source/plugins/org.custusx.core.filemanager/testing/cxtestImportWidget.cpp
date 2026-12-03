@@ -806,6 +806,9 @@ TEST_CASE("ImportWidget: the Fraxinus import chooses by itself only for one CT, 
 	CHECK_FALSE(cx::ImportWidget::isUnambiguousCtPet({ct1, ct2}));
 	CHECK_FALSE(cx::ImportWidget::isUnambiguousCtPet({ct1, ct2, ct3, pet}));
 	CHECK_FALSE(cx::ImportWidget::isUnambiguousCtPet({pet}));
+	cx::ImagePtr localizer = createSeries("1.2.840.20.5", "Localizer", cx::imCT, 2, "frame1");
+	CHECK(cx::ImportWidget::isUnambiguousCtPet({ct1, localizer}));
+	CHECK(cx::ImportWidget::isUnambiguousCtPet({ct1, ct2, pet, localizer}));
 }
 
 TEST_CASE("ImportDataTypeWidget: the type suggested by an import action doesn't replace a type from DICOM", "[unit][org.custusx.core.filemanager]")

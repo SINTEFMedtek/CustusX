@@ -689,15 +689,19 @@ bool ImportWidget::isUnambiguousCtPet(const std::vector<DataPtr>& datas)
 {
 	int cts = 0;
 	int pets = 0;
+	int others = 0;
 	for (const DataPtr& data : datas)
 	{
 		ImagePtr image = std::dynamic_pointer_cast<Image>(data);
-		cts += (image && (image->getModality() == imCT)) ? 1 : 0;
+		vtkImageDataPtr volume = image ? image->getBaseVtkImageData() : vtkImageDataPtr();
+		bool isVolume = volume && (volume->GetDimensions()[2] >= ImportSeriesSelection::mMinimumSlices);
+		cts += (isVolume && (image->getModality() == imCT)) ? 1 : 0;
 		pets += (image && (image->getModality() == imPET)) ? 1 : 0;
+		others += (image && (image->getModality() != imCT) && (image->getModality() != imPET)) ? 1 : 0;
 	}
 	bool oneCt = (cts == 1) && (pets == 0);
 	bool petExam = (cts == 2) && (pets == 1);
-	return (int(datas.size()) == cts + pets) && (oneCt || petExam);
+	return (others == 0) && (oneCt || petExam);
 }
 
 void ImportWidget::setImageType(DataPtr data, IMAGE_MODALITY modality, IMAGE_SUBTYPE subtype, std::vector<DataPtr>& chosen)

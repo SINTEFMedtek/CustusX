@@ -65,6 +65,7 @@ private:
 	void deformAdditionalImage();
 	ImagePtr getNonLinearBaseImage();
 	QString removeParent(ImagePtr image);
+	bool isDescendant(DataPtr data, DataPtr ancestor); ///< True if data is ancestor or below it
 	void setParent(ImagePtr image, QString parentSpace);
 	void doRegistration(Transform3D delta_pre_rMd, QString desc);
 

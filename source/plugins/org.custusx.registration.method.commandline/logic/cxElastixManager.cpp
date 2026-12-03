@@ -167,6 +167,19 @@ void ElastixManager::setParent(ImagePtr image, QString parentSpace)
 	regHistory->setParentSpace(parentSpace);
 }
 
+bool ElastixManager::isDescendant(DataPtr data, DataPtr ancestor)
+{
+	std::map<QString, DataPtr> all = mServices->patient()->getDatas();
+	QString uid = data ? data->getUid() : QString();
+	bool retval = false;
+	for (unsigned step = 0; ancestor && (step <= all.size()) && all.count(uid) && !retval; ++step)
+	{
+		retval = (uid == ancestor->getUid());
+		uid = all[uid]->getParentSpace();
+	}
+	return retval;
+}
+
 //Move deformImage last, after transformix is finihed
 void ElastixManager::postponedRegistration()
 {
@@ -185,7 +198,8 @@ void ElastixManager::postponedRegistration()
 	//Put deformImage temporarily under the fixed data, and remove the parent of its nonlinear copy, so only deformImage is moved and no new frame is made
 	QString parentSpace = deformImage->getParentSpace();
 	DataPtr fixedData = mServices->registration()->getFixedData();
-	setParent(deformImage, fixedData ? fixedData->getUid() : QString());
+	bool fixedBelowDeformImage = this->isDescendant(fixedData, deformImage);
+	setParent(deformImage, (fixedData && !fixedBelowDeformImage) ? fixedData->getUid() : QString());
 	QString parentSpaceNl = removeParent(mLastNonLonearImage);
 
 	mServices->registration()->setMovingData(deformImage);
