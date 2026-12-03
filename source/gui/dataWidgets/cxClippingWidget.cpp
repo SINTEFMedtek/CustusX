@@ -49,6 +49,7 @@ void ClippingWidget::setupUI()
 	if (!mInteractiveClipper)
 		return;
 
+	mInteractiveClipper->useClipper(false);
 	connect(mInteractiveClipper.get(), SIGNAL(changed()), this, SLOT(clipperChangedSlot()));
 
 	mDataAdapter = StringPropertySelectData::New(mServices->patient());

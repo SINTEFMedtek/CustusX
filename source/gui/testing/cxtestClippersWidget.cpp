@@ -262,7 +262,7 @@ TEST_CASE("InteractiveClipper: whether the clipper is used is saved", "[integrat
 	CHECK_FALSE(loaded->getUseClipper());
 }
 
-TEST_CASE("ClippingWidget: the volume to clip is the active volume", "[integration][gui][widget][clip]")
+TEST_CASE("ClippingWidget: the volume to clip is the active volume, and it is clipped only when Use Clipper is checked", "[integration][gui][widget][clip]")
 {
 	cxtest::SessionStorageTestFixture storage;
 	storage.createSessions();
@@ -294,6 +294,19 @@ TEST_CASE("ClippingWidget: the volume to clip is the active volume", "[integrati
 		shown << box->currentText();
 	}
 	CHECK(shown.contains("first"));
+	CHECK(first->getAllClipPlanes().empty());
+	CHECK(second->getAllClipPlanes().empty());
+
+	QCheckBox* use = nullptr;
+	for (QCheckBox* box : widget.findChildren<QCheckBox*>())
+	{
+		use = (box->text() == "Use Clipper") ? box : use;
+	}
+	REQUIRE(use);
+	use->setChecked(true);
+	CHECK_FALSE(first->getAllClipPlanes().empty());
+	use->setChecked(false);
+	CHECK(first->getAllClipPlanes().empty());
 }
 
 }//cxtest
