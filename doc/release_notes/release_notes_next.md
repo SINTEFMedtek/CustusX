@@ -3,7 +3,9 @@
 _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename this file to `release_notes_vYY.MM.md` before the first release candidate is tagged ([CustusX#75](https://gitlab.sintef.no/custusx/custusx/-/issues/75))._
 
 <!-- To check before the release:
-- CustusX#72 and CustusX#73 were added before their branches were merged: remove their rows if they miss the release.
+- CustusX#72 was added before its branch was merged: remove its row if it misses the release.
+- CustusX#76 and the CustusX part of CustusX#77 aren't merged yet (the OpenIGTLinkIO part of #77 came with #73): remove or change their rows if they miss the release.
+- CustusX#78 (probe array center calibration) has no rows yet: add them in its branch.
 - CustusX#711/#712 in the commits are CustusS issues (CustusX issues are numbered far lower); check the links.
 -->
 
@@ -24,6 +26,9 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusX#62](https://gitlab.sintef.no/custusx/custusx/-/issues/62) | Help widget | The help button toggles the help widget, and the help follows the active widget. |
 | [CustusX#73](https://gitlab.sintef.no/custusx/custusx/-/issues/73) | OpenIGTLink video at 45 fps | OpenIGTLink video at 45 fps is no longer reduced to about 18 fps: received images are kept until CustusX reads them, instead of being replaced while the views render. |
 | [CustusX#54](https://gitlab.sintef.no/custusx/custusx/-/issues/54) | No ITK dependency | CustusX is built without ITK. The threshold, dilation, connected threshold, smoothing and centerline filters and the centerline registration use VTK and Eigen instead. Results can differ slightly: smoothing is not identical, dilation of a non-binary image gives a 0/1 image, connected threshold reports an error for a seed outside the image, and registered positions differ by up to 0.03 mm. |
+| [CustusX#74](https://gitlab.sintef.no/custusx/custusx/-/issues/74) | Browser | The Browser in Patient Data replaces several widgets, also in the Window menu and the workflow steps. It shows one tree of the coordinate spaces with the data, tools and view groups, with check boxes to show data in each view group, a short right-click menu with Set parent, Delete and Undo, settings behind a gear button, and the properties below the tree, including clippers, metric tools and camera navigation. Ctrl+B moves the focus to the list. Data shown in an empty view group is centered and fitted, while showing more data keeps the tool where it is. Data registered together is listed under "Registered together". A clipper in use can be turned off from the Browser. |
+| [CustusX#76](https://gitlab.sintef.no/custusx/custusx/-/issues/76) | DICOM import | DICOM series are read in the background and appear in a sortable list while they are read, with a resizable preview of all slices and progress in the status bar. The recommended series (thin slices, fine pixels, full coverage) are selected, several folders give one parent hierarchy, series in the same frame of reference share a parent, and the Type column shows the modality (CT, MR, PET, US). Image types such as PET and MR T1/T2/FLAIR come from DICOM. The file dialog lists mounted USB drives. The temporary DICOM database is always deleted, also after a crash. |
+| [CustusX#76](https://gitlab.sintef.no/custusx/custusx/-/issues/76) | Elastix starts from the lungs | An Elastix registration of two chest CTs, e.g. a whole-body PET CT and a thorax CT, can start by matching their lungs, so CTs that are far apart are registered correctly. |
 
 ## Bugfixes
 
@@ -39,12 +44,15 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusS#711](https://gitlab.sintef.no/custusx/custuss/-/issues/711) | File dialogs on macOS | File dialogs open on macOS again, e.g. Select data in US Reconstruction. |
 | [CustusX#37](https://gitlab.sintef.no/custusx/custusx/-/issues/37) | OpenIGTLink disconnect hang | Stopping an OpenIGTLink connection no longer hangs CustusX. |
 | [CustusX#52](https://gitlab.sintef.no/custusx/custusx/-/issues/52) | Tracking hardware at shutdown | Tracking hardware is stopped properly when CustusX shuts down. |
+| [CustusX#77](https://gitlab.sintef.no/custusx/custusx/-/issues/77) | OpenIGTLink without a server | Starting OpenIGTLink tracking and video when no server is running no longer crashes CustusX, and a workflow step no longer waits 5 s for each connection. |
 
 ## Changed
 
 | Key | Summary | Release Note |
 |---|---|---|
 | [CustusX#55](https://gitlab.sintef.no/custusx/custusx/-/issues/55) | SW Polaris tools removed | The SW reference frame, pointer and probe frames, and the tool configuration using them, are no longer shipped with CustusX. |
+| [CustusX#74](https://gitlab.sintef.no/custusx/custusx/-/issues/74) | Patient Data | Patient Data shows Import and the Browser, and the Browser is its selected tab. Export Data is no longer in Patient Data. |
+| [CustusX#76](https://gitlab.sintef.no/custusx/custusx/-/issues/76) | Liver plugin moved | The liver plugin is no longer part of CustusX. It is developed further as a closed plugin used by CustusS. |
 
 ## Known Issues
 
