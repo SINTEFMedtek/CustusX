@@ -9,12 +9,16 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxTreeRepository.h"
+#include <algorithm>
+#include <set>
+#include "cxBrowserShortcuts.h"
 #include <memory>
 #include "cxPatientModelService.h"
 #include "cxDefinitions.h"
 #include "cxData.h"
 #include "cxTreeNode.h"
 #include "cxDataTreeNode.h"
+#include "cxDataGroupTreeNode.h"
 #include "cxSpaceTreeNode.h"
 #include "cxGroupTreeNode.h"
 #include "cxTopTreeNode.h"
@@ -23,12 +27,16 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxTrackingService.h"
 #include "cxActiveData.h"
 #include "cxVisServices.h"
-#include "cxShowDataTreeNode.h"
 #include "cxViewServiceTreeNode.h"
 #include "cxViewGroupTreeNode.h"
 #include "cxViewService.h"
+#include "cxViewGroupData.h"
 #include "cxStringListProperty.h"
 #include "cxStringProperty.h"
+#include "cxWidgetTreeNode.h"
+#include "cxManageClippersWidget.h"
+#include "cxMetricWidget.h"
+#include "cxConsoleWidget.h"
 
 namespace cx
 {
@@ -53,21 +61,21 @@ void WidgetTypeRepository::add(std::shared_ptr<QWidget> widget)
 //---------------------------------------------------------
 //---------------------------------------------------------
 
-TreeRepositoryPtr TreeRepository::create(XmlOptionFile options, VisServicesPtr services)
+TreeRepositoryPtr TreeRepository::create(XmlOptionFile options, VisServicesPtr services, BrowserConfig config)
 {
-	TreeRepositoryPtr retval(new TreeRepository(options, services));
+	TreeRepositoryPtr retval(new TreeRepository(options, services, config));
 	retval->mSelf = retval;
 	retval->insertTopNode();
 	return retval;
 }
 
-TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services) :
+TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services, BrowserConfig config) :
 	mInvalid(true),
 	mServices(services),
-	mOptions(options)
+	mOptions(options),
+	mConfig(config)
 {
 	this->createVisibilityProperty();
-	this->createModeProperty();
 
 	mWidgetTypeRepository.reset(new WidgetTypeRepository());
 
@@ -76,27 +84,28 @@ TreeRepository::TreeRepository(XmlOptionFile options, VisServicesPtr services) :
 
 void TreeRepository::createVisibilityProperty()
 {
-	QStringList allNodeTypes = QStringList() << "data" << "metric" << "image" << "model" << "tool" << "view";
-	mVisibilityProperty = StringListProperty::initialize("visible_node_types",
-														"Visibility",
-														"Select visible node types",
-														allNodeTypes,
+	QStringList allNodeTypes = QStringList() << "image" << "model" << "metric" << "data" << "tool"
+											 << "view" << "clipper" << "metrictools" << "console";
+	QStringList defaultNodeTypes = allNodeTypes;
+	defaultNodeTypes.removeAll("clipper");
+	mVisibilityProperty = StringListProperty::initialize("visible_item_types",
+														"Item types",
+														"Select which types of items to list",
+														defaultNodeTypes,
 														allNodeTypes,
 														 mOptions.getElement());
+	std::map<QString, QString> names;
+	names["image"] = "Images";
+	names["model"] = "Models";
+	names["metric"] = "Metrics";
+	names["data"] = "Streams and other data";
+	names["tool"] = "Tools";
+	names["view"] = "View groups";
+	names["clipper"] = "Clippers";
+	names["metrictools"] = "Metric tools";
+	names["console"] = "Console";
+	mVisibilityProperty->setDisplayNames(names);
 	connect(mVisibilityProperty.get(), &StringListProperty::changed, this, &TreeRepository::invalidate);
-}
-
-void TreeRepository::createModeProperty()
-{
-	QStringList allModes = QStringList() << "spaces" << "flat";
-
-	mModeProperty = StringProperty::initialize("mode",
-											   "mode",
-											   "Node display mode",
-											   allModes.front(),
-											   allModes,
-											   mOptions.getElement());
-	connect(mModeProperty.get(), &Property::changed, this, &TreeRepository::loaded);
 }
 
 TreeRepository::~TreeRepository()
@@ -106,7 +115,6 @@ TreeRepository::~TreeRepository()
 
 void TreeRepository::update()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeRepository::update(), invalid=" << mInvalid;
 	if (mInvalid)
 		this->rebuild();
 	mInvalid = true;
@@ -114,7 +122,6 @@ void TreeRepository::update()
 
 void TreeRepository::invalidate()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "TreeRepository::invalidate()";
 	mInvalid = true;
 	emit invalidated();
 }
@@ -125,6 +132,10 @@ void TreeRepository::startListen()
 	connect(this->getServices()->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &TreeRepository::invalidate);
 	connect(this->getServices()->tracking().get(), &TrackingService::stateChanged, this, &TreeRepository::loaded);
 	connect(this->getServices()->patient()->getActiveData().get(), &ActiveData::activeDataChanged, this, &TreeRepository::onChanged);
+	for (unsigned i=0; i<this->getServices()->view()->groupCount(); ++i)
+	{
+		connect(this->getServices()->view()->getGroup(i).get(), &ViewGroupData::dataViewPropertiesChanged, this, &TreeRepository::onChanged);
+	}
 }
 
 void TreeRepository::stopListen()
@@ -133,6 +144,10 @@ void TreeRepository::stopListen()
 	disconnect(this->getServices()->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &TreeRepository::invalidate);
 	disconnect(this->getServices()->tracking().get(), &TrackingService::stateChanged, this, &TreeRepository::loaded);
 	disconnect(this->getServices()->patient()->getActiveData().get(), &ActiveData::activeDataChanged, this, &TreeRepository::onChanged);
+	for (unsigned i=0; i<this->getServices()->view()->groupCount(); ++i)
+	{
+		disconnect(this->getServices()->view()->getGroup(i).get(), &ViewGroupData::dataViewPropertiesChanged, this, &TreeRepository::onChanged);
+	}
 }
 
 std::vector<TreeNodePtr> TreeRepository::getNodes()
@@ -170,11 +185,6 @@ WidgetTypeRepositoryPtr TreeRepository::getWidgetTypeRepository()
 	return mWidgetTypeRepository;
 }
 
-QString TreeRepository::getMode() const
-{
-	return mModeProperty->getValue();
-}
-
 QStringList TreeRepository::getVisibleNodeTypes() const
 {
 	return mVisibilityProperty->getValue();
@@ -187,31 +197,27 @@ QStringList TreeRepository::getAllNodeTypes() const
 
 void TreeRepository::insertTopNode()
 {
-	//	TreeNodePtr topnode(new TopTreeNode(mSelf));
-//	mNodes.push_back(topnode);
 	this->appendNode(new TopTreeNode(mSelf));
-//	CX_LOG_CHANNEL_DEBUG("CA") << "  - built topnode";
 }
 
 void TreeRepository::rebuild()
 {
-//	CX_LOG_CHANNEL_DEBUG("CA") << "  reuild tree...";
 	for (unsigned i=0; i<mNodes.size(); ++i)
 		disconnect(mNodes[i].get(), &TreeNode::changed, this, &TreeRepository::onChanged);
 	mNodes.clear();
 
 	this->insertTopNode();
-
-	QStringList groups = QStringList() << "tool" << "data" << "space" << "view";
-	for (unsigned i=0; i<groups.size(); ++i)
-		this->insertGroupNode(groups[i]);
-
 	this->insertSpaceNode(CoordinateSystem(csREF));
 
 	std::map<QString, DataPtr> source = this->getServices()->patient()->getDatas();
-	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
+	std::vector<DataPtr> sorted = this->getSortedData(source);
+	for (const DataPtr& data : sorted)
 	{
-		this->insertDataNode(iter->second);
+		this->insertDataNode(data);
+	}
+	for (const DataPtr& data : sorted)
+	{
+		this->insertDataGroupNode(data);
 	}
 	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
 	{
@@ -222,7 +228,14 @@ void TreeRepository::rebuild()
 			continue;
 		this->insertSpaceNode(CoordinateSystem(csDATA, space));
 	}
+	if (!mConfig.dataOnly)
+	{
+		this->insertNonDataNodes();
+	}
+}
 
+void TreeRepository::insertNonDataNodes()
+{
 	this->insertSpaceNode(CoordinateSystem(csPATIENTREF));
 
 	std::map<QString, ToolPtr> tools = this->getServices()->tracking()->getTools();
@@ -231,13 +244,70 @@ void TreeRepository::rebuild()
 		this->insertToolNode(iter->second);
 	}
 
+	this->insertGroupNode("view");
 	for (unsigned i=0; i<this->getServices()->view()->groupCount(); ++i)
 	{
 		this->appendNode(new ViewGroupTreeNode(mSelf, i));
 	}
+	this->insertWidgetNodes();
+}
 
-//	for (unsigned i=0; i<mNodes.size(); ++i)
-//		CX_LOG_CHANNEL_DEBUG("CA") << "  node: " << mNodes[i]->getUid();
+bool TreeRepository::isListed(DataPtr data) const
+{
+	return data && (!mConfig.dataFilter || mConfig.dataFilter(data));
+}
+
+void TreeRepository::insertDataGroupNode(DataPtr data)
+{
+	QString group = (mConfig.dataGroup && this->isListed(data)) ? mConfig.dataGroup(data) : QString();
+	if (!group.isEmpty())
+	{
+		this->appendNode(new DataGroupTreeNode(mSelf, data->getParentSpace(), group));
+	}
+}
+
+TreeNodePtr TreeRepository::getDataGroupNode(DataPtr data)
+{
+	QString group = (mConfig.dataGroup && data) ? mConfig.dataGroup(data) : QString();
+	return group.isEmpty() ? TreeNodePtr() : this->getNode(DataGroupTreeNode::createUid(data->getParentSpace(), group));
+}
+
+std::vector<DataPtr> TreeRepository::getSortedData(const std::map<QString, DataPtr>& source) const
+{
+	std::vector<DataPtr> retval;
+	std::set<QString> parents;
+	for (std::map<QString, DataPtr>::const_iterator iter = source.begin(); iter != source.end(); ++iter)
+	{
+		retval.push_back(iter->second);
+		if (this->isListed(iter->second))
+		{
+			parents.insert(iter->second->getParentSpace());
+		}
+	}
+	std::stable_sort(retval.begin(), retval.end(), [&parents](const DataPtr& a, const DataPtr& b)
+	{
+		return BrowserShortcuts::isSortedBefore(parents.count(a->getUid()) > 0, a->getType(), a->getName(),
+												parents.count(b->getUid()) > 0, b->getType(), b->getName());
+	});
+	return retval;
+}
+
+void TreeRepository::insertWidgetNodes()
+{
+	VisServicesPtr services = this->getServices();
+	WidgetTypeRepositoryPtr widgets = mWidgetTypeRepository;
+	this->appendNode(new WidgetTreeNode(mSelf, "clipper", "Clippers", QIcon(":/icons/cut.png"), [=]()
+	{
+		return widgets->findOrCreate<ClippingPropertiesWidget>([=]() { return new ClippingPropertiesWidget(services, NULL); });
+	}));
+	this->appendNode(new WidgetTreeNode(mSelf, "metrictools", "Metric tools", QIcon(":/icons/metric.png"), [=]()
+	{
+		return widgets->findOrCreate<MetricWidget>([=]() { return new MetricWidget(services, NULL); });
+	}));
+	this->appendNode(new WidgetTreeNode(mSelf, "console", "Console", QIcon(":/icons/message_levels/dialog-information-4.png"), [=]()
+	{
+		return widgets->findOrCreate<ConsoleWidget>([=]() { return new ConsoleWidget(NULL, "browser_console", "Console"); });
+	}));
 }
 
 void TreeRepository::insertGroupNode(QString groupname)
@@ -269,9 +339,6 @@ void TreeRepository::insertDataNode(DataPtr data)
 
 	this->appendNode(new DataTreeNode(mSelf, data));
 
-	this->appendNode(new ShowVolumeDataTreeNode(mSelf, data));
-	this->appendNode(new ShowSlice2DDataTreeNode(mSelf, data));
-	this->appendNode(new ShowSlice3DDataTreeNode(mSelf, data));
 }
 
 void TreeRepository::appendNode(TreeNode* rawNode)
@@ -283,7 +350,6 @@ void TreeRepository::appendNode(TreeNode* rawNode)
 	{
 		// TODO need a more detailed change policy: invalidate only when parent/childe
 		// structure is changed.
-//		connect(node.get(), &TreeNode::changed, this, &TreeRepository::invalidated);
 		connect(node.get(), &TreeNode::changed, this, &TreeRepository::onChanged);
 		mNodes.push_back(node);
 	}
@@ -292,7 +358,6 @@ void TreeRepository::appendNode(TreeNode* rawNode)
 void TreeRepository::onChanged()
 {
 	TreeNode* node = dynamic_cast<TreeNode*>(sender());
-//	CX_LOG_CHANNEL_DEBUG("CA") << "   TreeRepository::onChanged() node=" << ((node)?node->getName():"-");
 	emit changed(node);
 }
 

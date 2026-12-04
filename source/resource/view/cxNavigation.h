@@ -37,6 +37,7 @@ public:
 
 	void centerToDataInActiveViewGroup(DataViewProperties properties=DataViewProperties::createFull());
 	void centerToDataInViewGroup(ViewGroupDataPtr group, DataViewProperties properties=DataViewProperties::createFull());
+	static void focusViewGroup(ViewServicePtr view, int index); ///< Center the 2D views on the data in the view group and fit its 3D view, after the data being added now
 private:
 	void moveManualToolToPosition(Vector3D& p_r);
 	Vector3D findDataCenter(const std::vector<DataPtr> &data);

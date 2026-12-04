@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxNetworkHandler.h"
 
+#include <algorithm>
 #include <QTimer>
 #include <qtconcurrentrun.h>
 
@@ -53,7 +54,7 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 	this->connectToConnectionEvents();
 	this->connectToDeviceEvents();
 	connect(this, &NetworkHandler::connected, this, &NetworkHandler::clearTimestampSynchronization);
-	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); });
+	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); mDroppedImagesReported = false; });
 
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(periodicProcess()));
 	mTimer->start(5);
@@ -62,11 +63,9 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 NetworkHandler::~NetworkHandler()
 {
 	mTimer->stop();
-	std::list<QFutureWatcher<ThreadResult>*>::iterator iter;
-	int i = 0;
-	for (iter=mSaveImageThreads.begin(); iter!=mSaveImageThreads.end();)
+	for (QFutureWatcher<ThreadResult>* watcher : mSaveImageThreads)
 	{
-		(*iter)->waitForFinished();
+		watcher->waitForFinished();
 	}
 }
 
@@ -236,24 +235,30 @@ void NetworkHandler::onDeviceReceived(vtkObject* caller_device, void* unknown, u
 			bool thread = true;
 			if(thread)
 			{
-				//Discarding images to prevent crash, especially as debug mode can stack up a high number of threads
-				if(mSaveImageThreads.size() < 5)
+				//Limit the images being processed, especially as debug mode can stack up a high number of threads
+				if(mSaveImageThreads.size() < mMaxImageThreads)
 				{
 					result.image = cximage->copy();//Thread need a copy, as VTK object isn't threadsafe
+					this->updateProbeSector(result);
 					QFuture<ThreadResult> future = QtConcurrent::run(this, &NetworkHandler::processImage, result);
-					QFutureWatcher<ThreadResult>* futureWatcher = new QFutureWatcher<ThreadResult>();
+					QFutureWatcher<ThreadResult>* futureWatcher = new QFutureWatcher<ThreadResult>(this);
 					connect(futureWatcher, SIGNAL(finished()), this, SLOT(futureImageFinished()));
 					futureWatcher->setFuture(future);
 					mSaveImageThreads.push_back(futureWatcher);
+				}
+				else
+				{
+					this->reportDroppedImage(deviceName);
 				}
 			}
 			else
 			{
 				result.image = cximage;
+				this->updateProbeSector(result);
 				result = processImage(result);
-				if(result.shouldEmitProbeDefinition())
-					emit probedefinition(result.deviceName, result.probeDefinition);
+				this->emitProbeDefinitionIfNeeded(result);
 				emit image(cximage);
+				this->saveThreadResult(result);
 			}
 		}
 		else
@@ -336,6 +341,8 @@ ThreadResult NetworkHandler::createThreadResultObject(QString deviceName, ImageP
 	{
 		result.deviceName = deviceName;
 		result.probeDefinitionFromStringMessages = ProbeDefinitionFromStringMessagesPtr(new ProbeDefinitionFromStringMessages);
+		mDevices[deviceName].deviceName = deviceName;
+		mDevices[deviceName].probeDefinitionFromStringMessages = result.probeDefinitionFromStringMessages;
 	}
 	if(image)
 	{
@@ -372,43 +379,77 @@ void NetworkHandler::addMetaData(vtkImageDataPtr image, igtlioDevicePointer devi
 	}
 }
 
+/** Emits the processed images in the order they were received, stopping at the first one still being processed */
 void NetworkHandler::futureImageFinished()
 {
-	std::list<QFutureWatcher<ThreadResult>*>::iterator iter;
-	int i = 0;
-	for (iter=mSaveImageThreads.begin(); iter!=mSaveImageThreads.end();)
+	while (!mSaveImageThreads.empty() && mSaveImageThreads.front()->isFinished())
 	{
-		++i;
-		if (!(*iter)->isFinished())
-		{
-			++iter;
-			continue;
-		}
-		ThreadResult threadResult = (*iter)->future().result();
-		delete *iter;
-		iter = mSaveImageThreads.erase(iter);
+		QFutureWatcher<ThreadResult>* watcher = mSaveImageThreads.front();
+		mSaveImageThreads.pop_front();
+		ThreadResult threadResult = watcher->future().result();
+		watcher->deleteLater();
 
-		//Always emitting probedefinitions slows down fps from 30 to 17. No threading gives 13
-		//Probedefinitions may still need to be always be sent for combining IGSTK tracking with OpenIGTLink video?
-		if(threadResult.probeDefinitionFromStringMessages->haveValidValues())
-		{
-			if(threadResult.shouldEmitProbeDefinition())
-			{
-				// CX_LOG_DEBUG() << "emit probedefinition for " << threadResult.deviceName;
-				emit probedefinition(threadResult.deviceName, threadResult.probeDefinition);
-			}
-		}
+		this->emitProbeDefinitionIfNeeded(threadResult);
 		emit image(threadResult.image);
 		saveThreadResult(threadResult);
 	}
 	 // CX_LOG_DEBUG() << "Threads: " << mSaveImageThreads.size();
 }
 
+void NetworkHandler::reportDroppedImage(const QString& deviceName)
+{
+	if (!mDroppedImagesReported)
+	{
+		CX_LOG_WARNING() << "NetworkHandler: Dropping images from " << deviceName << ", as the image processing doesn't keep up";
+		mDroppedImagesReported = true;
+	}
+}
+
+/** On the main thread: keeps the zero conversion state of a result from the current probe sector */
 void NetworkHandler::saveThreadResult(ThreadResult &threadResult)
 {
-	if (threadResult.sentNumProbeDefinitions > 1 && mDevices[threadResult.deviceName].sentNumProbeDefinitions == 0)
-		threadResult.sentNumProbeDefinitions = 0;
-	mDevices[threadResult.deviceName] = threadResult;
+	ThreadResult& stored = mDevices[threadResult.deviceName];
+	if (threadResult.sectorGeneration == stored.sectorGeneration)
+	{
+		stored.zeroesInImage = threadResult.zeroesInImage;
+		stored.skippedImages = threadResult.skippedImages;
+	}
+}
+
+/** On the main thread: a new probe definition and sector mask when the received probe values change.
+ *  The image threads only read them, and never use the probe definition parser.
+ */
+void NetworkHandler::updateProbeSector(ThreadResult& result)
+{
+	ThreadResult& stored = mDevices[result.deviceName];
+	bool changed = result.probeDefinitionFromStringMessages->takeChanged();
+	if (changed)
+	{
+		stored.probeDefinition = result.probeDefinitionFromStringMessages->createProbeDefintion(result.deviceName);
+		stored.USMask = vtkImageDataPtr();
+		this->createMask(stored);
+		++stored.sectorGeneration;
+		stored.zeroesInImage = true;
+		stored.skippedImages = 0;
+		stored.sentNumProbeDefinitions = 0;
+	}
+	result.probeDefinitionHaveChanged = changed;
+	result.probeDefinition = stored.probeDefinition;
+	result.USMask = stored.USMask;
+	result.sectorGeneration = stored.sectorGeneration;
+	result.zeroesInImage = stored.zeroesInImage;
+	result.skippedImages = stored.skippedImages;
+}
+
+/** On the main thread: emitting probe definitions for every image slows down the frame rate, so only when needed */
+void NetworkHandler::emitProbeDefinitionIfNeeded(const ThreadResult& result)
+{
+	ThreadResult& stored = mDevices[result.deviceName];
+	stored.probeDefinitionHaveChanged = result.probeDefinitionHaveChanged;
+	if (result.probeDefinition && stored.shouldEmitProbeDefinition())
+	{
+		emit probedefinition(result.deviceName, result.probeDefinition);
+	}
 }
 
 void NetworkHandler::onConnectionEvent(vtkObject* caller, void* connector, unsigned long event , void*)
@@ -510,22 +551,9 @@ void NetworkHandler::reportInvalidMetadata(QString devicename, QString invalidMe
 	}
 }
 
+/** On an image thread: converts zero pixels inside the sector, using the mask from updateProbeSector() */
 ThreadResult NetworkHandler::processImage(ThreadResult result)
 {
-	if(result.probeDefinitionFromStringMessages->haveValidValues())
-	{
-		result.probeDefinitionHaveChanged = result.probeDefinitionFromStringMessages->haveChanged();
-		result.probeDefinition = result.probeDefinitionFromStringMessages->createProbeDefintion(result.deviceName);
-	}
-
-	if (result.probeDefinitionHaveChanged)
-	{
-		result.sentNumProbeDefinitions = 0;
-		result.zeroesInImage = true;
-		result.skippedImages = 0;
-		this->createMask(result); //Only create mask once for each probeDefinition
-	}
-
 	// Turn off zero conversion if we get a frame without zeroes. Recheck for zeroes every 30 images
 	if(result.zeroesInImage || (result.skippedImages > 30))
 	{
@@ -542,37 +570,35 @@ ThreadResult NetworkHandler::processImage(ThreadResult result)
 	return result;
 }
 
+/** All the components of the pixel are at most the threshold */
+bool NetworkHandler::isAtMost(const unsigned char* pixel, unsigned components, int threshold)
+{
+	bool retval = true;
+	for (unsigned i = 0; retval && i < components; ++i)
+	{
+		retval = pixel[i] <= threshold;
+	}
+	return retval;
+}
+
 bool NetworkHandler::convertZeroesInsideSectorToOnes(ThreadResult &result, int threshold, int newValue)
 {
 	bool retval = false;
-	if(!result.USMask)
-		return retval;
-
-	Eigen::Array3i maskDims(result.USMask->GetDimensions());
-	unsigned char* maskPtr = static_cast<unsigned char*> (result.USMask->GetScalarPointer());
-	unsigned char* imagePtr = static_cast<unsigned char*> (result.image->getBaseVtkImageData()->GetScalarPointer());
-	unsigned components = result.image->getBaseVtkImageData()->GetNumberOfScalarComponents();
-	unsigned dimX = maskDims[0];
-	unsigned dimY = maskDims[1];
-	// Row by row, the order of the pixels in memory
-	for (unsigned y = 0; y < dimY; y++)
+	if(result.USMask && result.USMask->GetNumberOfPoints() == result.image->getBaseVtkImageData()->GetNumberOfPoints())
 	{
-		for (unsigned x = 0; x < dimX; x++)
+		Eigen::Array3i maskDims(result.USMask->GetDimensions());
+		unsigned char* maskPtr = static_cast<unsigned char*> (result.USMask->GetScalarPointer());
+		unsigned char* imagePtr = static_cast<unsigned char*> (result.image->getBaseVtkImageData()->GetScalarPointer());
+		unsigned components = result.image->getBaseVtkImageData()->GetNumberOfScalarComponents();
+		unsigned colorComponents = std::min(components, 3u); //Only RGB components, not Alpha
+		unsigned size = maskDims[0] * maskDims[1];
+		for (unsigned pos = 0; pos < size; pos++)
 		{
-			unsigned pos = x + y * dimX;
-			unsigned imagePos = pos*components;
-			unsigned char maskVal = maskPtr[pos];
-			unsigned char imageVal = imagePtr[imagePos];
-			if (maskVal != 0 && imageVal <= threshold)
+			unsigned char* pixel = imagePtr + pos*components;
+			if (maskPtr[pos] != 0 && isAtMost(pixel, colorComponents, threshold))
 			{
-				for(unsigned i=0; i < components; ++i)
-				{
-					if(i < 3) //Only set RGB components, not Alpha
-					{
-						imagePtr[imagePos + i] = newValue;
-						retval = true;
-					}
-				}
+				std::fill(pixel, pixel + colorComponents, newValue);
+				retval = true;
 			}
 		}
 	}

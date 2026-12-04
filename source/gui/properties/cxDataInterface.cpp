@@ -217,6 +217,11 @@ QStringList StringPropertyParentFrame::getValueRange() const
 {
 	QStringList retval;
 	retval << "";
+	QString current = this->getValue();
+	if (!current.isEmpty() && !mPatientModelService->getData(current))
+	{
+		retval << current;
+	}
 
 	std::map<QString, DataPtr> allData = mPatientModelService->getDatas();
 	for (std::map<QString, DataPtr>::iterator iter=allData.begin(); iter!=allData.end(); ++iter)
@@ -231,10 +236,21 @@ QStringList StringPropertyParentFrame::getValueRange() const
 
 QString StringPropertyParentFrame::convertInternal2Display(QString internal)
 {
-	DataPtr data = mPatientModelService->getData(internal);
-	if (!data)
-		return "<no data>";
-	return qstring_cast(data->getName());
+	return getParentDisplayName(internal, mPatientModelService->getData(internal));
+}
+
+QString StringPropertyParentFrame::getParentDisplayName(QString parentUid, DataPtr parent)
+{
+	QString retval = QString("<missing: %1>").arg(parentUid);
+	if (parentUid.isEmpty())
+	{
+		retval = "<none>";
+	}
+	else if (parent)
+	{
+		retval = parent->getName();
+	}
+	return retval;
 }
 
 //---------------------------------------------------------

@@ -48,7 +48,6 @@ protected:
 private:
   void updateFrontend();
 
-//  DoublePropertyBasePtr mSelector;
   int mGroupIndex;
   ViewGroupDataPtr getViewGroup();
   VisServicesPtr mServices;

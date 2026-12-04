@@ -293,6 +293,7 @@ set(VTK_MODULES
   VTK::FiltersSources
   VTK::FiltersTexture
   VTK::ImagingColor
+  VTK::ImagingMath
   VTK::ImagingStatistics
   VTK::ImagingMorphological
   VTK::IOImage

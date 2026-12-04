@@ -97,23 +97,23 @@ MainWindow::MainWindow() :
 
 	this->addAsDockWidget(new PlaybackWidget(mServices->tracking(), mServices->video(), mServices->patient(), this), "Browsing");
 	this->addAsDockWidget(new VideoConnectionWidget(mServices, this), "Utility");
-	this->addAsDockWidget(new EraserWidget(mServices->patient(), mServices->view(), this), "Properties");
-	this->addAsDockWidget(new MetricWidget(mServices, this), "Utility");
-	this->addAsDockWidget(new SlicePropertiesWidget(mServices->patient(), mServices->view(), this), "Properties");
-	this->addAsDockWidget(new VolumePropertiesWidget(mServices, this), "Properties");
-	this->addAsDockWidget(new ActiveMeshPropertiesWidget(mServices, this), "Properties");
-	this->addAsDockWidget(new StreamPropertiesWidget(mServices->patient(), mServices->view(), this), "Properties");
+	this->addAsDockWidget(new EraserWidget(mServices->patient(), mServices->view(), this), "Properties", false);
+	this->addAsDockWidget(new MetricWidget(mServices, this), "Utility", false);
+	this->addAsDockWidget(new SlicePropertiesWidget(mServices->patient(), mServices->view(), this), "Properties", false);
+	this->addAsDockWidget(new VolumePropertiesWidget(mServices, this), "Properties", false);
+	this->addAsDockWidget(new ActiveMeshPropertiesWidget(mServices, this), "Properties", false);
+	this->addAsDockWidget(new StreamPropertiesWidget(mServices->patient(), mServices->view(), this), "Properties", false);
 	this->addAsDockWidget(new TrackPadWidget(mServices->view(), this), "Utility");
-	this->addAsDockWidget(new ActiveToolPropertiesWidget(mServices->tracking(), mServices->spaceProvider(), this), "Properties");
-	this->addAsDockWidget(new NavigationWidget(mServices->view(), mServices->tracking(), this), "Properties");
-	this->addAsDockWidget(new ConsoleWidget(this, "console_widget", "Console"), "Utility");
+	this->addAsDockWidget(new ActiveToolPropertiesWidget(mServices->tracking(), mServices->spaceProvider(), this), "Properties", false);
+	this->addAsDockWidget(new NavigationWidget(mServices->view(), mServices->tracking(), this), "Properties", false);
+	this->addAsDockWidget(new ConsoleWidget(this, "console_widget", "Console"), "Utility", false);
 	this->addAsDockWidget(new ConsoleWidget(this, "console_widget_2", "Extra Console"), "Utility");
 //	this->addAsDockWidget(new ConsoleWidgetCollection(this, "ConsoleWidgets", "Consoles"), "Utility");
-	this->addAsDockWidget(new FrameTreeWidget(mServices->patient(), this), "Browsing");
+	this->addAsDockWidget(new FrameTreeWidget(mServices->patient(), this), "Browsing", false);
 	this->addAsDockWidget(new TrackingTestWidget(mServices->tracking(), this), "Debugging");
 	this->addAsDockWidget(new PluginFrameworkWidget(this), "Browsing");
     this->addAsDockWidget(new FiltersWidget(VisServices::create(logicManager()->getPluginContext()), this), "Algorithms");
-	this->addAsDockWidget(new ClippingPropertiesWidget(mServices, this), "Properties");
+	this->addAsDockWidget(new ClippingPropertiesWidget(mServices, this), "Properties", false);
 
 	this->addAsDockWidget(new BrowserWidget(this, mServices), "Browsing");
 
@@ -665,9 +665,9 @@ bool MainWindow::offerToSaveSessionWithoutPatient()
 	return retval;
 }
 
-QDockWidget* MainWindow::addAsDockWidget(QWidget* widget, QString groupname)
+QDockWidget* MainWindow::addAsDockWidget(QWidget* widget, QString groupname, bool shownInMenu)
 {
-	QDockWidget* dw = mDockWidgets->addAsDockWidget(widget, groupname);
+	QDockWidget* dw = mDockWidgets->addAsDockWidget(widget, groupname, NULL, shownInMenu);
 	return dw;
 
 }

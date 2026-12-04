@@ -38,7 +38,8 @@ typedef std::shared_ptr<class ApplyLUTToImage2DProxy> ApplyLUTToImage2DProxyPtr;
  * and return the output.
  *
  * For color input images, the lut is still applied, but is applied
- * to each color component (i.e. relative color distribution is not changed)
+ * to each color component (i.e. relative color distribution is not changed).
+ * The opacity of an RGB pixel is the lut opacity of its brightest component.
  *
  * Used internally in SlicedImageProxy .
  *
@@ -58,6 +59,11 @@ public:
 	vtkImageAlgorithmPtr getOutputPort(); ///< output 2D sliced image
 
 private:
+	static vtkImageMapToColorsPtr mapComponent(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int component, bool withAlpha);
+	static vtkImageAlgorithmPtr createRGBA(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut);
+	static vtkImageAppendComponentsPtr mapEachComponent(vtkImageAlgorithmPtr input, vtkLookupTablePtr lut, int components); ///< Each component through the lut as luminance
+	static vtkImageAlgorithmPtr extractComponent(vtkImageAlgorithmPtr input, int component);
+	static vtkImageAlgorithmPtr createMax(vtkImageAlgorithmPtr first, vtkImageAlgorithmPtr second);
 	vtkImageDataPtr mDummyImage; ///< need this to fool the vtk pipeline when no image is set
 	vtkImageAlgorithmPtr mRedirecter;
 };

@@ -40,6 +40,7 @@ if(BUILD_TESTING)
         cxtestMainWindowActions.cpp
         cxtestFiltersWidget.cpp
         cxtestStatusBar.cpp
+        cxtestBrowserShortcuts.cpp
         cxtestTrackingComparisonWidget.cpp
     )
 

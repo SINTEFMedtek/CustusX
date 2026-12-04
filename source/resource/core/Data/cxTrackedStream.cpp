@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxTrackedStream.h"
+#include <QIcon>
 
 #include <vtkImageData.h>
 #include <vtkPolyData.h>
@@ -140,6 +141,16 @@ VideoSourcePtr TrackedStream::getVideoSource()
 void TrackedStream::setSpaceProvider(SpaceProviderPtr spaceProvider)
 {
 	mSpaceProvider = spaceProvider;
+}
+
+QIcon TrackedStream::getIcon()
+{
+	QIcon retval(":/icons/streaming_red.png");
+	if (this->isStreaming())
+	{
+		retval = QIcon(":/icons/streaming_green.png");
+	}
+	return retval;
 }
 
 void TrackedStream::addXml(QDomNode &dataNode)

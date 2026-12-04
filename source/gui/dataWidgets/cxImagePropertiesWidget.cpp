@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxImagePropertiesWidget.h"
+#include "cxEraserWidget.h"
 
 #include <QComboBox>
 #include <QVBoxLayout>
@@ -58,6 +59,7 @@ ImagePropertiesWidget::ImagePropertiesWidget(VisServicesPtr services, QWidget *p
 	props3D->addTab(new ShadingWidget(services->patient()->getActiveData(), this, connectToActiveImage), "Properties");
 	props3D->addTab(new CroppingWidget(services->patient(), services->view(), this), "Crop");
 	props3D->addTab(new ClippingWidget(services, this), "Clip");
+	props3D->addTab(new EraserWidget(services->patient(), services->view(), this), "Erase");
 
 	props2D->addTab(new ColorWidget(services->patient(), this), "Color");
 	props2D->addTab(new OverlayWidget(services->patient(), services->view(), this), "Overlay");
