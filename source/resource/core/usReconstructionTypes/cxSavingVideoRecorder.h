@@ -81,8 +81,9 @@ protected:
 	bool mCompressed;
 	bool mWriteColor;
 	bool mWarnedColor;
+	int mWrittenFrames; ///< Used in the save thread only
 	double mMinColorDifference; ///< For the warning about colors in a grayscale recording
-	vtkImageDataPtr mColorMask; ///< Only colors inside it give the warning, e.g. the probe sector
+	vtkImageDataPtr mColorMask; ///< Only colors inside it give the warning, e.g. the probe sector. No warning without it
 	/**
 	  * Save the images to disk
 	  */
@@ -112,7 +113,7 @@ class cxResource_EXPORT SavingVideoRecorder : public QObject
 
 public:
 	SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice,
-						double minColorDifference = cDefaultMinColorDifference, vtkImageDataPtr colorMask = vtkImageDataPtr()); ///< Colors inside colorMask (if any) in a grayscale recording give a warning
+						double minColorDifference = cDefaultMinColorDifference, vtkImageDataPtr colorMask = vtkImageDataPtr()); ///< Colors inside colorMask in a grayscale recording give a warning, none without it
 	virtual ~SavingVideoRecorder();
 
 	virtual void startRecord();

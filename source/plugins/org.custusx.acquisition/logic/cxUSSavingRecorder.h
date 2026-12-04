@@ -64,13 +64,14 @@ public:
 	/**
 	  * Start recording
 	  */
-	void startRecord(RecordSessionPtr session, ToolPtr tool, ToolPtr reference, std::vector<VideoSourcePtr> video, FileManagerServicePtr filemanager);
+	void startRecord(RecordSessionPtr session, ToolPtr tool, ToolPtr reference, std::vector<VideoSourcePtr> video, FileManagerServicePtr filemanager,
+					 std::vector<vtkImageDataPtr> sectorMasks = std::vector<vtkImageDataPtr>()); ///< sectorMasks: the probe sector of each video, for the color warning. Computed if not given
 	void stopRecord();
 	void cancelRecord();
 
 	void setWriteColor(bool on);
 	void setMinColorDifference(double ratio); ///< For the warning about colors in a grayscale recording
-	static vtkImageDataPtr getSectorMask(ToolPtr tool, VideoSourcePtr video); ///< The probe sector of the video, or null
+	static vtkImageDataPtr getSectorMask(ToolPtr tool, VideoSourcePtr video); ///< The probe sector of the video, or null without a probe definition
 	void waitForSaving(); ///< Blocks until the recordings being saved are written
 	void set_rMpr(Transform3D rMpr);
 	/**

@@ -61,7 +61,6 @@ private:
 	void cropInputData();
 	std::function<vtkImageDataPtr(vtkImageDataPtr)> createColorFrameFilter() const;
 	void selectFrames(std::vector<vtkImageDataPtr>* frames, std::vector<TimedPosition>* positions, vtkImageDataPtr mask, bool angio);
-	void flipProbeDefinitionLaterally(); ///< Mirror the probe origin and clip rect, to match laterally flipped images
 	IntBoundingBox3D reduceCropboxToImageSize(IntBoundingBox3D cropbox, QSize size);
 	void updateFromOriginalFileData();
 	void processPositions(bool reportRemovedFrames); ///< reportRemovedFrames: false when repeated with other settings

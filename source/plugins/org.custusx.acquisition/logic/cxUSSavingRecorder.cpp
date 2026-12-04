@@ -64,7 +64,8 @@ vtkImageDataPtr USSavingRecorder::getSectorMask(ToolPtr tool, VideoSourcePtr vid
 {
 	ProbePtr probe = tool ? tool->getProbe() : ProbePtr();
 	ProbeSectorPtr sector = probe && video ? probe->getSector(video->getUid()) : ProbeSectorPtr();
-	return sector ? sector->getMask() : vtkImageDataPtr();
+	bool defined = sector && sector->mData.getType() != ProbeDefinition::tNONE;
+	return defined ? sector->getMask() : vtkImageDataPtr();
 }
 
 void USSavingRecorder::set_rMpr(Transform3D rMpr)
@@ -72,7 +73,8 @@ void USSavingRecorder::set_rMpr(Transform3D rMpr)
 	m_rMpr = rMpr;
 }
 
-void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolPtr reference, std::vector<VideoSourcePtr> video, FileManagerServicePtr filemanager)
+void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolPtr reference, std::vector<VideoSourcePtr> video, FileManagerServicePtr filemanager,
+								   std::vector<vtkImageDataPtr> sectorMasks)
 {
 	this->clearRecording(); // clear previous data if any
 
@@ -94,7 +96,7 @@ void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolP
 								 mDoWriteColor,
 								filemanager,
 								mMinColorDifference,
-								getSectorMask(tool, video[i])
+								i < sectorMasks.size() ? sectorMasks[i] : getSectorMask(tool, video[i])
 								));
 		videoRecorder->startRecord();
 		mVideoRecorder.push_back(videoRecorder);

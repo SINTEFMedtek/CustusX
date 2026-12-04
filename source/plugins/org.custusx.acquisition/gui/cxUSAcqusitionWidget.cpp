@@ -128,17 +128,16 @@ void USAcqusitionWidget::onExtensionAdded(UsReconstructionExtensionService* serv
 	if (widget)
 	{
 		mExtensionsLayout->addWidget(widget);
-		mExtensionWidgets[service] = widget;
+		mExtensionWidgets[service].reset(widget);
 	}
 }
 
 void USAcqusitionWidget::onExtensionRemoved(UsReconstructionExtensionService* service)
 {
-	std::map<UsReconstructionExtensionService*, QWidget*>::iterator found = mExtensionWidgets.find(service);
+	std::map<UsReconstructionExtensionService*, std::unique_ptr<QWidget> >::iterator found = mExtensionWidgets.find(service);
 	if (found != mExtensionWidgets.end())
 	{
-		mExtensionsLayout->removeWidget(found->second);
-		delete found->second;
+		mExtensionsLayout->removeWidget(found->second.get());
 		mExtensionWidgets.erase(found);
 	}
 }

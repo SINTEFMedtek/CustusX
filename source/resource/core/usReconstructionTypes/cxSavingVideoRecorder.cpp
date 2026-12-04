@@ -33,6 +33,11 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
+namespace
+{
+const int kColorCheckInterval = 30; ///< Frames between the checks for colors in a grayscale recording
+}
+
 VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor, double minColorDifference, vtkImageDataPtr colorMask) :
 	QThread(parent),
 	mSaveFolder(saveFolder),
@@ -45,6 +50,7 @@ VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFo
 	mCompressed(compressed),
 	mWriteColor(writeColor),
 	mWarnedColor(false),
+	mWrittenFrames(0),
 	mMinColorDifference(minColorDifference),
 	mColorMask(colorMask)
 {
@@ -117,7 +123,8 @@ void VideoRecorderSaveThread::write(VideoRecorderSaveThread::DataType data)
 	// convert to 8 bit data if applicable.
 	if (!mWriteColor && data.mImage->GetNumberOfScalarComponents()>2)
 	{
-		if (!mWarnedColor && hasColorPixels(data.mImage, mMinColorDifference, mColorMask))
+		bool check = !mWarnedColor && mColorMask && mWrittenFrames % kColorCheckInterval == 0;
+		if (check && hasColorPixels(data.mImage, mMinColorDifference, mColorMask))
 		{
 			mWarnedColor = true;
 			reportWarning(QString("%1: the video got colors, e.g. Doppler, after the recording started, and this recording is saved as grayscale. "
@@ -129,6 +136,8 @@ void VideoRecorderSaveThread::write(VideoRecorderSaveThread::DataType data)
 		  data.mImage = luminance->GetOutput();
 //		  data.mImage->Update();
 	}
+
+	++mWrittenFrames;
 
 	// write image
 	vtkMetaImageWriterPtr writer = vtkMetaImageWriterPtr::New();

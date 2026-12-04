@@ -78,7 +78,7 @@ private:
 
 	QWidget* mOptionsWidget;
 	QVBoxLayout* mExtensionsLayout;
-	std::map<UsReconstructionExtensionService*, QWidget*> mExtensionWidgets;
+	std::map<UsReconstructionExtensionService*, std::unique_ptr<QWidget> > mExtensionWidgets;
 	std::shared_ptr<ServiceTrackerListener<UsReconstructionExtensionService> > mExtensionListener;
 	void onExtensionAdded(UsReconstructionExtensionService* service);
 	void onExtensionRemoved(UsReconstructionExtensionService* service);

@@ -33,7 +33,8 @@ preset) are set from the checked outputs. They are also used by the reconstructi
 acquisition. With 8 bit acquisition data, an acquisition records color data when Angio volume or
 Angio mesh is checked, or when the video has colors (e.g. Doppler) inside the probe sector when the
 recording starts. Colors outside the sector, e.g. a color bar at the side of a grabbed video, are not
-counted. Colors that appear later in a grayscale recording are not saved, and the log warns about it.
+counted, and a video without a probe sector is not checked. Colors that appear later in a grayscale
+recording are not saved, and the log warns about it.
 
 Select a US Reconstruction algorithm from the list in \ref cx_user_doc_group_usreconstruction.
 
