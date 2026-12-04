@@ -33,6 +33,7 @@ ImportSeriesInfo ImportSeriesSelection::createInfo(DataPtr data)
 		retval.isPetCT = (image->getImageType() == istPET_CT);
 		retval.frameOfReferenceUid = image->getDicomFrameOfReferenceUid();
 		DicomImageInfo info = image->getDicomImageInfo();
+		retval.isDicom = !info.isEmpty() || !retval.frameOfReferenceUid.isEmpty();
 		retval.isDerived = info.isDerived();
 		retval.hasContrast = info.hasContrast();
 		retval.isChest = info.isChest();
@@ -110,7 +111,12 @@ std::vector<ImportSeriesChoice> ImportSeriesSelection::recommend(const std::vect
 std::vector<int> ImportSeriesSelection::findParents(const std::vector<ImportSeriesInfo>& series, const std::vector<bool>& selected)
 {
 	std::vector<int> retval(series.size(), -1);
-	std::map<QString, std::vector<int> > frames = groupImages(series, selected, false);
+	std::vector<bool> selectedDicom;
+	for (unsigned i = 0; i < series.size(); ++i)
+	{
+		selectedDicom.push_back((i < selected.size()) && selected[i] && series[i].isDicom);
+	}
+	std::map<QString, std::vector<int> > frames = groupImages(series, selectedDicom, false);
 	std::map<QString, std::vector<int> > modalities;
 	for (std::map<QString, std::vector<int> >::iterator iter = frames.begin(); iter != frames.end(); ++iter)
 	{
@@ -129,7 +135,7 @@ std::vector<int> ImportSeriesSelection::findParents(const std::vector<ImportSeri
 	{
 		setParents(retval, roots, findPreferredParent(series, roots));
 	}
-	setPetParents(retval, series, selected);
+	setPetParents(retval, series, selectedDicom);
 	return retval;
 }
 
@@ -438,7 +444,7 @@ std::vector<int> ImportSeriesSelection::pairPetCts(const std::vector<ImportSerie
 	std::vector<int> cts;
 	for (unsigned i = 0; i < series.size(); ++i)
 	{
-		if (series[i].isImage && (series[i].modality == enum2string(imCT)) && (series[i].slices >= mMinimumSlices))
+		if (series[i].isImage && series[i].isDicom && (series[i].modality == enum2string(imCT)) && (series[i].slices >= mMinimumSlices))
 		{
 			cts.push_back(i);
 		}
@@ -446,7 +452,7 @@ std::vector<int> ImportSeriesSelection::pairPetCts(const std::vector<ImportSerie
 	std::vector<int> retval(series.size(), -1);
 	for (unsigned i = 0; i < series.size(); ++i)
 	{
-		if (series[i].isImage && (series[i].modality == enum2string(imPET)))
+		if (series[i].isImage && series[i].isDicom && (series[i].modality == enum2string(imPET)))
 		{
 			retval[i] = matchPetCt(series, cts, i);
 		}

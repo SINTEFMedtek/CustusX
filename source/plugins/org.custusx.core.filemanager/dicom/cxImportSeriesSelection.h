@@ -26,6 +26,7 @@ namespace cx
 struct org_custusx_core_filemanager_EXPORT ImportSeriesInfo
 {
 	bool isImage = false;
+	bool isDicom = false; ///< Read from DICOM: only DICOM series get parents from findParents()
 	QString modality;
 	bool isPetCT = false; ///< The CT of a PET/CT exam: its type, or the CT paired with a PET by pairPetCts()
 	QString frameOfReferenceUid;

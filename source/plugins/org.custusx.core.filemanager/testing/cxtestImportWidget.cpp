@@ -446,9 +446,11 @@ TEST_CASE("ImportWidget: two folders are imported as one hierarchy and shown in 
 	cx::ImagePtr first(new cx::Image("1.2.840.10.20", cx::generateVtkImageData(Eigen::Array3i(3,3,20), cx::Vector3D(1,1,1), 100)));
 	first->setModality(cx::imCT);
 	first->setName("First folder CT");
+	first->setDicomFrameOfReferenceUid("1.2.840.10");
 	cx::ImagePtr second(new cx::Image("1.2.840.30.40", cx::generateVtkImageData(Eigen::Array3i(3,3,20), cx::Vector3D(1,1,1), 100)));
 	second->setModality(cx::imCT);
 	second->setName("Second folder CT");
+	second->setDicomFrameOfReferenceUid("1.2.840.30");
 	std::vector<cx::DataPtr> parentCandidates;
 	parentCandidates.push_back(first);
 	parentCandidates.push_back(second);
@@ -878,4 +880,46 @@ TEST_CASE("ImportWidget: liver folders can be imported automatically when all se
 	}
 	REQUIRE(finished);
 	CHECK(fixture.mServices->patient()->getDatas().size() == before + 1);
+}
+
+TEST_CASE("ImportWidget: image, mesh and point files are imported, without parents between them", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString path = cx::DataLocations::getTestDataPath();
+	QStringList files;
+	files << path + "/Phantoms/Kaisa/MetaImage/Kaisa.mhd";
+	files << path + "/testing/default_volume/Default.mhd";
+	files << path + "/testing/NIfTI/Case1-T1.nii";
+	files << path + "/testing/videographics/funnel_Y_axis.stl";
+	files << path + "/testing/metrics_export_import/metric_tags_with_labels.tag";
+	importWidget->addFiles(files);
+	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+	REQUIRE(stack);
+	CHECK(stack->count() == files.size());
+
+	std::map<QString, cx::DataPtr> before = fixture.mServices->patient()->getDatas();
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+	std::map<QString, cx::DataPtr> after = fixture.mServices->patient()->getDatas();
+
+	QStringList imported;
+	for (std::map<QString, cx::DataPtr>::iterator iter = after.begin(); iter != after.end(); ++iter)
+	{
+		if (!before.count(iter->first))
+		{
+			imported << iter->second->getType() + " " + iter->second->getName() + " parent: " + iter->second->getParentSpace();
+			if (iter->second->getType() == "image" || iter->second->getType() == "mesh")
+			{
+				INFO(imported.last().toStdString());
+				CHECK(iter->second->getParentSpace().isEmpty());
+			}
+		}
+	}
+	INFO(imported.join("\n").toStdString());
+	CHECK(imported.filter("image ").size() == 3);
+	CHECK(imported.filter("mesh ").size() == 1);
+	CHECK(imported.filter("pointMetric ").size() > 0);
 }

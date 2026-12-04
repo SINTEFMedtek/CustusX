@@ -26,6 +26,7 @@ cx::ImportSeriesInfo createSeries(QString modality, QString frameOfReference, in
 {
 	cx::ImportSeriesInfo retval;
 	retval.isImage = true;
+	retval.isDicom = true;
 	retval.modality = modality;
 	retval.frameOfReferenceUid = frameOfReference;
 	retval.slices = slices;
@@ -141,6 +142,47 @@ TEST_CASE("ImportSeriesSelection: series get the largest series of the same moda
 	CHECK(parents[3] == 1);
 	CHECK(parents[4] == 1);
 	CHECK(parents[5] == 1);
+}
+
+TEST_CASE("ImportSeriesSelection: images that aren't from DICOM get no parents", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "", 300));
+	series.push_back(createSeries("CT", "", 100));
+	series.push_back(createSeries("PET", "", 100, 200));
+	series.push_back(createSeries("MR", "for1", 50));
+	series[0].isDicom = false;
+	series[1].isDicom = false;
+	series[2].isDicom = false;
+	std::vector<bool> selected(series.size(), true);
+
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, selected);
+	CHECK(parents[0] == -1);
+	CHECK(parents[1] == -1);
+	CHECK(parents[2] == -1);
+	CHECK(parents[3] == -1);
+}
+
+TEST_CASE("ImportSeriesSelection: DICOM series get their parents also when images that aren't from DICOM are imported with them", "[unit][org.custusx.core.filemanager]")
+{
+	std::vector<cx::ImportSeriesInfo> series;
+	series.push_back(createSeries("CT", "for1", 200));
+	series.push_back(createSeries("MR", "for1", 50));
+	series.push_back(createSeries("CT", "", 400));
+	series.push_back(createSeries("PET", "petExam", 200, 200));
+	series.push_back(createSeries("CT", "", 200));
+	series[2].isDicom = false;
+	series[4].isDicom = false;
+	std::vector<bool> selected(series.size(), true);
+
+	std::vector<int> parents = cx::ImportSeriesSelection::findParents(series, selected);
+	CHECK(parents[0] == -1);
+	CHECK(parents[1] == 0);
+	CHECK(parents[2] == -1);
+	CHECK(parents[3] == 0);
+	CHECK(parents[4] == -1);
+	std::vector<int> petCts = cx::ImportSeriesSelection::pairPetCts(series);
+	CHECK(petCts[3] == 0);
 }
 
 TEST_CASE("ImportSeriesSelection: without a CT the largest series is on top", "[unit][org.custusx.core.filemanager]")
