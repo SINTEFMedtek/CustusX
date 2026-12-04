@@ -23,7 +23,7 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusS#712](https://gitlab.sintef.no/custusx/custuss/-/issues/712) | Reconstruction lag and position filter | The reconstruction can estimate and apply the time lag between tracking and video, and the position filter can be Off, Moving average or Holt. The Select data dialog starts in the US_Acq folder of the active patient. |
 | [CustusX#70](https://gitlab.sintef.no/custusx/custusx/-/issues/70) | Data added without a patient | CustusX warns when data is stored without a patient, offers to save it as a patient when quitting, and New Patient keeps the data. |
 | [CustusX#66](https://gitlab.sintef.no/custusx/custusx/-/issues/66) | Self-contained US acquisitions | US acquisitions also save the probe calibration, the tool ids and the patient registration, so they can be used without the patient they were recorded in. |
-| [CustusX#69](https://gitlab.sintef.no/custusx/custusx/-/issues/69) | Partial US recordings | A US recording that can't be saved completely is saved as a partial recording that can still be loaded, and saving no longer crashes when the file manager plugin isn't loaded. |
+| [CustusX#69](https://gitlab.sintef.no/custusx/custusx/-/issues/69) | Partial US recordings | A US recording that can't be saved completely is saved as a partial recording that can still be loaded |
 | [CustusX#62](https://gitlab.sintef.no/custusx/custusx/-/issues/62) | Help widget | The help button toggles the help widget, and the help follows the active widget. |
 | [CustusX#73](https://gitlab.sintef.no/custusx/custusx/-/issues/73) | OpenIGTLink video at 45 fps | OpenIGTLink video at 45 fps is no longer reduced to about 18 fps: received images are kept until CustusX reads them, instead of being replaced while the views render. |
 | [CustusX#54](https://gitlab.sintef.no/custusx/custusx/-/issues/54) | No ITK dependency | CustusX is built without ITK. The threshold, dilation, connected threshold, smoothing and centerline filters and the centerline registration use VTK and Eigen instead. Results can differ slightly: smoothing is not identical, dilation of a non-binary image gives a 0/1 image, connected threshold reports an error for a seed outside the image, and registered positions differ by up to 0.03 mm. |
@@ -44,10 +44,12 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusX#60](https://gitlab.sintef.no/custusx/custusx/-/issues/60) | Airway branch tree | Small spurs and loose fragments in an airway centerline no longer become extra branches and generations. Branch numbers and generations can therefore differ from earlier versions for the same patient. |
 | [CustusX#58](https://gitlab.sintef.no/custusx/custusx/-/issues/58) | Script filter crash | A script filter (e.g. TotalSegmentator) no longer crashes when its Python environment has to be created. |
 | [CustusX#63](https://gitlab.sintef.no/custusx/custusx/-/issues/63) | DICOM import table | The last row of the import series table is no longer hidden behind the horizontal scrollbar. |
-| [CustusS#711](https://gitlab.sintef.no/custusx/custuss/-/issues/711) | File dialogs on macOS | File dialogs open on macOS again, e.g. Select data in US Reconstruction. |
+| [CustusX#48](https://gitlab.sintef.no/custusx/custusx/-/issues/48) | File dialogs | File dialogs open on macOS again, e.g. Select data in US Reconstruction. On Linux and Windows, Load Patient and Load from template use the native file dialog again, as the other file dialogs do. |
 | [CustusX#37](https://gitlab.sintef.no/custusx/custusx/-/issues/37) | OpenIGTLink disconnect hang | Stopping an OpenIGTLink connection no longer hangs CustusX. |
 | [CustusX#52](https://gitlab.sintef.no/custusx/custusx/-/issues/52) | Tracking hardware at shutdown | Tracking hardware is stopped properly when CustusX shuts down. |
 | [CustusX#77](https://gitlab.sintef.no/custusx/custusx/-/issues/77) | OpenIGTLink without a server | Starting OpenIGTLink tracking and video when no server is running no longer crashes CustusX, and a workflow step no longer waits 5 s for each connection. |
+| [CustusX#46](https://gitlab.sintef.no/custusx/custusx/-/issues/46) | Old manually downloaded tarball used | The installers are published under a name with the version, so the install script no longer uses an older `CustusX` tarball that the browser kept in the download folder. Scripts that download the installer must use the new name. |
+| [CustusX#69](https://gitlab.sintef.no/custusx/custusx/-/issues/69) | Crash when saving a US recording | Saving a US recording no longer crashes when the file manager plugin isn't loaded. |
 
 ## Changed
 
@@ -64,3 +66,10 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | Key | Summary | Release Note |
 |---|---|---|
 | [CustusX#42](https://gitlab.sintef.no/custusx/custusx/-/issues/42) | Windows testing coverage | The Windows build has not been as thoroughly tested and verified as the Ubuntu builds. Ubuntu remains the primary, best-tested platform. |
+
+<details>
+<summary>Internal changes not included above (CI/build/tooling)</summary>
+
+<!-- Filled in when the draft is renamed for the release, from CustusS's script/cxGenerateReleaseNotes.py. -->
+
+</details>
