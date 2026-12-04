@@ -40,6 +40,7 @@ if(BUILD_TESTING)
         cxtestVisServices.h
         cxtestVisServices.cpp
         cxtestActiveData.cpp
+        cxtestTrackedStream.cpp
         cxtestAcquisitionTimestamps.cpp
         cxtestSlicedImageProxy.cpp
         cxtestToolPositionRecorder.cpp
