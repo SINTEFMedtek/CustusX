@@ -149,6 +149,7 @@ void BasicVideoSource::stop()
 	if (mTimeoutTimer)
 	{
 		mTimeoutTimer->stop();
+		mTimeout = true;
 	}
 
 	emit streaming(false);
