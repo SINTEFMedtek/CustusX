@@ -35,11 +35,44 @@ namespace
 const double tubeRadius = 8.0; //mm
 const double tubeLength = 100.0; //mm
 
+// Triangles between consecutive rings of points, numberOfSides points in each ring
+vtkCellArrayPtr createTubeTriangles(int numberOfRings, int numberOfSides)
+{
+	vtkCellArrayPtr retval = vtkCellArrayPtr::New();
+	for(int i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j;
+			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
+			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
+			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
+			retval->InsertNextCell(3, triangle1);
+			retval->InsertNextCell(3, triangle2);
+		}
+	}
+	return retval;
+}
+
+vtkPolyDataPtr createPolyData(vtkPointsPtr points)
+{
+	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
+	retval->SetPoints(points);
+	return retval;
+}
+
+vtkPolyDataPtr createPolyData(vtkPointsPtr points, vtkCellArrayPtr polys)
+{
+	vtkPolyDataPtr retval = createPolyData(points);
+	retval->SetPolys(polys);
+	return retval;
+}
+
 // Tube around the z axis from z=0 to z=tubeLength, in d-space. The radius can be corrugated along z.
 vtkPolyDataPtr createTube_d(cx::Transform3D rMd, double corrugation = 0, double radius0 = tubeRadius, int numberOfSides = 72)
 {
 	const int numberOfRings = 401;
-	cx::Transform3D dMr = rMd.inverse();
+	const cx::Transform3D dMr = rMd.inverse();
 	vtkPointsPtr points = vtkPointsPtr::New();
 	for(int i = 0; i < numberOfRings; ++i)
 	{
@@ -52,23 +85,21 @@ vtkPolyDataPtr createTube_d(cx::Transform3D rMd, double corrugation = 0, double 
 			points->InsertNextPoint(dMr.coord(p_r).data());
 		}
 	}
-	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
-	for(int i = 0; i < numberOfRings - 1; ++i)
+	return createPolyData(points, createTubeTriangles(numberOfRings, numberOfSides));
+}
+
+// Straight branch with the tube radius, in r-space
+cx::BranchPtr createStraightBranch_r(cx::Vector3D start, cx::Vector3D direction, int points)
+{
+	Eigen::MatrixXd positions(3, points);
+	for(int i = 0; i < points; ++i)
 	{
-		for(int j = 0; j < numberOfSides; ++j)
-		{
-			vtkIdType a = i*numberOfSides + j;
-			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
-			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
-			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
-			polys->InsertNextCell(3, triangle1);
-			polys->InsertNextCell(3, triangle2);
-		}
+		positions.col(i) = Eigen::Vector3d(start + direction*i);
 	}
-	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
-	retval->SetPoints(points);
-	retval->SetPolys(polys);
-	return retval;
+	cx::BranchPtr branch(new cx::Branch());
+	branch->setPositions(positions);
+	branch->setRadius(Eigen::VectorXd::Constant(points, tubeRadius));
+	return branch;
 }
 
 // Trachea along the tube axis in r-space, starting at the top (superior, +z) and running inferior
@@ -113,20 +144,9 @@ double arrayValue(vtkPolyDataPtr polyData, const char* name, vtkIdType id)
 // The trachea split into two branches at z = 50, where the parent has only one child: a joint that is not a division
 cx::BranchListPtr createTracheaWithJoint_r()
 {
-	std::function<cx::BranchPtr(double, int)> createBranch = [](double zStart, int points)
-	{
-		Eigen::MatrixXd positions(3, points);
-		for(int i = 0; i < points; ++i)
-		{
-			positions.col(i) = Eigen::Vector3d(0, 0, zStart - i);
-		}
-		cx::BranchPtr branch(new cx::Branch());
-		branch->setPositions(positions);
-		branch->setRadius(Eigen::VectorXd::Constant(points, tubeRadius));
-		return branch;
-	};
-	cx::BranchPtr upper = createBranch(tubeLength, 51); // z 100 to 50
-	cx::BranchPtr lower = createBranch(tubeLength - 50, 51); // z 50 to 0, starting where the upper ends
+	const cx::Vector3D inferior(0, 0, -1);
+	cx::BranchPtr upper = createStraightBranch_r(cx::Vector3D(0, 0, tubeLength), inferior, 51); // z 100 to 50
+	cx::BranchPtr lower = createStraightBranch_r(cx::Vector3D(0, 0, tubeLength - 50), inferior, 51); // z 50 to 0, starting where the upper ends
 	upper->addChildBranch(lower);
 	lower->setParentBranch(upper);
 	cx::BranchListPtr retval(new cx::BranchList());
@@ -137,11 +157,23 @@ cx::BranchListPtr createTracheaWithJoint_r()
 
 const double bifurcationAngle = 35.0*M_PI/180.0;
 
-/** Parent (radius 6) along -z to a bifurcation at the origin, children (radius 4) bifurcationAngle to each side in the xz plane, in r-space */
-cx::BranchListPtr createBifurcation_r()
+/** Child branch from the origin along direction, in r-space */
+cx::BranchPtr createChildBranch_r(cx::Vector3D direction, double radius)
 {
-	cx::Vector3D directionA(std::sin(bifurcationAngle), 0, -std::cos(bifurcationAngle));
-	cx::Vector3D directionB(-std::sin(bifurcationAngle), 0, -std::cos(bifurcationAngle));
+	Eigen::MatrixXd positions(3, 41);
+	for(int i = 0; i < positions.cols(); ++i)
+	{
+		positions.col(i) = Eigen::Vector3d(direction*(i + 1));
+	}
+	cx::BranchPtr retval(new cx::Branch());
+	retval->setPositions(positions);
+	retval->setRadius(Eigen::VectorXd::Constant(positions.cols(), radius));
+	return retval;
+}
+
+/** Parent (radius 6) along -z to a division at the origin, with children along the given directions, in r-space */
+cx::BranchListPtr createDivision_r(const std::vector<cx::Vector3D>& directions, double childRadius)
+{
 	Eigen::MatrixXd parentPositions(3, 61);
 	for(int i = 0; i < parentPositions.cols(); ++i)
 	{
@@ -152,21 +184,58 @@ cx::BranchListPtr createBifurcation_r()
 	parent->setRadius(Eigen::VectorXd::Constant(parentPositions.cols(), 6.0));
 	cx::BranchListPtr branches(new cx::BranchList());
 	branches->addBranch(parent);
-	for(cx::Vector3D direction : {directionA, directionB})
+	for(const cx::Vector3D& direction : directions)
 	{
-		Eigen::MatrixXd positions(3, 41);
-		for(int i = 0; i < positions.cols(); ++i)
-		{
-			positions.col(i) = Eigen::Vector3d(direction*(i + 1));
-		}
-		cx::BranchPtr child(new cx::Branch());
-		child->setPositions(positions);
-		child->setRadius(Eigen::VectorXd::Constant(positions.cols(), 4.0));
+		cx::BranchPtr child = createChildBranch_r(direction, childRadius);
 		child->setParentBranch(parent);
 		parent->addChildBranch(child);
 		branches->addBranch(child);
 	}
 	return branches;
+}
+
+/** Parent (radius 6) along -z to a bifurcation at the origin, children (radius 4) bifurcationAngle to each side in the xz plane, in r-space */
+cx::BranchListPtr createBifurcation_r()
+{
+	cx::Vector3D directionA(std::sin(bifurcationAngle), 0, -std::cos(bifurcationAngle));
+	cx::Vector3D directionB(-std::sin(bifurcationAngle), 0, -std::cos(bifurcationAngle));
+	return createDivision_r({directionA, directionB}, 4.0);
+}
+
+/** Parent (radius 6) along -z to a division at the origin, three children (radius 3) in the xz plane: angle to each side and straight on */
+cx::BranchListPtr createTrifurcation_r(double angle)
+{
+	std::vector<cx::Vector3D> directions;
+	for(double childAngle : {-angle, 0.0, angle})
+	{
+		directions.push_back(cx::Vector3D(std::sin(childAngle), 0, -std::cos(childAngle)));
+	}
+	return createDivision_r(directions, 3.0);
+}
+
+/** Points on a blunt carina hump tipDistance along distal, widening towards each side along across, in d-space */
+vtkPointsPtr createBluntCarinaHump_d(cx::Transform3D dMr, cx::Vector3D distal, cx::Vector3D across, double tipDistance, double halfWidth)
+{
+	vtkPointsPtr retval = vtkPointsPtr::New();
+	for(double w = -halfWidth; w <= halfWidth + 0.01; w += 0.5)
+	{
+		for(double z = -1; z <= 1.01; z += 1)
+		{
+			cx::Vector3D p_r = (tipDistance + w*w/4)*distal + w*across + z*cx::Vector3D(0, 1, 0);
+			retval->InsertNextPoint(dMr.coord(p_r).data());
+		}
+	}
+	return retval;
+}
+
+vtkIdType insertPoint_r(vtkPointsPtr points, cx::Transform3D dMr, cx::Vector3D p_r)
+{
+	return points->InsertNextPoint(dMr.coord(p_r).data());
+}
+
+cx::Vector3D getPoint_r(vtkPolyDataPtr polyData_d, cx::Transform3D rMd, vtkIdType id)
+{
+	return rMd.coord(cx::Vector3D(polyData_d->GetPoint(id)));
 }
 
 /** Number of point coordinates and color components that differ between the two meshes */
@@ -209,6 +278,34 @@ void checkTracheaParametrization(cx::Transform3D rMd)
 	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::generationArrayName(), posterior) == 1);
 	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::branchIdArrayName(), posterior) == 0);
 	CHECK(arrayValue(tube_d, cx::AirwayWallDetail::bifurcationWeightArrayName(), posterior) == Approx(1));
+}
+
+struct InwardDepths
+{
+	double maxAnterior = 0;
+	double maxPosterior = 0;
+};
+
+// Largest inward displacement from the tube radius, anteriorly and posteriorly. Checks that no point is moved outwards.
+InwardDepths measureInwardDepths(vtkPolyDataPtr detailed)
+{
+	InwardDepths retval;
+	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(detailed->GetPoint(i));
+		double depth = tubeRadius - std::sqrt(p[0]*p[0] + p[1]*p[1]); // inward displacement
+		CHECK(depth >= -1e-5); // vtkPoints are single precision
+		double theta = std::atan2(p[0], p[1]);
+		if(std::abs(theta) > 2.5)
+		{
+			retval.maxAnterior = std::max(retval.maxAnterior, depth);
+		}
+		if(std::abs(theta) < 0.5)
+		{
+			retval.maxPosterior = std::max(retval.maxPosterior, depth);
+		}
+	}
+	return retval;
 }
 } // namespace
 
@@ -340,42 +437,15 @@ TEST_CASE("AirwayWallDetail: detailed mesh has rings anteriorly, a smooth membra
 	REQUIRE(carinaHighlight);
 	CHECK(carinaHighlight->GetRange()[1] == 0); // a trachea without bifurcations has no carina
 
-	double maxAnteriorDepth = 0;
-	double maxPosteriorDepth = 0;
-	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
-	{
-		cx::Vector3D p(detailed->GetPoint(i));
-		double depth = tubeRadius - std::sqrt(p[0]*p[0] + p[1]*p[1]); // inward displacement
-		CHECK(depth >= -1e-5); // vtkPoints are single precision
-		double theta = std::atan2(p[0], p[1]);
-		if(std::abs(theta) > 2.5)
-		{
-			maxAnteriorDepth = std::max(maxAnteriorDepth, depth);
-		}
-		if(std::abs(theta) < 0.5)
-		{
-			maxPosteriorDepth = std::max(maxPosteriorDepth, depth);
-		}
-	}
+	const InwardDepths depths = measureInwardDepths(detailed);
 	CHECK(countDifferences(detailed, again) == 0);
-	CHECK(maxAnteriorDepth == Approx(parameters.ringAmplitude).epsilon(0.05));
-	CHECK(maxPosteriorDepth <= parameters.foldAmplitude + 1e-5);
-	CHECK(maxPosteriorDepth > 0);
+	CHECK(depths.maxAnterior == Approx(parameters.ringAmplitude).epsilon(0.05));
+	CHECK(depths.maxPosterior <= parameters.foldAmplitude + 1e-5);
+	CHECK(depths.maxPosterior > 0);
 }
 
 namespace
 {
-cx::BranchPtr createStraightBranch_r(cx::Vector3D start, cx::Vector3D direction, int points)
-{
-	Eigen::MatrixXd positions(3, points);
-	for(int i = 0; i < points; ++i)
-		positions.col(i) = Eigen::Vector3d(start + direction*i);
-	cx::BranchPtr branch(new cx::Branch());
-	branch->setPositions(positions);
-	branch->setRadius(Eigen::VectorXd::Constant(points, tubeRadius));
-	return branch;
-}
-
 void addChild(cx::BranchListPtr branches, cx::BranchPtr parent, cx::BranchPtr child)
 {
 	parent->addChildBranch(child);
@@ -469,23 +539,7 @@ vtkPolyDataPtr createBentTube_d(int numberOfRings, int numberOfSides)
 			points->InsertNextPoint(p.data());
 		}
 	}
-	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
-	for(int i = 0; i < numberOfRings - 1; ++i)
-	{
-		for(int j = 0; j < numberOfSides; ++j)
-		{
-			vtkIdType a = i*numberOfSides + j;
-			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
-			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
-			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
-			polys->InsertNextCell(3, triangle1);
-			polys->InsertNextCell(3, triangle2);
-		}
-	}
-	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
-	retval->SetPoints(points);
-	retval->SetPolys(polys);
-	return retval;
+	return createPolyData(points, createTubeTriangles(numberOfRings, numberOfSides));
 }
 
 cx::BranchListPtr createBentBranch_r()
@@ -505,6 +559,28 @@ cx::BranchListPtr createBentBranch_r()
 	branch->setRadius(Eigen::VectorXd::Constant(samples, tubeRadius));
 	cx::BranchListPtr retval(new cx::BranchList());
 	retval->addBranch(branch);
+	return retval;
+}
+
+/** The bent branch split into two branches at sample split: a joint that is not a division */
+cx::BranchListPtr createSplitBentBranch_r(int split)
+{
+	cx::BranchPtr whole = createBentBranch_r()->getBranches()[0];
+	Eigen::MatrixXd positions = whole->getPositions();
+	Eigen::MatrixXd orientations = whole->getOrientations();
+	cx::BranchPtr upper(new cx::Branch());
+	upper->setPositions(positions.leftCols(split));
+	upper->setOrientations(orientations.leftCols(split));
+	upper->setRadius(Eigen::VectorXd::Constant(split, tubeRadius));
+	cx::BranchPtr lower(new cx::Branch());
+	lower->setPositions(positions.rightCols(positions.cols() - split));
+	lower->setOrientations(orientations.rightCols(positions.cols() - split));
+	lower->setRadius(Eigen::VectorXd::Constant(positions.cols() - split, tubeRadius));
+	upper->addChildBranch(lower);
+	lower->setParentBranch(upper);
+	cx::BranchListPtr retval(new cx::BranchList());
+	retval->addBranch(upper);
+	retval->addBranch(lower);
 	return retval;
 }
 }
@@ -533,8 +609,7 @@ TEST_CASE("AirwayWallDetail: theta turns smoothly where an airway turns through 
 	{
 		maxJump = std::max(maxJump, std::abs(std::remainder(thetas[i] - thetas[i-1], 2.0*M_PI)));
 	}
-	// Posterior is on the other side after the turn through anterior-posterior: half a round, spread over the part where
-	// posterior is poorly defined. A jump of a quarter round where posterior was replaced by left was visible as a seam.
+	// Theta turns half a round through the bend, spread over the part where posterior is poorly defined
 	CHECK(maxJump < 0.5);
 	CHECK(std::abs(std::remainder(thetas.back() - thetas.front(), 2.0*M_PI)) == Approx(M_PI).epsilon(0.03));
 
@@ -640,23 +715,7 @@ vtkPolyDataPtr createFlaredTube_d(double radius, double flare, double flareLengt
 			points->InsertNextPoint(r*std::cos(angle), r*std::sin(angle), z);
 		}
 	}
-	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
-	for(int i = 0; i < numberOfRings - 1; ++i)
-	{
-		for(int j = 0; j < numberOfSides; ++j)
-		{
-			vtkIdType a = i*numberOfSides + j;
-			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
-			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
-			vtkIdType triangle2[3] = {b, b + numberOfSides, a + numberOfSides};
-			polys->InsertNextCell(3, triangle1);
-			polys->InsertNextCell(3, triangle2);
-		}
-	}
-	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
-	retval->SetPoints(points);
-	retval->SetPolys(polys);
-	return retval;
+	return createPolyData(points, createTubeTriangles(numberOfRings, numberOfSides));
 }
 
 /** Mean radius of the wall between z0 and z1 */
@@ -675,32 +734,26 @@ double meanRadius(vtkPolyDataPtr polyData, double z0, double z1)
 	}
 	return count ? sum/count : 0.0;
 }
-}
 
-TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerline radius is too small in places", "[unit][org.custusx.filter.airwaysfromcenterline]")
+// Centerline radius too small every other 3 mm, so that the wall is beyond maxDistanceFactor times it there
+void makeCenterlineRadiusTooSmallInPlaces(cx::BranchPtr branch, double radius, const cx::AirwayWallDetailParameters& parameters)
 {
-	// In thin airways the centerline radius is often too small, so that the wall is beyond maxDistanceFactor times it in places
-	cx::Transform3D rMd = cx::Transform3D::Identity();
-	double radius = 1.0;
-	vtkPolyDataPtr tube = createTube_d(rMd, 0.1, radius, 16);
-	cx::AirwayWallDetailParameters parameters;
-	parameters.ringAmplitude = 0;
-	parameters.foldAmplitude = 0;
-	cx::BranchListPtr branches = createTrachea_r(radius);
-	cx::BranchPtr branch = branches->getBranches()[0];
 	Eigen::VectorXd centerlineRadius = branch->getRadius();
 	for(int i = 0; i < centerlineRadius.size(); ++i)
-		centerlineRadius(i) = ((i/3) % 2) ? radius : 0.6*radius/parameters.maxDistanceFactor; // too small every other 3 mm
-	branch->setRadius(centerlineRadius);
-
-	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, branches, parameters);
-
-	// Mean radius of each mm along the airway
-	std::map<int, std::pair<double, int> > rings;
-	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
 	{
-		cx::Vector3D p(detailed->GetPoint(i));
-		if(p[2] > 20 && p[2] < 80)
+		centerlineRadius(i) = ((i/3) % 2) ? radius : 0.6*radius/parameters.maxDistanceFactor;
+	}
+	branch->setRadius(centerlineRadius);
+}
+
+/** Difference between the largest and smallest mean radius of each mm along z, between z0 and z1 */
+double meanRadiusVariationPerMm(vtkPolyDataPtr polyData, double z0, double z1)
+{
+	std::map<int, std::pair<double, int> > rings;
+	for(vtkIdType i = 0; i < polyData->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(polyData->GetPoint(i));
+		if(p[2] > z0 && p[2] < z1)
 		{
 			std::pair<double, int>& ring = rings[int(p[2])];
 			ring.first += std::sqrt(p[0]*p[0] + p[1]*p[1]);
@@ -715,7 +768,101 @@ TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerli
 		minRadius = std::min(minRadius, mean);
 		maxRadius = std::max(maxRadius, mean);
 	}
-	double variation = maxRadius - minRadius;
+	return maxRadius - minRadius;
+}
+
+/** Pushes the points within 0.8 mm of the anterior wall at z = 50 outwards by pitDepth: a pit about 1.5 mm wide */
+void addAnteriorPit(vtkPolyDataPtr tube, double pitDepth)
+{
+	vtkPoints* points = tube->GetPoints();
+	for(vtkIdType i = 0; i < tube->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(points->GetPoint(i));
+		double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
+		cx::Vector3D pitCenter(0, -tubeRadius, 50);
+		if((p - pitCenter).length() < 0.8)
+		{
+			points->SetPoint(i, cx::Vector3D(p[0]*(radius + pitDepth)/radius, p[1]*(radius + pitDepth)/radius, p[2]).data());
+		}
+	}
+}
+
+struct RadiusRange
+{
+	double min = std::numeric_limits<double>::max();
+	double max = 0;
+};
+
+/** Smallest and largest distance from the z axis of the points */
+RadiusRange measureRadiusRange(vtkPolyDataPtr polyData)
+{
+	RadiusRange retval;
+	for(vtkIdType i = 0; i < polyData->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(polyData->GetPoint(i));
+		double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
+		retval.max = std::max(retval.max, radius);
+		retval.min = std::min(retval.min, radius);
+	}
+	return retval;
+}
+
+/** The tube split along a seam, as vtkPolyDataNormals does at sharp edges: the first point of each ring is duplicated */
+vtkPolyDataPtr createSplitTube_d(vtkPolyDataPtr tube, int numberOfSides)
+{
+	vtkPointsPtr points = vtkPointsPtr::New();
+	points->DeepCopy(tube->GetPoints());
+	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
+	vtkIdType numberOfRings = tube->GetNumberOfPoints()/numberOfSides;
+	for(vtkIdType i = 0; i < numberOfRings; ++i)
+	{
+		points->InsertNextPoint(tube->GetPoint(i*numberOfSides)); // duplicate of the first point of ring i
+	}
+	for(vtkIdType i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j;
+			bool seam = (j == numberOfSides - 1);
+			vtkIdType b = seam ? tube->GetNumberOfPoints() + i : a + 1;
+			vtkIdType c = seam ? tube->GetNumberOfPoints() + i + 1 : a + numberOfSides + 1;
+			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
+			vtkIdType triangle2[3] = {b, c, a + numberOfSides};
+			polys->InsertNextCell(3, triangle1);
+			polys->InsertNextCell(3, triangle2);
+		}
+	}
+	return createPolyData(points, polys);
+}
+
+vtkIdType countBoundaryEdges(vtkPolyDataPtr polyData)
+{
+	vtkSmartPointer<vtkFeatureEdges> boundaries = vtkSmartPointer<vtkFeatureEdges>::New();
+	boundaries->SetInputData(polyData);
+	boundaries->BoundaryEdgesOn();
+	boundaries->FeatureEdgesOff();
+	boundaries->NonManifoldEdgesOff();
+	boundaries->ManifoldEdgesOff();
+	boundaries->Update();
+	return boundaries->GetOutput()->GetNumberOfCells();
+}
+}
+
+TEST_CASE("AirwayWallDetail: thin airways keep an even radius where the centerline radius is too small in places", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	// In thin airways the centerline radius is often too small, so that the wall is beyond maxDistanceFactor times it in places
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	double radius = 1.0;
+	vtkPolyDataPtr tube = createTube_d(rMd, 0.1, radius, 16);
+	cx::AirwayWallDetailParameters parameters;
+	parameters.ringAmplitude = 0;
+	parameters.foldAmplitude = 0;
+	cx::BranchListPtr branches = createTrachea_r(radius);
+	makeCenterlineRadiusTooSmallInPlaces(branches->getBranches()[0], radius, parameters);
+
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, branches, parameters);
+
+	double variation = meanRadiusVariationPerMm(detailed, 20, 80);
 	CHECK(variation < 0.03*radius);
 	double meanDeviation = std::abs(meanRadius(detailed, 20, 80) - radius);
 	CHECK(meanDeviation < 0.03*radius);
@@ -730,7 +877,9 @@ TEST_CASE("AirwayWallDetail: a thin flared airway after a division is not made w
 	parameters.carinaSharpening = 0;
 	cx::BranchListPtr branches = createThreeGenerations_r();
 	for(cx::BranchPtr branch : branches->getBranches())
+	{
 		branch->setRadius(Eigen::VectorXd::Constant(branch->getPositions().cols(), radius));
+	}
 	vtkPolyDataPtr tube = createFlaredTube_d(radius, 1.0, 1.0);
 	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, cx::Transform3D::Identity(), branches, parameters);
 
@@ -770,18 +919,7 @@ TEST_CASE("AirwayWallDetail: pits in the segmented wall are limited, the rest of
 {
 	cx::Transform3D rMd = cx::Transform3D::Identity();
 	vtkPolyDataPtr tube = createTube_d(rMd);
-	double pitDepth = 3.0;
-	vtkPoints* points = tube->GetPoints();
-	for(vtkIdType i = 0; i < tube->GetNumberOfPoints(); ++i) // a pit about 1.5 mm wide, anteriorly at z = 50
-	{
-		cx::Vector3D p(points->GetPoint(i));
-		double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
-		cx::Vector3D pitCenter(0, -tubeRadius, 50);
-		if((p - pitCenter).length() < 0.8)
-		{
-			points->SetPoint(i, cx::Vector3D(p[0]*(radius + pitDepth)/radius, p[1]*(radius + pitDepth)/radius, p[2]).data());
-		}
-	}
+	addAnteriorPit(tube, 3.0);
 	cx::AirwayWallDetailParameters parameters;
 	parameters.ringAmplitude = 0;
 	parameters.foldAmplitude = 0;
@@ -789,198 +927,132 @@ TEST_CASE("AirwayWallDetail: pits in the segmented wall are limited, the rest of
 
 	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, createTrachea_r(), parameters);
 
-	double maxRadius = 0;
-	double minRadius = std::numeric_limits<double>::max();
-	for(vtkIdType i = 0; i < detailed->GetNumberOfPoints(); ++i)
-	{
-		cx::Vector3D p(detailed->GetPoint(i));
-		double radius = std::sqrt(p[0]*p[0] + p[1]*p[1]);
-		maxRadius = std::max(maxRadius, radius);
-		minRadius = std::min(minRadius, radius);
-	}
+	const RadiusRange radiusRange = measureRadiusRange(detailed);
 	double tolerance = std::max(parameters.radiusFilterTolerance, parameters.radiusFilterRelativeTolerance*tubeRadius);
-	CHECK(maxRadius <= tubeRadius + tolerance + 1e-4);
-	CHECK(minRadius == Approx(tubeRadius).epsilon(1e-4));
+	CHECK(radiusRange.max <= tubeRadius + tolerance + 1e-4);
+	CHECK(radiusRange.min == Approx(tubeRadius).epsilon(1e-4));
 }
 
 TEST_CASE("AirwayWallDetail: points split at sharp edges are merged, so the detailed wall has no seams", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	cx::Transform3D rMd = cx::Transform3D::Identity();
-	vtkPolyDataPtr tube = createTube_d(rMd);
-	// Split the tube along a seam, as vtkPolyDataNormals does at sharp edges
 	const int numberOfSides = 72;
-	vtkPointsPtr points = vtkPointsPtr::New();
-	points->DeepCopy(tube->GetPoints());
-	vtkCellArrayPtr polys = vtkCellArrayPtr::New();
-	vtkIdType numberOfRings = tube->GetNumberOfPoints()/numberOfSides;
-	for(vtkIdType i = 0; i < numberOfRings; ++i)
-	{
-		points->InsertNextPoint(tube->GetPoint(i*numberOfSides)); // duplicate of the first point of ring i
-	}
-	for(vtkIdType i = 0; i < numberOfRings - 1; ++i)
-	{
-		for(int j = 0; j < numberOfSides; ++j)
-		{
-			vtkIdType a = i*numberOfSides + j;
-			bool seam = (j == numberOfSides - 1);
-			vtkIdType b = seam ? tube->GetNumberOfPoints() + i : a + 1;
-			vtkIdType c = seam ? tube->GetNumberOfPoints() + i + 1 : a + numberOfSides + 1;
-			vtkIdType triangle1[3] = {a, b, a + numberOfSides};
-			vtkIdType triangle2[3] = {b, c, a + numberOfSides};
-			polys->InsertNextCell(3, triangle1);
-			polys->InsertNextCell(3, triangle2);
-		}
-	}
-	vtkPolyDataPtr splitTube = vtkPolyDataPtr::New();
-	splitTube->SetPoints(points);
-	splitTube->SetPolys(polys);
+	vtkPolyDataPtr splitTube = createSplitTube_d(createTube_d(rMd), numberOfSides);
 
 	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(splitTube, rMd, createTrachea_r());
 
-	vtkSmartPointer<vtkFeatureEdges> boundaries = vtkSmartPointer<vtkFeatureEdges>::New();
-	boundaries->SetInputData(detailed);
-	boundaries->BoundaryEdgesOn();
-	boundaries->FeatureEdgesOff();
-	boundaries->NonManifoldEdgesOff();
-	boundaries->ManifoldEdgesOff();
-	boundaries->Update();
-	CHECK(boundaries->GetOutput()->GetNumberOfCells() == 2*numberOfSides); // only the two open ends of the tube
+	CHECK(countBoundaryEdges(detailed) == 2*numberOfSides); // only the two open ends of the tube
 }
 
 TEST_CASE("AirwayWallDetail: the blunt carina between two child airways is made sharp, the rest of the wall is kept", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
-	const double angle = bifurcationAngle;
 	cx::BranchListPtr branches = createBifurcation_r();
-
+	const cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
+	const cx::Transform3D dMr = rMd.inverse();
+	const cx::Vector3D distal(0, 0, -1);
+	const cx::Vector3D across(1, 0, 0);
 	// Points on a blunt carina hump below the bifurcation (h distally, w towards child A), and on other walls
-	cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
-	cx::Transform3D dMr = rMd.inverse();
-	cx::Vector3D distal(0, 0, -1);
-	cx::Vector3D across(1, 0, 0);
-	vtkPointsPtr points = vtkPointsPtr::New();
-	for(double w = -4; w <= 4.01; w += 0.5)
-	{
-		for(double z = -1; z <= 1.01; z += 1)
-		{
-			cx::Vector3D p_r = (12 + w*w/4)*distal + w*across + z*cx::Vector3D(0, 1, 0);
-			points->InsertNextPoint(dMr.coord(p_r).data());
-		}
-	}
-	cx::Vector3D tip_r = 12*distal;
-	cx::Vector3D flank_r = 13*distal + 2*across;
-	cx::Vector3D outerWall_r = 13*distal + (13*std::tan(angle) + 3)*across;
-	cx::Vector3D farDistal_r = 30*distal + 1*across;
-	cx::Vector3D parentWall_r = cx::Vector3D(0, 0, 20) + 6*across;
-	vtkIdType tip = points->InsertNextPoint(dMr.coord(tip_r).data());
-	vtkIdType flank = points->InsertNextPoint(dMr.coord(flank_r).data());
-	vtkIdType outerWall = points->InsertNextPoint(dMr.coord(outerWall_r).data());
-	vtkIdType farDistal = points->InsertNextPoint(dMr.coord(farDistal_r).data());
-	vtkIdType parentWall = points->InsertNextPoint(dMr.coord(parentWall_r).data());
-	vtkPolyDataPtr polyData_d = vtkPolyDataPtr::New();
-	polyData_d->SetPoints(points);
+	vtkPointsPtr points = createBluntCarinaHump_d(dMr, distal, across, 12, 4);
+	const cx::Vector3D tip_r = 12*distal;
+	const cx::Vector3D flank_r = 13*distal + 2*across;
+	const cx::Vector3D outerWall_r = 13*distal + (13*std::tan(bifurcationAngle) + 3)*across;
+	const cx::Vector3D farDistal_r = 30*distal + 1*across;
+	const cx::Vector3D parentWall_r = cx::Vector3D(0, 0, 20) + 6*across;
+	vtkIdType tip = insertPoint_r(points, dMr, tip_r);
+	vtkIdType flank = insertPoint_r(points, dMr, flank_r);
+	vtkIdType outerWall = insertPoint_r(points, dMr, outerWall_r);
+	vtkIdType farDistal = insertPoint_r(points, dMr, farDistal_r);
+	vtkIdType parentWall = insertPoint_r(points, dMr, parentWall_r);
+	vtkPolyDataPtr polyData_d = createPolyData(points);
 
 	cx::AirwayWallDetail::sharpenCarinas(polyData_d, rMd, branches);
 
-	cx::Vector3D sharpenedFlank_r = rMd.coord(cx::Vector3D(polyData_d->GetPoint(flank)));
+	cx::Vector3D sharpenedFlank_r = getPoint_r(polyData_d, rMd, flank);
 	CHECK(cx::dot(sharpenedFlank_r, across) > 0);
 	CHECK(cx::dot(sharpenedFlank_r, across) < 0.7*cx::dot(flank_r, across)); // compressed towards the middle of the carina
 	CHECK(cx::dot(sharpenedFlank_r - flank_r, distal) < 0); // the carina is extended proximally
-	cx::Vector3D sharpenedTip_r = rMd.coord(cx::Vector3D(polyData_d->GetPoint(tip)));
+	cx::Vector3D sharpenedTip_r = getPoint_r(polyData_d, rMd, tip);
 	CHECK(std::abs(cx::dot(sharpenedTip_r - tip_r, distal) - (-0.3*4.0)) < 1e-4); // by carinaExtension times the child radius
 	CHECK((sharpenedTip_r - tip_r - cx::dot(sharpenedTip_r - tip_r, distal)*distal).length() < 1e-4);
-	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(outerWall))) - outerWall_r).length() < 1e-4);
-	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(farDistal))) - farDistal_r).length() < 1e-4);
-	CHECK((rMd.coord(cx::Vector3D(polyData_d->GetPoint(parentWall))) - parentWall_r).length() < 1e-4);
+	CHECK((getPoint_r(polyData_d, rMd, outerWall) - outerWall_r).length() < 1e-4);
+	CHECK((getPoint_r(polyData_d, rMd, farDistal) - farDistal_r).length() < 1e-4);
+	CHECK((getPoint_r(polyData_d, rMd, parentWall) - parentWall_r).length() < 1e-4);
+}
+
+namespace
+{
+struct CarinaRidgePoints
+{
+	vtkPolyDataPtr polyData_d;
+	vtkIdType tip, nearTip, halfway, flank, alongRidge, ridgeEnd, beyondRidgeEnd, distalOnRidge, farDistal, parentWall;
+};
+
+// Points around the carina tip 12 mm distal to the bifurcation of createBifurcation_r, and on other walls
+CarinaRidgePoints createCarinaRidgePoints_d(cx::Transform3D rMd)
+{
+	const cx::Transform3D dMr = rMd.inverse();
+	const cx::Vector3D distal(0, 0, -1);
+	const cx::Vector3D across(1, 0, 0);
+	const cx::Vector3D posterior(0, 1, 0);
+	vtkPointsPtr points = vtkPointsPtr::New();
+	CarinaRidgePoints retval;
+	retval.tip = insertPoint_r(points, dMr, 12*distal);
+	retval.nearTip = insertPoint_r(points, dMr, 12.06*distal + 0.5*across);
+	retval.halfway = insertPoint_r(points, dMr, 12.25*distal + 1.0*across);
+	retval.flank = insertPoint_r(points, dMr, 13*distal + 2.5*across);
+	retval.alongRidge = insertPoint_r(points, dMr, 12*distal + 1.5*posterior);
+	retval.ridgeEnd = insertPoint_r(points, dMr, 9*distal + 3.2*posterior); // the ridge curves proximally towards the outer wall
+	retval.beyondRidgeEnd = insertPoint_r(points, dMr, 9*distal + 4.5*posterior);
+	retval.distalOnRidge = insertPoint_r(points, dMr, 15*distal);
+	retval.farDistal = insertPoint_r(points, dMr, 19*distal);
+	retval.parentWall = insertPoint_r(points, dMr, cx::Vector3D(0, 0, 20) + 6*across);
+	retval.polyData_d = createPolyData(points);
+	return retval;
+}
+
+double carinaHighlight(vtkPolyDataPtr polyData, vtkIdType id)
+{
+	return arrayValue(polyData, cx::AirwayWallDetail::carinaHighlightArrayName(), id);
+}
 }
 
 TEST_CASE("AirwayWallDetail: the carina ridge is highlighted out to the outer wall, falling off fast across it and distally", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
 	cx::BranchListPtr branches = createBifurcation_r();
-	cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
-	cx::Transform3D dMr = rMd.inverse();
-	cx::Vector3D distal(0, 0, -1);
-	cx::Vector3D across(1, 0, 0);
-	vtkPointsPtr points = vtkPointsPtr::New();
-	auto add = [&](cx::Vector3D p_r) { return points->InsertNextPoint(dMr.coord(p_r).data()); };
-	// The carina tip 12 mm distal to the bifurcation. Child radius 4: the highlight fades out within 2 mm across and 6 mm distally.
-	vtkIdType tip = add(12*distal);
-	vtkIdType nearTip = add(12.06*distal + 0.5*across);
-	vtkIdType halfway = add(12.25*distal + 1.0*across);
-	vtkIdType flank = add(13*distal + 2.5*across);
-	vtkIdType alongRidge = add(12*distal + 1.5*cx::Vector3D(0, 1, 0));
-	vtkIdType ridgeEnd = add(9*distal + 3.2*cx::Vector3D(0, 1, 0)); // the ridge curves proximally towards the outer wall
-	vtkIdType beyondRidgeEnd = add(9*distal + 4.5*cx::Vector3D(0, 1, 0));
-	vtkIdType distalOnRidge = add(15*distal);
-	vtkIdType farDistal = add(19*distal);
-	vtkIdType parentWall = add(cx::Vector3D(0, 0, 20) + 6*across);
-	vtkPolyDataPtr polyData_d = vtkPolyDataPtr::New();
-	polyData_d->SetPoints(points);
+	const cx::Transform3D rMd = cx::createTransformRotateZ(0.3)*cx::createTransformTranslate(cx::Vector3D(10, 20, 30));
+	const CarinaRidgePoints points = createCarinaRidgePoints_d(rMd);
+	vtkPolyDataPtr polyData_d = points.polyData_d;
 
 	cx::AirwayWallDetail::addCarinaHighlight(polyData_d, rMd, branches);
 
+	// Child radius 4: the highlight fades out within 2 mm across and 6 mm distally
 	REQUIRE(polyData_d->GetPointData()->GetArray(cx::AirwayWallDetail::carinaHighlightArrayName()));
-	auto highlight = [&](vtkIdType i) { return arrayValue(polyData_d, cx::AirwayWallDetail::carinaHighlightArrayName(), i); };
-	CHECK(highlight(tip) == Approx(1.0));
-	CHECK(highlight(alongRidge) == Approx(1.0));
-	CHECK(highlight(nearTip) > 0.9);
-	CHECK(highlight(nearTip) < 1.0);
-	CHECK(highlight(halfway) > 0.4); // a gradual fade across the ridge
-	CHECK(highlight(halfway) < 0.8);
-	CHECK(highlight(flank) == 0);
-	CHECK(highlight(ridgeEnd) > 0.5);
-	CHECK(highlight(beyondRidgeEnd) == 0);
-	CHECK(highlight(distalOnRidge) > 0.4);
-	CHECK(highlight(distalOnRidge) < 0.9);
-	CHECK(highlight(farDistal) == 0);
-	CHECK(highlight(parentWall) == 0);
+	CHECK(carinaHighlight(polyData_d, points.tip) == Approx(1.0));
+	CHECK(carinaHighlight(polyData_d, points.alongRidge) == Approx(1.0));
+	CHECK(carinaHighlight(polyData_d, points.nearTip) > 0.9);
+	CHECK(carinaHighlight(polyData_d, points.nearTip) < 1.0);
+	CHECK(carinaHighlight(polyData_d, points.halfway) > 0.4); // a gradual fade across the ridge
+	CHECK(carinaHighlight(polyData_d, points.halfway) < 0.8);
+	CHECK(carinaHighlight(polyData_d, points.flank) == 0);
+	CHECK(carinaHighlight(polyData_d, points.ridgeEnd) > 0.5);
+	CHECK(carinaHighlight(polyData_d, points.beyondRidgeEnd) == 0);
+	CHECK(carinaHighlight(polyData_d, points.distalOnRidge) > 0.4);
+	CHECK(carinaHighlight(polyData_d, points.distalOnRidge) < 0.9);
+	CHECK(carinaHighlight(polyData_d, points.farDistal) == 0);
+	CHECK(carinaHighlight(polyData_d, points.parentWall) == 0);
 }
 
 TEST_CASE("AirwayWallDetail: carinas are sharpened where an airway divides into three", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
-	// Parent along -z to the division at the origin, three children in the xz plane: 40 degrees to each side and straight on, in r-space
 	const double angle = 40.0*M_PI/180.0;
-	Eigen::MatrixXd parentPositions(3, 61);
-	for(int i = 0; i < parentPositions.cols(); ++i)
-	{
-		parentPositions.col(i) = Eigen::Vector3d(0, 0, 60 - i);
-	}
-	cx::BranchPtr parent(new cx::Branch());
-	parent->setPositions(parentPositions);
-	parent->setRadius(Eigen::VectorXd::Constant(parentPositions.cols(), 6.0));
-	cx::BranchListPtr branches(new cx::BranchList());
-	branches->addBranch(parent);
-	for(double childAngle : {-angle, 0.0, angle})
-	{
-		cx::Vector3D direction(std::sin(childAngle), 0, -std::cos(childAngle));
-		Eigen::MatrixXd positions(3, 41);
-		for(int i = 0; i < positions.cols(); ++i)
-		{
-			positions.col(i) = Eigen::Vector3d(direction*(i + 1));
-		}
-		cx::BranchPtr child(new cx::Branch());
-		child->setPositions(positions);
-		child->setRadius(Eigen::VectorXd::Constant(positions.cols(), 3.0));
-		child->setParentBranch(parent);
-		parent->addChildBranch(child);
-		branches->addBranch(child);
-	}
-
+	cx::BranchListPtr branches = createTrifurcation_r(angle);
 	// Points on a blunt carina hump between the middle child and the one to the +x side
-	cx::Vector3D distal = cx::Vector3D(std::sin(angle/2), 0, -std::cos(angle/2));
-	cx::Vector3D across = cx::Vector3D(std::cos(angle/2), 0, std::sin(angle/2)); // towards the +x child
-	vtkPointsPtr points = vtkPointsPtr::New();
-	for(double w = -2; w <= 2.01; w += 0.5)
-	{
-		for(double z = -1; z <= 1.01; z += 1)
-		{
-			cx::Vector3D p = (9 + w*w/4)*distal + w*across + z*cx::Vector3D(0, 1, 0);
-			points->InsertNextPoint(p.data());
-		}
-	}
-	cx::Vector3D flank = 10*distal + 1.5*across;
+	const cx::Vector3D distal = cx::Vector3D(std::sin(angle/2), 0, -std::cos(angle/2));
+	const cx::Vector3D across = cx::Vector3D(std::cos(angle/2), 0, std::sin(angle/2)); // towards the +x child
+	vtkPointsPtr points = createBluntCarinaHump_d(cx::Transform3D::Identity(), distal, across, 9, 2);
+	const cx::Vector3D flank = 10*distal + 1.5*across;
 	vtkIdType flankId = points->InsertNextPoint(flank.data());
-	vtkPolyDataPtr polyData = vtkPolyDataPtr::New();
-	polyData->SetPoints(points);
+	vtkPolyDataPtr polyData = createPolyData(points);
 
 	cx::AirwayWallDetail::sharpenCarinas(polyData, cx::Transform3D::Identity(), branches);
 
@@ -1040,33 +1112,48 @@ TEST_CASE("AirwayWallDetail: the radius filter sees the wall on both sides of a 
 
 namespace
 {
-/** The tube of createTube_d, with quads or triangle strips instead of triangles */
-vtkPolyDataPtr createTubeWithCells_d(bool strips)
+// One quad between each pair of neighbour points in consecutive rings
+vtkCellArrayPtr createTubeQuads(int numberOfRings, int numberOfSides)
 {
-	const int numberOfSides = 72;
-	vtkPolyDataPtr tube = createTube_d(cx::Transform3D::Identity());
-	int numberOfRings = int(tube->GetNumberOfPoints()/numberOfSides);
-	vtkCellArrayPtr cells = vtkCellArrayPtr::New();
+	vtkCellArrayPtr retval = vtkCellArrayPtr::New();
+	for(int i = 0; i < numberOfRings - 1; ++i)
+	{
+		for(int j = 0; j < numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j%numberOfSides;
+			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
+			vtkIdType quad[4] = {a, b, b + numberOfSides, a + numberOfSides};
+			retval->InsertNextCell(4, quad);
+		}
+	}
+	return retval;
+}
+
+// One triangle strip between each pair of consecutive rings
+vtkCellArrayPtr createTubeStrips(int numberOfRings, int numberOfSides)
+{
+	vtkCellArrayPtr retval = vtkCellArrayPtr::New();
 	for(int i = 0; i < numberOfRings - 1; ++i)
 	{
 		std::vector<vtkIdType> strip;
 		for(int j = 0; j <= numberOfSides; ++j)
 		{
 			vtkIdType a = i*numberOfSides + j%numberOfSides;
-			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
-			vtkIdType quad[4] = {a, b, b + numberOfSides, a + numberOfSides};
-			if(!strips && j < numberOfSides)
-			{
-				cells->InsertNextCell(4, quad);
-			}
 			strip.push_back(a);
 			strip.push_back(a + numberOfSides);
 		}
-		if(strips)
-		{
-			cells->InsertNextCell(vtkIdType(strip.size()), strip.data());
-		}
+		retval->InsertNextCell(vtkIdType(strip.size()), strip.data());
 	}
+	return retval;
+}
+
+/** The tube of createTube_d, with quads or triangle strips instead of triangles */
+vtkPolyDataPtr createTubeWithCells_d(bool strips)
+{
+	const int numberOfSides = 72;
+	vtkPolyDataPtr tube = createTube_d(cx::Transform3D::Identity());
+	int numberOfRings = int(tube->GetNumberOfPoints()/numberOfSides);
+	vtkCellArrayPtr cells = strips ? createTubeStrips(numberOfRings, numberOfSides) : createTubeQuads(numberOfRings, numberOfSides);
 	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
 	retval->SetPoints(tube->GetPoints());
 	if(strips)
@@ -1179,24 +1266,7 @@ TEST_CASE("AirwayWallDetail: no shrinkage compensation distance gives the median
 
 TEST_CASE("AirwayWallDetail: theta turns smoothly across a joint that is not a division, where the airway runs anterior-posterior", "[unit][org.custusx.filter.airwaysfromcenterline]")
 {
-	// The bent airway of the test above, split into two branches just after it runs anterior-posterior
-	cx::BranchPtr whole = createBentBranch_r()->getBranches()[0];
-	const int split = 64;
-	Eigen::MatrixXd positions = whole->getPositions();
-	Eigen::MatrixXd orientations = whole->getOrientations();
-	cx::BranchPtr upper(new cx::Branch());
-	upper->setPositions(positions.leftCols(split));
-	upper->setOrientations(orientations.leftCols(split));
-	upper->setRadius(Eigen::VectorXd::Constant(split, tubeRadius));
-	cx::BranchPtr lower(new cx::Branch());
-	lower->setPositions(positions.rightCols(positions.cols() - split));
-	lower->setOrientations(orientations.rightCols(positions.cols() - split));
-	lower->setRadius(Eigen::VectorXd::Constant(positions.cols() - split, tubeRadius));
-	upper->addChildBranch(lower);
-	lower->setParentBranch(upper);
-	cx::BranchListPtr branches(new cx::BranchList());
-	branches->addBranch(upper);
-	branches->addBranch(lower);
+	cx::BranchListPtr branches = createSplitBentBranch_r(64); // split just after the airway runs anterior-posterior
 
 	const int numberOfRings = 241;
 	vtkPolyDataPtr tube = createBentTube_d(numberOfRings, 36);

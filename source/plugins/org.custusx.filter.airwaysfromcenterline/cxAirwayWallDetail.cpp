@@ -90,11 +90,23 @@ Vector3D projectPerpendicular(Vector3D v, Vector3D tangent)
 	return v - dot(v, tangent)*tangent;
 }
 
-/** Direction perpendicular to the branch that points posterior: theta = 0, for each sample along a branch.
- *  Where the branch runs nearly anterior-posterior, posterior is not defined. A frame is therefore carried along the branch
- *  (parallel transport), and the axis is that frame turned towards posterior by an angle that is only partly applied where
- *  posterior is poorly defined. So theta changes smoothly: a branch that turns through the anterior-posterior direction has
- *  posterior on the opposite side afterwards, and the axis turns half a round over the part where posterior is poorly defined. */
+/** The carried frame direction, or a fallback perpendicular to the tangent where it is undefined */
+Vector3D carriedOrFallback(Vector3D carried, Vector3D projected, double posteriorWeight, Vector3D left, Vector3D tangent)
+{
+	Vector3D retval = carried;
+	if(retval.length() < 1e-6)
+	{
+		retval = (posteriorWeight > 0) ? projected : projectPerpendicular(left, tangent);
+	}
+	if(retval.length() < 1e-6)
+	{
+		retval = projectPerpendicular(Vector3D::UnitX(), tangent).length() > 1e-6 ? projectPerpendicular(Vector3D::UnitX(), tangent) : projectPerpendicular(Vector3D::UnitY(), tangent);
+	}
+	return retval;
+}
+
+/** Direction perpendicular to the branch that points posterior (theta = 0), for each sample along a branch.
+ *  A parallel-transported frame turned towards posterior, only partly where posterior is poorly defined, so theta changes smoothly. */
 class PosteriorAxis
 {
 public:
@@ -104,11 +116,7 @@ public:
 		Vector3D projected = projectPerpendicular(mPosterior, tangent);
 		double posteriorWeight = smoothstep(0.2, 0.5, projected.length());
 		Vector3D carried = mStarted ? projectPerpendicular(mCarried, tangent) : Vector3D(Vector3D::Zero());
-		if(carried.length() < 1e-6)
-			carried = (posteriorWeight > 0) ? projected : projectPerpendicular(mLeft, tangent);
-		if(carried.length() < 1e-6)
-			carried = projectPerpendicular(Vector3D::UnitX(), tangent).length() > 1e-6 ? projectPerpendicular(Vector3D::UnitX(), tangent) : projectPerpendicular(Vector3D::UnitY(), tangent);
-		mCarried = carried.normal();
+		mCarried = carriedOrFallback(carried, projected, posteriorWeight, mLeft, tangent).normal();
 		Vector3D carriedNormal = cross(tangent, mCarried);
 		if(projected.length() > 1e-6)
 		{
@@ -145,13 +153,15 @@ double jointGap(BranchPtr parent, BranchPtr child)
 {
 	Eigen::MatrixXd parentPositions = parent->getPositions();
 	Eigen::MatrixXd childPositions = child->getPositions();
-	if(parentPositions.cols() == 0 || childPositions.cols() == 0)
-		return 0.0;
-	return (childPositions.col(0) - parentPositions.col(parentPositions.cols() - 1)).norm();
+	double retval = 0.0;
+	if(parentPositions.cols() != 0 && childPositions.cols() != 0)
+	{
+		retval = (childPositions.col(0) - parentPositions.col(parentPositions.cols() - 1)).norm();
+	}
+	return retval;
 }
 
-/** The airway between two real divisions. A branch whose parent has only one child continues its parent, as in
- *  Branch::findGenerationNumber(), so the joint between them gets no bifurcation fade and the rings run on across it. */
+/** The airway between two real divisions: an only child continues its parent, without bifurcation fade, and with the same rings */
 struct AirwaySegment
 {
 	int firstBranchId = -1; ///< its rings are used for the whole segment
@@ -161,32 +171,44 @@ struct AirwaySegment
 	bool hasChildren = false; ///< ends at a division
 };
 
+/** The first branch of the segment of branch, and the arc length from its start to the start of branch */
+BranchPtr segmentStart(BranchPtr branch, int maxSteps, double& sOffset)
+{
+	BranchPtr retval = branch;
+	int steps = 0;
+	while(retval->getParentBranch() && retval->getParentBranch()->getChildBranches().size() == 1 && steps++ < maxSteps)
+	{
+		BranchPtr parent = retval->getParentBranch();
+		sOffset += branchLength(parent) + jointGap(parent, retval);
+		retval = parent;
+	}
+	return retval;
+}
+
+/** The last branch of the segment of branch, adding the lengths of the branches after it to length */
+BranchPtr segmentEnd(BranchPtr branch, int maxSteps, double& length)
+{
+	BranchPtr retval = branch;
+	int steps = 0;
+	while(retval->getChildBranches().size() == 1 && steps++ < maxSteps)
+	{
+		BranchPtr child = retval->getChildBranches()[0];
+		length += jointGap(retval, child) + branchLength(child);
+		retval = child;
+	}
+	return retval;
+}
+
 std::vector<AirwaySegment> findAirwaySegments(const std::vector<BranchPtr>& branches)
 {
 	std::vector<AirwaySegment> retval(branches.size());
 	std::function<int(BranchPtr)> idOf = [&](BranchPtr branch) { return int(std::find(branches.begin(), branches.end(), branch) - branches.begin()); };
 	for(size_t i = 0; i < branches.size(); ++i)
 	{
-		// Up to the first branch of the segment
-		BranchPtr first = branches[i];
 		double sOffset = 0;
-		int steps = 0;
-		while(first->getParentBranch() && first->getParentBranch()->getChildBranches().size() == 1 && steps++ < int(branches.size()))
-		{
-			BranchPtr parent = first->getParentBranch();
-			sOffset += branchLength(parent) + jointGap(parent, first);
-			first = parent;
-		}
-		// Down to the last branch of the segment
-		BranchPtr last = branches[i];
-		double length = sOffset + branchLength(last);
-		steps = 0;
-		while(last->getChildBranches().size() == 1 && steps++ < int(branches.size()))
-		{
-			BranchPtr child = last->getChildBranches()[0];
-			length += jointGap(last, child) + branchLength(child);
-			last = child;
-		}
+		BranchPtr first = segmentStart(branches[i], int(branches.size()), sOffset);
+		double length = sOffset + branchLength(branches[i]);
+		BranchPtr last = segmentEnd(branches[i], int(branches.size()), length);
 		retval[i].firstBranchId = idOf(first);
 		retval[i].sOffset = sOffset;
 		retval[i].length = length;
@@ -313,7 +335,7 @@ VertexParameters parametrizeVertex(Vector3D position, const CenterlineSample& sa
 	retval.tangent = sample.tangent;
 	retval.airwayRadius = (sample.radius > 0) ? sample.radius : retval.rLocal;
 	retval.junctionWeight = AirwayWallDetail::bifurcationWeight(retval.s, sample.branchLength, retval.airwayRadius, sample.hasParent, sample.hasChildren, parameters);
-	// Smooth, as the centerline radius is noisy and often too small in thin airways: a hard cut changed from vertex to vertex there
+	// A smooth fade, as the centerline radius is noisy and often too small in thin airways
 	double radius = std::max(sample.radius, sample.branchRadius);
 	retval.distanceWeight = (radius > 0) ? 1.0 - smoothstep(parameters.maxDistanceFactor*radius, 1.6*parameters.maxDistanceFactor*radius, retval.rLocal) : 1.0;
 	retval.bifurcationWeight = retval.junctionWeight*retval.distanceWeight;
@@ -332,7 +354,9 @@ std::vector<VertexParameters> parametrize(vtkPolyDataPtr polyData_d, Transform3D
 			Vector3D position(polyData_d->GetPoint(i));
 			vtkIdType closest = locator->FindClosestPoint(position.data());
 			if(closest >= 0 && closest < vtkIdType(samples.size())) // not found for coordinates that are not numbers
+			{
 				retval[i] = parametrizeVertex(position, samples[closest], parameters);
+			}
 		}
 	}
 	return retval;
@@ -596,6 +620,22 @@ int shiftBin(double s)
 	return int(std::floor(s/shiftBinSize));
 }
 
+/** The median of each bin, 0 for empty bins. Reorders the values within each bin. */
+std::vector<double> binMedians(std::vector<std::vector<float> >& values)
+{
+	std::vector<double> retval(values.size(), 0.0);
+	for(size_t k = 0; k < values.size(); ++k)
+	{
+		std::vector<float>& v = values[k];
+		if(!v.empty())
+		{
+			std::nth_element(v.begin(), v.begin() + v.size()/2, v.end());
+			retval[k] = v[v.size()/2];
+		}
+	}
+	return retval;
+}
+
 /** Inward shift along an airway segment, in bins of shiftBinSize along s */
 struct SegmentShifts
 {
@@ -606,31 +646,26 @@ struct SegmentShifts
 	void add(int bin, double shift)
 	{
 		if(values.empty())
+		{
 			firstBin = bin;
+		}
 		if(bin < firstBin)
 		{
 			values.insert(values.begin(), firstBin - bin, std::vector<float>());
 			firstBin = bin;
 		}
 		if(bin - firstBin >= int(values.size()))
+		{
 			values.resize(bin - firstBin + 1);
+		}
 		values[bin - firstBin].push_back(float(shift));
 	}
 
-	/** The median of each bin, Gaussian averaged along the segment. Corrugations average out around the airway, shrinkage does not.
+	/** The median of each bin, Gaussian averaged along the segment: corrugations average out around the airway, shrinkage does not.
 	 *  The median, as near the divisions the bins also have points of the crotch and carina, which the smoothing moves much more. */
 	void smooth(double sigma)
 	{
-		std::vector<double> medians(values.size(), 0.0);
-		for(size_t k = 0; k < values.size(); ++k)
-		{
-			std::vector<float>& v = values[k];
-			if(!v.empty())
-			{
-				std::nth_element(v.begin(), v.begin() + v.size()/2, v.end());
-				medians[k] = v[v.size()/2];
-			}
-		}
+		std::vector<double> medians = binMedians(values);
 		int range = (sigma > 0) ? int(std::ceil(3.0*sigma/shiftBinSize)) : 0;
 		averages.assign(values.size(), 0.0);
 		for(int k = 0; k < int(values.size()); ++k)
@@ -651,45 +686,55 @@ struct SegmentShifts
 	/** Linear between the bin centers */
 	double average(double s) const
 	{
-		if(averages.empty())
-			return 0.0;
-		double x = s/shiftBinSize - 0.5 - firstBin;
-		int k = int(std::floor(x));
-		double t = x - k;
-		k = std::min(std::max(k, 0), int(averages.size()) - 1);
-		int k1 = std::min(k + 1, int(averages.size()) - 1);
-		t = std::min(std::max(t, 0.0), 1.0);
-		return (1.0 - t)*averages[k] + t*averages[k1];
+		double retval = 0.0;
+		if(!averages.empty())
+		{
+			double x = s/shiftBinSize - 0.5 - firstBin;
+			int k = int(std::floor(x));
+			double t = x - k;
+			k = std::min(std::max(k, 0), int(averages.size()) - 1);
+			int k1 = std::min(k + 1, int(averages.size()) - 1);
+			t = std::min(std::max(t, 0.0), 1.0);
+			retval = (1.0 - t)*averages[k] + t*averages[k1];
+		}
+		return retval;
 	}
 };
 
-/** How much the smoothing moves the wall towards the centerline, per airway segment and along it. Also near the bifurcations, where the
- *  smoothing shrinks the airways less, as an average from further along the airway made the thin airways bulge after each division.
- *  Not where the wall is far from the centerline, where inward is not well defined, unless that is most of the segment, as where the
- *  centerline radius is much too small all along: then the vertices near it are the deepest parts of the corrugations, which the
- *  smoothing moves outwards. */
-std::map<int, SegmentShifts> collectInwardShifts(const std::vector<Vector3D>& shifts, const std::vector<VertexParameters>& vertices, double sigma)
+/** Counts the vertices of each segment, all and those near the centerline */
+void countVertices(const std::vector<VertexParameters>& vertices, std::map<int, int>& nearCenterline, std::map<int, int>& all)
 {
-	std::map<int, int> nearCenterline;
-	std::map<int, int> all;
 	for(size_t i = 0; i < vertices.size(); ++i)
 	{
 		if(vertices[i].branchId >= 0)
 		{
 			all[vertices[i].segmentId] += 1;
 			if(vertices[i].distanceWeight > 0.5)
+			{
 				nearCenterline[vertices[i].segmentId] += 1;
+			}
 		}
 	}
+}
 
+/** How much the smoothing moves the wall towards the centerline, per airway segment and along it. Only from vertices near the
+ *  centerline, where inward is well defined, unless they are less than half of the segment. */
+std::map<int, SegmentShifts> collectInwardShifts(const std::vector<Vector3D>& shifts, const std::vector<VertexParameters>& vertices, double sigma)
+{
+	std::map<int, int> nearCenterline;
+	std::map<int, int> all;
+	countVertices(vertices, nearCenterline, all);
 	std::map<int, SegmentShifts> retval;
 	for(size_t i = 0; i < vertices.size(); ++i)
 	{
-		if(vertices[i].branchId < 0)
-			continue;
-		bool useAll = 2*nearCenterline[vertices[i].segmentId] < all[vertices[i].segmentId];
-		if(useAll || vertices[i].distanceWeight > 0.5)
-			retval[vertices[i].segmentId].add(shiftBin(vertices[i].s), inwardShift(vertices[i], shifts[i]));
+		if(vertices[i].branchId >= 0)
+		{
+			bool useAll = 2*nearCenterline[vertices[i].segmentId] < all[vertices[i].segmentId];
+			if(useAll || vertices[i].distanceWeight > 0.5)
+			{
+				retval[vertices[i].segmentId].add(shiftBin(vertices[i].s), inwardShift(vertices[i], shifts[i]));
+			}
+		}
 	}
 	for(std::map<int, SegmentShifts>::iterator iter = retval.begin(); iter != retval.end(); ++iter)
 	{
@@ -715,14 +760,14 @@ void smoothAirwayWall(vtkPolyDataPtr polyData, const std::vector<VertexParameter
 		std::map<int, SegmentShifts> segmentShifts = collectInwardShifts(shifts, vertices, parameters.shrinkageCompensationDistance);
 		for(size_t i = 0; i < vertices.size(); ++i)
 		{
-			// Faded with the smooth junction weight only: the cut where the wall is far from the centerline varies from vertex to vertex
-			// in the thin airways, whose centerline radius is too small, and gave rings of shrunk and compensated vertices.
+			// Faded with the junction weight only, as the distance weight varies from vertex to vertex in thin airways
 			double shrinkage = 0;
 			std::map<int, SegmentShifts>::const_iterator segment = segmentShifts.find(vertices[i].segmentId);
 			if(vertices[i].branchId >= 0 && segment != segmentShifts.end())
+			{
 				shrinkage = vertices[i].junctionWeight*segment->second.average(vertices[i].s);
-			// Along the original direction from the centerline, which is smooth over the wall. The direction after the smoothing
-			// depends on each vertex's own shift, which is large in thin airways, and made them rough.
+			}
+			// Along the original direction from the centerline, which is smooth over the wall
 			Vector3D position = Vector3D(points->GetPoint(i)) + shifts[i] - shrinkage*vertices[i].inward;
 			points->SetPoint(i, position.data());
 		}
@@ -880,6 +925,41 @@ bool createCarinaBetweenChildren(Vector3D junction, const std::vector<Vector3D>&
 	return valid;
 }
 
+/** The parent, its children and their descendants within two generations */
+std::set<int> carinaBranchIds(size_t parent, const branchVector& children, const std::vector<BranchPtr>& branches)
+{
+	std::set<int> retval;
+	retval.insert(int(parent));
+	for(size_t c = 0; c < children.size(); ++c)
+	{
+		addBranchIds(children[c], branches, 2, retval);
+	}
+	return retval;
+}
+
+/** The carinas between the children of branch i, which end at junction */
+void addCarinasOfBranch(const std::vector<BranchPtr>& branches, size_t i, const branchVector& children, Vector3D junction, Transform3D dMr,
+						const BranchRadii& radii, std::vector<Carina>& carinas)
+{
+	std::vector<Vector3D> directions;
+	std::vector<double> childRadii;
+	findChildDirections(children, branches, junction, dMr, radii, directions, childRadii);
+	std::set<int> branchIds = carinaBranchIds(i, children, branches);
+	for(size_t a = 0; a < children.size(); ++a)
+	{
+		for(size_t b = a + 1; b < children.size(); ++b)
+		{
+			Carina carina;
+			if(createCarinaBetweenChildren(junction, directions, childRadii, a, b, carina))
+			{
+				carina.parentRadius = branchRadius(branches[i], int(i), radii);
+				carina.branchIds = branchIds;
+				carinas.push_back(carina);
+			}
+		}
+	}
+}
+
 /** A carina between each pair of neighbouring child airways, also where an airway divides into more than two */
 std::vector<Carina> findCarinas(BranchListPtr branches_r, Transform3D dMr, const BranchRadii& radii)
 {
@@ -889,32 +969,10 @@ std::vector<Carina> findCarinas(BranchListPtr branches_r, Transform3D dMr, const
 	{
 		branchVector children = branches[i]->getChildBranches();
 		Eigen::MatrixXd positions = branches[i]->getPositions();
-		if(children.size() < 2 || positions.cols() == 0)
+		if(children.size() >= 2 && positions.cols() != 0)
 		{
-			continue;
-		}
-		Vector3D junction = dMr.coord(Vector3D(positions.col(positions.cols() - 1)));
-		std::vector<Vector3D> directions;
-		std::vector<double> childRadii;
-		findChildDirections(children, branches, junction, dMr, radii, directions, childRadii);
-		std::set<int> branchIds;
-		branchIds.insert(int(i));
-		for(size_t c = 0; c < children.size(); ++c)
-		{
-			addBranchIds(children[c], branches, 2, branchIds);
-		}
-		for(size_t a = 0; a < children.size(); ++a)
-		{
-			for(size_t b = a + 1; b < children.size(); ++b)
-			{
-				Carina carina;
-				if(createCarinaBetweenChildren(junction, directions, childRadii, a, b, carina))
-				{
-					carina.parentRadius = branchRadius(branches[i], int(i), radii);
-					carina.branchIds = branchIds;
-					retval.push_back(carina);
-				}
-			}
+			Vector3D junction = dMr.coord(Vector3D(positions.col(positions.cols() - 1)));
+			addCarinasOfBranch(branches, i, children, junction, dMr, radii, retval);
 		}
 	}
 	return retval;
@@ -1026,8 +1084,8 @@ struct CarinaDisplacements
 	std::vector<Vector3D> weightedSum;
 	std::vector<double> weightSum;
 	explicit CarinaDisplacements(vtkIdType numberOfPoints) : weightedSum(numberOfPoints, Vector3D::Zero()), weightSum(numberOfPoints, 0.0) {}
-	/** Weighted by the length of the displacement: alone, a carina moves a point fully; where several carinas move the same point,
-	 *  as where an airway divides into three out of plane, the result is between theirs instead of their sum, which would fold the wall. */
+	/** Weighted by the length of the displacement: where several carinas move a point, the result is between theirs, not their sum,
+	 *  which could fold the wall */
 	void add(vtkIdType i, Vector3D displacement)
 	{
 		double weight = displacement.norm();
@@ -1047,43 +1105,69 @@ struct CarinaDisplacements
 	}
 };
 
+/** Where and how much a carina is sharpened, along the bisector from the junction */
+struct CarinaSharpening
+{
+	double tip = 0;
+	double compression = 0;
+	double distance = 0; ///< the sharpening fades out within this distance distally from the tip
+	double fadeInStart = 0;
+	double fadeInEnd = 0;
+};
+
+CarinaSharpening carinaSharpening(const Carina& carina, double tip, const AirwayWallDetailParameters& parameters)
+{
+	CarinaSharpening retval;
+	retval.tip = tip;
+	retval.compression = std::min(0.95, std::max(0.0, parameters.carinaSharpening));
+	retval.distance = parameters.carinaSharpeningDistance*carina.radius;
+	// Fade in from the bifurcation, where the child axes meet and the wall between them is infinitely thin
+	retval.fadeInStart = std::max(0.0, tip - 2.0*carina.radius);
+	retval.fadeInEnd = std::max(0.5*tip, tip - carina.radius);
+	return retval;
+}
+
+/** The displacement of the point at v from the junction. Returns false if the point doesn't move. */
+bool sharpeningDisplacement(const Carina& carina, const CarinaSharpening& sharpening, Vector3D v, const AirwayWallDetailParameters& parameters, Vector3D& displacement)
+{
+	bool retval = false;
+	double h = dot(v, carina.bisector);
+	double w = dot(v, carina.across);
+	double z = dot(v, carina.ridge);
+	double t = acrossCarina(carina, h, w);
+	if(t >= 0)
+	{
+		double tip = sharpening.tip;
+		double zFade = 1.0 - smoothstep(1.5*carina.parentRadius, 2.0*carina.parentRadius, std::abs(z));
+		double fadeIn = smoothstep(sharpening.fadeInStart, sharpening.fadeInEnd, h);
+		double fade = fadeIn*(1.0 - smoothstep(tip + 0.5*sharpening.distance, tip + sharpening.distance, h))*zFade;
+		double extension = fadeIn*(1.0 - smoothstep(tip, tip + carina.radius, h))*zFade; // gentle along h, so the wall is not squeezed into stripes
+		double dw = -sharpening.compression*fade*(1.0 - t*t)*(1.0 - t*t)*w; // keeps the order of the points across the carina, as compression < 1
+		double dh = -parameters.carinaExtension*carina.radius*extension*(1.0 - t)*(1.0 - t);
+		retval = dw != 0 || dh != 0;
+		displacement = dw*carina.across + dh*carina.bisector;
+	}
+	return retval;
+}
+
 /** Compress the wall between the child airways towards the middle, most at the tip, and extend the tip proximally.
- *  A smooth deformation of space without folds, so that walls never cross each other. It also moves the walls of other airways
- *  close to the carina; moving only the walls of the carina's own branches could push them through the walls of the others. */
+ *  A smooth deformation of space without folds, also of nearby walls of other airways, so that walls never cross. */
 void sharpenCarina(const Carina& carina, const CarinaPointSearch& search, const AirwayWallDetailParameters& parameters, CarinaDisplacements& displacements)
 {
 	double tip = 0;
 	if(findCarinaTip(carina, search, tip))
 	{
-		double compression = std::min(0.95, std::max(0.0, parameters.carinaSharpening));
-		double distance = parameters.carinaSharpeningDistance*carina.radius;
-		// Fade in from the bifurcation, where the child axes meet and the wall between them is infinitely thin
-		double fadeInStart = std::max(0.0, tip - 2.0*carina.radius);
-		double fadeInEnd = std::max(0.5*tip, tip - carina.radius);
-		// Only points with fadeInStart < h < tip + max(distance, radius), |w| < maxCarinaWidth*radius and |z| < 2*parentRadius move:
-		// search within the sphere around that box
-		double hMax = tip + std::max(distance, carina.radius);
-		double halfH = 0.5*(hMax - fadeInStart);
+		CarinaSharpening sharpening = carinaSharpening(carina, tip, parameters);
+		// Points that move are within the sphere around fadeInStart < h < hMax, |w| < maxCarinaWidth*radius and |z| < 2*parentRadius
+		double hMax = tip + std::max(sharpening.distance, carina.radius);
+		double halfH = 0.5*(hMax - sharpening.fadeInStart);
 		double searchRadius = std::sqrt(halfH*halfH + std::pow(maxCarinaWidth*carina.radius, 2) + std::pow(2.0*carina.parentRadius, 2));
-		for(vtkIdType i : search.pointsWithin(carina.junction + (fadeInStart + halfH)*carina.bisector, searchRadius))
+		for(vtkIdType i : search.pointsWithin(carina.junction + (sharpening.fadeInStart + halfH)*carina.bisector, searchRadius))
 		{
-			Vector3D v = Vector3D(search.points()->GetPoint(i)) - carina.junction;
-			double h = dot(v, carina.bisector);
-			double w = dot(v, carina.across);
-			double z = dot(v, carina.ridge);
-			double t = acrossCarina(carina, h, w);
-			if(t >= 0)
+			Vector3D displacement = Vector3D::Zero();
+			if(sharpeningDisplacement(carina, sharpening, Vector3D(search.points()->GetPoint(i)) - carina.junction, parameters, displacement))
 			{
-				double zFade = 1.0 - smoothstep(1.5*carina.parentRadius, 2.0*carina.parentRadius, std::abs(z));
-				double fadeIn = smoothstep(fadeInStart, fadeInEnd, h);
-				double fade = fadeIn*(1.0 - smoothstep(tip + 0.5*distance, tip + distance, h))*zFade;
-				double extension = fadeIn*(1.0 - smoothstep(tip, tip + carina.radius, h))*zFade; // gentle along h, so the wall is not squeezed into stripes
-				double dw = -compression*fade*(1.0 - t*t)*(1.0 - t*t)*w; // keeps the order of the points across the carina, as compression < 1, and fades out smoothly
-				double dh = -parameters.carinaExtension*carina.radius*extension*(1.0 - t)*(1.0 - t);
-				if(dw != 0 || dh != 0)
-				{
-					displacements.add(i, dw*carina.across + dh*carina.bisector);
-				}
+				displacements.add(i, displacement);
 			}
 		}
 	}
@@ -1133,7 +1217,69 @@ CarinaDisplacements findCarinaDisplacements(const std::vector<Carina>& carinas, 
 	return retval;
 }
 
-/** The neighbours of each point along the edges of the triangles, in one array (compressed sparse rows) to keep the memory low on large meshes */
+/** Start of the neighbours of each point, and their end at the last, counting each edge once from each of its triangles */
+std::vector<int> neighbourOffsets(vtkCellArray* polys, vtkIdType numberOfPoints)
+{
+	std::vector<int> retval(numberOfPoints + 1, 0);
+	vtkSmartPointer<vtkIdList> cell = vtkSmartPointer<vtkIdList>::New();
+	polys->InitTraversal();
+	while(polys->GetNextCell(cell))
+	{
+		for(vtkIdType j = 0; j < cell->GetNumberOfIds(); ++j)
+		{
+			retval[cell->GetId(j) + 1] += 2;
+		}
+	}
+	for(vtkIdType i = 0; i < numberOfPoints; ++i)
+	{
+		retval[i + 1] += retval[i];
+	}
+	return retval;
+}
+
+/** The neighbours of each point from offsets, with duplicates */
+std::vector<int> listNeighbours(vtkCellArray* polys, const std::vector<int>& offsets)
+{
+	std::vector<int> retval(offsets.back());
+	std::vector<int> filled(offsets.begin(), offsets.end() - 1);
+	vtkSmartPointer<vtkIdList> cell = vtkSmartPointer<vtkIdList>::New();
+	polys->InitTraversal();
+	while(polys->GetNextCell(cell))
+	{
+		vtkIdType n = cell->GetNumberOfIds();
+		for(vtkIdType j = 0; j < n; ++j)
+		{
+			vtkIdType a = cell->GetId(j);
+			retval[filled[a]++] = int(cell->GetId((j + 1) % n));
+			retval[filled[a]++] = int(cell->GetId((j + n - 1) % n));
+		}
+	}
+	return retval;
+}
+
+/** Sorts the neighbours of each point and removes the duplicates, compacting ids and updating offsets */
+void removeDuplicateNeighbours(std::vector<int>& offsets, std::vector<int>& ids)
+{
+	size_t numberOfPoints = offsets.size() - 1;
+	int out = 0;
+	for(size_t i = 0; i < numberOfPoints; ++i)
+	{
+		std::vector<int>::iterator first = ids.begin() + offsets[i];
+		std::vector<int>::iterator last = ids.begin() + offsets[i + 1];
+		std::sort(first, last);
+		last = std::unique(first, last);
+		offsets[i] = out;
+		for(std::vector<int>::iterator iter = first; iter != last; ++iter)
+		{
+			ids[out++] = *iter;
+		}
+	}
+	offsets[numberOfPoints] = out;
+	ids.resize(out);
+	ids.shrink_to_fit();
+}
+
+/** The neighbours of each point along the edges of the triangles, in one array (compressed sparse rows) to keep the memory low */
 class PointNeighbours
 {
 public:
@@ -1149,52 +1295,10 @@ public:
 	explicit PointNeighbours(vtkPolyDataPtr polyData)
 	{
 		vtkIdType numberOfPoints = polyData->GetNumberOfPoints();
-		mOffsets.assign(numberOfPoints + 1, 0);
-		vtkSmartPointer<vtkIdList> cell = vtkSmartPointer<vtkIdList>::New();
 		vtkCellArray* polys = polyData->GetPolys();
-		// Count, with each edge once from each of its triangles
-		polys->InitTraversal();
-		while(polys->GetNextCell(cell))
-		{
-			for(vtkIdType j = 0; j < cell->GetNumberOfIds(); ++j)
-			{
-				mOffsets[cell->GetId(j) + 1] += 2;
-			}
-		}
-		for(vtkIdType i = 0; i < numberOfPoints; ++i)
-		{
-			mOffsets[i + 1] += mOffsets[i];
-		}
-		mIds.resize(mOffsets[numberOfPoints]);
-		std::vector<int> filled(mOffsets.begin(), mOffsets.end() - 1);
-		polys->InitTraversal();
-		while(polys->GetNextCell(cell))
-		{
-			vtkIdType n = cell->GetNumberOfIds();
-			for(vtkIdType j = 0; j < n; ++j)
-			{
-				vtkIdType a = cell->GetId(j);
-				mIds[filled[a]++] = int(cell->GetId((j + 1) % n));
-				mIds[filled[a]++] = int(cell->GetId((j + n - 1) % n));
-			}
-		}
-		// Remove the duplicates
-		int out = 0;
-		for(vtkIdType i = 0; i < numberOfPoints; ++i)
-		{
-			std::vector<int>::iterator first = mIds.begin() + mOffsets[i];
-			std::vector<int>::iterator last = mIds.begin() + mOffsets[i + 1];
-			std::sort(first, last);
-			last = std::unique(first, last);
-			mOffsets[i] = out;
-			for(std::vector<int>::iterator iter = first; iter != last; ++iter)
-			{
-				mIds[out++] = *iter;
-			}
-		}
-		mOffsets[numberOfPoints] = out;
-		mIds.resize(out);
-		mIds.shrink_to_fit();
+		mOffsets = neighbourOffsets(polys, numberOfPoints);
+		mIds = listNeighbours(polys, mOffsets);
+		removeDuplicateNeighbours(mOffsets, mIds);
 	}
 	Range operator[](size_t i) const { return Range{mIds.data() + mOffsets[i], mIds.data() + mOffsets[i + 1]}; }
 	size_t size() const { return mOffsets.size() - 1; }
@@ -1236,20 +1340,27 @@ std::vector<double> findSmoothingWeights(const CarinaDisplacements& displacement
 	return retval;
 }
 
+/** The points with weight > 0 and neighbours */
+std::vector<vtkIdType> pointsToSmooth(const PointNeighbours& neighbours, const std::vector<double>& weight)
+{
+	std::vector<vtkIdType> retval;
+	for(size_t i = 0; i < weight.size(); ++i)
+	{
+		if(weight[i] > 0 && !neighbours[i].empty())
+		{
+			retval.push_back(vtkIdType(i));
+		}
+	}
+	return retval;
+}
+
 /** Taubin smoothing, which does not shrink, of the points with weight > 0 */
 void taubinSmooth(vtkPoints* points, const PointNeighbours& neighbours, const std::vector<double>& weight)
 {
 	const int iterations = 30;
 	const double lambda = 0.5;
 	const double mu = -0.53;
-	std::vector<vtkIdType> active;
-	for(size_t i = 0; i < weight.size(); ++i)
-	{
-		if(weight[i] > 0 && !neighbours[i].empty())
-		{
-			active.push_back(vtkIdType(i));
-		}
-	}
+	std::vector<vtkIdType> active = pointsToSmooth(neighbours, weight);
 	std::vector<Vector3D> smoothed(active.size());
 	for(int iteration = 0; iteration < 2*iterations && !active.empty(); ++iteration)
 	{
@@ -1328,9 +1439,8 @@ vtkPolyDataPtr mergeDuplicatePoints(vtkPolyDataPtr polyData)
 	return retval;
 }
 
-/** Normals pointing out of the airways, as in ContourFilter, which created the airway wall mesh. Not split, for smooth shading.
- *  Oriented outwards by vtkPolyDataNormals::AutoOrientNormals, which assumes a closed surface, as the airway walls from the segmentation are.
- *  The shading of the virtual bronchoscopy depends on it. */
+/** Normals pointing out of the airways, as the virtual bronchoscopy shading expects. Not split, for smooth shading.
+ *  AutoOrientNormals assumes a closed surface, as the segmented airway walls are. */
 vtkPolyDataPtr computeNormals(vtkPolyDataPtr polyData)
 {
 	vtkSmartPointer<vtkPolyDataNormals> normals = vtkSmartPointer<vtkPolyDataNormals>::New();
@@ -1342,6 +1452,25 @@ vtkPolyDataPtr computeNormals(vtkPolyDataPtr polyData)
 	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
 	retval->DeepCopy(normals->GetOutput());
 	return retval;
+}
+
+/** Runs the steps that add the detail to polyData, which the last step replaces, until cancelled */
+void addDetail(vtkPolyDataPtr& polyData, Transform3D rMd, BranchListPtr branches_r, const AirwayWallDetailParameters& parameters, std::function<bool()> cancelled)
+{
+	std::vector<VertexParameters> vertices;
+	std::vector<std::function<void()> > steps = {
+		[&]() { vertices = parametrize(polyData, rMd, branches_r, parameters); addParameterArrays(polyData, vertices); },
+		[&]() { filterRadius(polyData, vertices, parameters); },
+		[&]() { smoothAirwayWall(polyData, vertices, parameters); },
+		[&]() { AirwayWallDetail::sharpenCarinas(polyData, rMd, branches_r, parameters); },
+		[&]() { AirwayWallDetail::addCarinaHighlight(polyData, rMd, branches_r, parameters); },
+		[&]() { applyDetail(polyData, vertices, branches_r, parameters); },
+		[&]() { polyData = computeNormals(polyData); }
+	};
+	for(size_t i = 0; i < steps.size() && !cancelled(); ++i)
+	{
+		steps[i]();
+	}
 }
 } // namespace
 
@@ -1355,25 +1484,14 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 		retval->DeepCopy(airwayWalls_d);
 		retval->GetCellData()->Initialize(); // remove the cell colors and normals of the input
 		retval = mergeDuplicatePoints(retval);
-		if(retval->GetNumberOfPoints() == 0 || !retval->GetPoints())
-			return vtkPolyDataPtr::New(); // nothing to add detail to, and without a version as it is not a detailed mesh
-		std::vector<VertexParameters> vertices;
-		std::vector<std::function<void()> > steps = {
-			[&]() { vertices = parametrize(retval, rMd, branches_r, parameters); addParameterArrays(retval, vertices); },
-			[&]() { filterRadius(retval, vertices, parameters); },
-			[&]() { smoothAirwayWall(retval, vertices, parameters); },
-			[&]() { sharpenCarinas(retval, rMd, branches_r, parameters); },
-			[&]() { addCarinaHighlight(retval, rMd, branches_r, parameters); },
-			[&]() { applyDetail(retval, vertices, branches_r, parameters); },
-			[&]() { retval = computeNormals(retval); }
-		};
-		for(size_t i = 0; i < steps.size() && !cancelled(); ++i)
+		bool empty = retval->GetNumberOfPoints() == 0 || !retval->GetPoints();
+		if(!empty)
 		{
-			steps[i]();
+			addDetail(retval, rMd, branches_r, parameters, cancelled);
 		}
-		if(cancelled())
+		if(empty || cancelled())
 		{
-			retval = vtkPolyDataPtr::New();
+			retval = vtkPolyDataPtr::New(); // without a version, as it is not a detailed mesh
 		}
 		else
 		{

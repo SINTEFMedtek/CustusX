@@ -84,7 +84,9 @@ void AirwaysFromCenterline::processCenterline(MeshPtr airwaysCenterlineMesh)
 void AirwaysFromCenterline::processCenterline(vtkPolyDataPtr airwaysCenterline_r)
 {
 	if (mBranchListPtr)
+	{
 		mBranchListPtr->deleteAllBranches();
+	}
 
 	Eigen::MatrixXd airwayCenterlinePoints_r = getCenterlinePositions(airwaysCenterline_r);
 

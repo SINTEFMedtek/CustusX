@@ -32,10 +32,7 @@ enum AIRWAY_WALL_DEBUG_COLORING
 	awdcGENERATION
 };
 
-/**
- * Parameters for the generic airway wall detail: cartilage rings and the posterior membranous wall.
- * Distances in mm, angles in radians.
- */
+/** Parameters for the generic airway wall detail: cartilage rings and the posterior membranous wall. Distances in mm, angles in radians. */
 struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameters
 {
 	double ringPitch = 5.5;
@@ -55,19 +52,18 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetailParameter
 	double radiusFilterAngle = M_PI/12.0; ///< and within this angle around it
 	double radiusFilterTolerance = 0.3; ///< deviations from the median radius larger than this, or the relative tolerance, are limited
 	double radiusFilterRelativeTolerance = 0.05; ///< [0-1] of the median radius
-	double shrinkageCompensationDistance = 1.0; ///< smoothing shrinks thin airways, and the shrinkage is undone: the median per mm along the airway, Gaussian averaged with this sigma. Short, as it changes along the airway
-	double carinaSharpening = 0.5; ///< [0-1) the wall between two child airways is compressed towards its middle by this fraction at the carina tip. CT blurs the thin carina into a broad hump
+	double shrinkageCompensationDistance = 1.0; ///< sigma of the Gaussian average along the airway of the smoothing shrinkage that is undone
+	double carinaSharpening = 0.5; ///< [0-1) the wall between two child airways is compressed towards its middle by this fraction at the carina tip
 	double carinaExtension = 0.3; ///< the carina tip is extended proximally by up to this times the child airway radius
 	double carinaSharpeningDistance = 3.0; ///< the carina sharpening fades out within this distance distally from the tip, in units of child airway radius
-	// The carina ridge is paler in bronchoscopy: the mucosa is stretched over it and shows fewer vessels. Marked by the carinaHighlight array.
+	// The paler carina ridge, marked by the carinaHighlight array
 	double carinaHighlightWidth = 0.5; ///< the highlight falls off gradually across the ridge, to zero at this distance from its middle, in units of child airway radius
 	double carinaHighlightLength = 1.5; ///< and distally from the tip within this distance, in units of child airway radius
 	double carinaHighlightRidgeLength = 1.0; ///< along the ridge it reaches this far from the middle on each side, in units of child airway radius
 	double carinaHighlightMinimumWidth = 0.4; ///< mm, so that the highlight covers some vertices on the carinas of small airways
 	double bifurcationDistance = 1.5; ///< detail fades in over this distance from a bifurcation, in units of airway radius
 	double maxDistanceFactor = 2.5; ///< the detail fades out on vertices further from the centerline than this times the airway radius, gone at 1.6 times that
-	// Colors sampled from bronchoscopy video of 24 patients (chroma at equal brightness). Ring brightness carries
-	// about half of the measured ring/inter-ring contrast of 1.4, as the relief shading adds the rest.
+	// Colors sampled from bronchoscopy video of 24 patients. The rings carry about half the contrast, as the relief shading adds the rest.
 	QColor mucosaColor = QColor(220, 112, 84); ///< between the rings, and beyond the trachea and main bronchi
 	QColor ringColor = QColor(222, 132, 105);
 	QColor membranousColor = QColor(233, 126, 98);
@@ -91,18 +87,9 @@ struct org_custusx_filter_airwaysfromcenterline_EXPORT AirwayRing
 	double breakHalfWidth = 0;
 };
 
-/**
- * Generic, realistic detail on the airway wall mesh for the virtual bronchoscopy:
- * cartilage rings and the posterior membranous wall, as geometry and per-vertex color.
- *
- * Each vertex is parametrized from the closest centerline point. The arrays are kept on the mesh for later use:
- * branchId, generation (1 = trachea), s (arc length from the start of the airway, which continues through joints
- * that are not divisions), theta (angle around the branch, 0 = posterior, positive towards the patient's left in the trachea),
- * rLocal (distance to the centerline) and bifurcationWeight ([0-1], 0 at bifurcations).
- * carinaHighlight ([0-1], 1 on the carina ridges, falling off fast) is computed on the final, sharpened wall.
- * The arrays describe the wall before smoothing and carina sharpening moved the points, which the rings and colors are also
- * computed from. Near the reshaped carinas rLocal no longer matches the final geometry exactly, and the rings shift slightly there.
- */
+/** Cartilage rings and the posterior membranous wall on the airway wall mesh, as geometry and per-vertex color. Point arrays from the
+ *  unsmoothed wall: branchId, generation (1 = trachea), s (arc length along the airway), theta (0 = posterior, + towards left in trachea),
+ *  rLocal (distance to centerline), bifurcationWeight ([0-1], 0 at bifurcations); from the final wall: carinaHighlight ([0-1], 1 on carina ridges). */
 class org_custusx_filter_airwaysfromcenterline_EXPORT AirwayWallDetail
 {
 public:
