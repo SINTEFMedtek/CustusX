@@ -631,7 +631,7 @@ struct SegmentShifts
 				medians[k] = v[v.size()/2];
 			}
 		}
-		int range = int(std::ceil(3.0*sigma/shiftBinSize));
+		int range = (sigma > 0) ? int(std::ceil(3.0*sigma/shiftBinSize)) : 0;
 		averages.assign(values.size(), 0.0);
 		for(int k = 0; k < int(values.size()); ++k)
 		{
@@ -640,7 +640,7 @@ struct SegmentShifts
 			for(int l = std::max(0, k - range); l <= std::min(int(values.size()) - 1, k + range); ++l)
 			{
 				double distance = (l - k)*shiftBinSize;
-				double weight = std::exp(-0.5*distance*distance/(sigma*sigma))*values[l].size();
+				double weight = ((sigma > 0) ? std::exp(-0.5*distance*distance/(sigma*sigma)) : 1.0)*values[l].size(); // the medians without sigma
 				sum += weight*medians[l];
 				weights += weight;
 			}
