@@ -335,10 +335,14 @@ vtkImageDataPtr cachedVesselImage(const AirwayMucosaShaderParameters& parameters
 	{
 		vtkImageDataPtr image = parameters.videoTexture.isEmpty() ? AirwayMucosaShader::createVesselImage(parameters) : loadVideoVesselImage(parameters.videoTexture);
 		if(!image)
-			return image; // not cached, so that it is tried again
-		if(cache.size() >= 4) // the generated vessels depend on the tile size setting: don't keep all sizes tried
+		{
+			CX_LOG_WARNING() << "Could not load the airway vessel texture " << parameters.videoTexture << ". Using generated vessels.";
+		}
+		if(cache.size() >= 4) // don't keep all generated vessel sizes tried
+		{
 			cache.clear();
-		cache[key] = image;
+		}
+		cache[key] = image; // also when it couldn't be loaded, so that it is tried and warned about once
 	}
 	return cache[key];
 }
@@ -397,7 +401,6 @@ AirwayMucosaShaderParameters AirwayMucosaShaderParameters::withVideoTexture()
 	loaded.videoTexture = fileName;
 	if(!cachedVesselImage(loaded)) // loaded once, and kept for the textures
 	{
-		CX_LOG_WARNING() << "Could not load the airway vessel texture " << fileName << ". Using generated vessels.";
 		return parameters;
 	}
 	parameters.videoTexture = fileName;
