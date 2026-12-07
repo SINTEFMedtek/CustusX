@@ -150,9 +150,6 @@ private:
 	void disableScopeRendering(vtkRendererPtr renderer);
 	vtkSmartPointer<vtkLight> createScopeLight() const;
 	void updateScopeLightIntensity();
-	void updateScopeMaterial();
-	static double scopeLightFalloff();
-	static double scopeAmbient();
 	void createScopeRenderPasses();
 	bool otherRendererUsesScopePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer) const;
 	CameraInfo viewEntireAutoZoomROI(CameraInfo info);
