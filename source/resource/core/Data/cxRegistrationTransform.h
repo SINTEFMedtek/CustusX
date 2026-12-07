@@ -108,6 +108,7 @@ public:
 	virtual void setParentSpace(const QString& newParent);
 	virtual void addParentSpace(const QString& newParent);
 	virtual void updateParentSpace(const QDateTime& oldTime, const ParentSpace& newParent);
+	virtual void removeParentSpace(const ParentSpace& parent); ///< Keeps the active time
 
 	virtual std::vector<RegistrationTransform> getData() const;
 	virtual std::vector<ParentSpace> getParentSpaces() const;

@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 
 #include "cxRegistrationTransform.h"
+#include <algorithm>
 //#include <QtXML>
 #include <QDomElement>
 #include <iostream>
@@ -393,6 +394,12 @@ void RegistrationHistory::updateParentSpace(const QDateTime& oldTime, const Pare
 		break;
 	}
 	this->addParentSpace(newParent);
+}
+
+void RegistrationHistory::removeParentSpace(const ParentSpace& parent)
+{
+	mParentSpaces.erase(std::remove(mParentSpaces.begin(), mParentSpaces.end(), parent), mParentSpaces.end());
+	this->setActiveTime(mCurrentTime);
 }
 
 ParentSpace RegistrationHistory::getCurrentParentSpace()

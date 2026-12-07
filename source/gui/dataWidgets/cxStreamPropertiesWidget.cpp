@@ -9,6 +9,7 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxStreamPropertiesWidget.h"
+#include "cxDataBasicInfoWidget.h"
 
 #include "cxSelectDataStringProperty.h"
 #include "cxDataSelectWidget.h"
@@ -29,13 +30,22 @@ StreamPropertiesWidget::StreamPropertiesWidget(PatientModelServicePtr patientMod
 	bool connectToActiveImage = false;
 	ActiveDataPtr activeData = patientModelService->getActiveData();
 	mTransferFunctionWidget = TransferFunction3DWidgetPtr(new TransferFunction3DWidget(activeData, this, connectToActiveImage));
+	mTransferFunction2DWidget = new TransferFunction2DWidget(activeData, this, connectToActiveImage);
 	mShadingWidget = ShadingWidgetPtr(new ShadingWidget(activeData, this, connectToActiveImage));
+	mInfoWidget = new DataBasicInfoWidget(patientModelService, this);
 
 	this->insertWidgetAtTop(new DataSelectWidget(viewService, patientModelService, this, mSelectStream));
-	this->addTab(mTransferFunctionWidget.get(), QString("Transfer Functions"));
+	this->addTab(mInfoWidget, "Info");
+	this->addTab(mTransferFunction2DWidget, "2D Transfer Function");
+	this->addTab(mTransferFunctionWidget.get(), QString("3D Transfer Functions"));
 	this->addTab(mShadingWidget.get(), "Shading");
 
 	connect(mSelectStream.get(), &Property::changed, this, &StreamPropertiesWidget::streamSelectedSlot);
+}
+
+void StreamPropertiesWidget::setStream(QString uid)
+{
+	mSelectStream->setValue(uid);
 }
 
 void StreamPropertiesWidget::streamSelectedSlot()
@@ -44,6 +54,7 @@ void StreamPropertiesWidget::streamSelectedSlot()
 		disconnect(mTrackedStream.get(), &TrackedStream::streaming, this, &StreamPropertiesWidget::streamingSlot);
 
 	mTrackedStream = mSelectStream->getTrackedStream();
+	mInfoWidget->setData(mTrackedStream);
 
 	if(mTrackedStream)
 	{
@@ -58,6 +69,7 @@ void StreamPropertiesWidget::streamingSlot(bool isStreaming)
 {
 	ImagePtr image = ImagePtr();
 	mTransferFunctionWidget->imageChangedSlot(image);
+	mTransferFunction2DWidget->imageChangedSlot(image);
 	mShadingWidget->imageChangedSlot(image);
 
 	if(isStreaming && mTrackedStream)
@@ -71,6 +83,7 @@ void StreamPropertiesWidget::firstFrame()
 	{
 		disconnect(mTrackedStream.get(), &TrackedStream::newFrame, this, &StreamPropertiesWidget::firstFrame);
 		mTransferFunctionWidget->imageChangedSlot(image);
+		mTransferFunction2DWidget->imageChangedSlot(image);
 		mShadingWidget->imageChangedSlot(image);
 	}
 }

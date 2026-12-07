@@ -183,6 +183,7 @@ public:
 
 public slots:
 	void activeImageChangedSlot();
+	void imageChangedSlot(ImagePtr image);
 
 protected:
 	QVBoxLayout* mLayout;

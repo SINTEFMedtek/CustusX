@@ -50,6 +50,7 @@ public:
 
 	virtual QString getType() const;
 	static QString getTypeName();
+	virtual QIcon getIcon();
 
 	ImagePtr getChangingImage();
 	void deleteImageToStopEmittingFrames();

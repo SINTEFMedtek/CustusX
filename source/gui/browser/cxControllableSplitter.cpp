@@ -14,6 +14,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QVBoxLayout>
 #include <QAction>
 #include <QTimer>
+#include <QTransform>
+#include <QPixmap>
 #include "cxLogger.h"
 
 namespace cx
@@ -77,7 +79,7 @@ QAction* ControllableSplitter::getMoveLeftAction()
 {
 	if (!mShiftSplitterLeft)
 	{
-		QAction* action = new QAction(QIcon(":/icons/open_icon_library/arrow-left-3.png"),
+		QAction* action = new QAction(this->getArrowIcon(":/icons/open_icon_library/arrow-left-3.png"),
 									  QString("Show %1").arg(mRightName), this);
 		action->setToolTip(QString("Show more %1").arg(mRightName));
 		action->setStatusTip(action->toolTip());
@@ -92,7 +94,7 @@ QAction* ControllableSplitter::getMoveRightAction()
 {
 	if (!mShiftSplitterRight)
 	{
-		QAction* action = new QAction(QIcon(":/icons/open_icon_library/arrow-right-3.png"),
+		QAction* action = new QAction(this->getArrowIcon(":/icons/open_icon_library/arrow-right-3.png"),
 									  QString("Show %1").arg(mLeftName), this);
 		action->setToolTip(QString("Show more %1").arg(mLeftName));
 		action->setStatusTip(action->toolTip());
@@ -101,6 +103,39 @@ QAction* ControllableSplitter::getMoveRightAction()
 		this->enableActions();
 	}
 	return mShiftSplitterRight;
+}
+
+void ControllableSplitter::setOrientation(Qt::Orientation orientation)
+{
+	if (mSplitter->orientation() != orientation)
+	{
+		int shiftState = this->getShiftState();
+		mSplitter->setOrientation(orientation);
+		this->setShiftState(shiftState);
+		this->updateActionIcons();
+	}
+}
+
+void ControllableSplitter::updateActionIcons()
+{
+	if (mShiftSplitterLeft)
+	{
+		mShiftSplitterLeft->setIcon(this->getArrowIcon(":/icons/open_icon_library/arrow-left-3.png"));
+	}
+	if (mShiftSplitterRight)
+	{
+		mShiftSplitterRight->setIcon(this->getArrowIcon(":/icons/open_icon_library/arrow-right-3.png"));
+	}
+}
+
+QIcon ControllableSplitter::getArrowIcon(QString filename) const
+{
+	QPixmap pixmap(filename);
+	if (mSplitter->orientation() == Qt::Vertical)
+	{
+		pixmap = pixmap.transformed(QTransform().rotate(90));
+	}
+	return QIcon(pixmap);
 }
 
 void ControllableSplitter::onMoveSplitterLeft()
