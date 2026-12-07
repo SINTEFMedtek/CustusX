@@ -196,25 +196,34 @@ std::vector<AirwaySegment> findAirwaySegments(const std::vector<BranchPtr>& bran
 	return retval;
 }
 
-void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segment, Transform3D dMr, std::vector<CenterlineSample>& samples)
+/** Median of the positive radii along the branch, 0 if none */
+double medianRadius(BranchPtr branch)
+{
+	Eigen::VectorXd radius = branch->getRadius();
+	std::vector<double> radii;
+	for(int j = 0; j < radius.size(); ++j)
+	{
+		if(radius(j) > 0)
+		{
+			radii.push_back(radius(j));
+		}
+	}
+	double retval = 0;
+	if(!radii.empty())
+	{
+		std::nth_element(radii.begin(), radii.begin() + radii.size()/2, radii.end());
+		retval = radii[radii.size()/2];
+	}
+	return retval;
+}
+
+void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segment, Transform3D dMr, PosteriorAxis& posteriorAxis, std::vector<CenterlineSample>& samples)
 {
 	Eigen::MatrixXd positions = branch->getPositions();
 	Eigen::MatrixXd orientations = branch->getOrientations();
 	Eigen::VectorXd radius = branch->getRadius();
-	Vector3D posterior_d = dMr.vector(Vector3D(0, 1, 0)).normal(); // reference space is LPS
-	Vector3D left_d = dMr.vector(Vector3D(1, 0, 0)).normal();
+	double branchRadius = medianRadius(branch);
 	double s = 0;
-	PosteriorAxis posteriorAxis(posterior_d, left_d);
-	std::vector<double> radii;
-	for(int j = 0; j < radius.size(); ++j)
-		if(radius(j) > 0)
-			radii.push_back(radius(j));
-	double branchRadius = 0;
-	if(!radii.empty())
-	{
-		std::nth_element(radii.begin(), radii.begin() + radii.size()/2, radii.end());
-		branchRadius = radii[radii.size()/2];
-	}
 	for(int j = 0; j < positions.cols(); ++j)
 	{
 		CenterlineSample sample;
@@ -236,14 +245,38 @@ void addBranchSamples(BranchPtr branch, int branchId, const AirwaySegment& segme
 	}
 }
 
+/** The samples of the airway segment that starts with the branch firstId. The posterior axis is carried on from a branch to its only
+ *  child, as s and the rings are, so that theta doesn't jump at the joint. */
+void addSegmentSamples(const std::vector<BranchPtr>& branches, int firstId, const std::vector<AirwaySegment>& segments, Transform3D dMr,
+					   std::vector<std::vector<CenterlineSample> >& branchSamples)
+{
+	PosteriorAxis posteriorAxis(dMr.vector(Vector3D(0, 1, 0)).normal(), dMr.vector(Vector3D(1, 0, 0)).normal()); // reference space is LPS
+	int id = firstId;
+	for(size_t steps = 0; id >= 0 && steps < branches.size(); ++steps)
+	{
+		addBranchSamples(branches[id], id, segments[id], dMr, posteriorAxis, branchSamples[id]);
+		branchVector children = branches[id]->getChildBranches();
+		std::vector<BranchPtr>::const_iterator child = (children.size() == 1) ? std::find(branches.begin(), branches.end(), children[0]) : branches.end();
+		id = (child != branches.end()) ? int(child - branches.begin()) : -1;
+	}
+}
+
 std::vector<CenterlineSample> createCenterlineSamples(BranchListPtr branches_r, Transform3D dMr)
 {
-	std::vector<CenterlineSample> retval;
 	std::vector<BranchPtr> branches = branches_r ? branches_r->getBranches() : std::vector<BranchPtr>();
 	std::vector<AirwaySegment> segments = findAirwaySegments(branches);
+	std::vector<std::vector<CenterlineSample> > branchSamples(branches.size());
 	for(int i = 0; i < int(branches.size()); ++i)
 	{
-		addBranchSamples(branches[i], i, segments[i], dMr, retval);
+		if(segments[i].firstBranchId == i)
+		{
+			addSegmentSamples(branches, i, segments, dMr, branchSamples);
+		}
+	}
+	std::vector<CenterlineSample> retval;
+	for(size_t i = 0; i < branchSamples.size(); ++i)
+	{
+		retval.insert(retval.end(), branchSamples[i].begin(), branchSamples[i].end());
 	}
 	return retval;
 }
@@ -1355,7 +1388,7 @@ vtkPolyDataPtr AirwayWallDetail::createDetailedMesh(vtkPolyDataPtr airwayWalls_d
 /// Increase when the detailed mesh changes, so that meshes already stored in patients are recreated
 int AirwayWallDetail::currentVersion()
 {
-	return 26;
+	return 27;
 }
 
 /// The version that created the detailed mesh, or 0 if unknown
