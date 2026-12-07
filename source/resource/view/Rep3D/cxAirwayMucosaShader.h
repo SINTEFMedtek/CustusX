@@ -60,14 +60,6 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 	static QString builtInVideoTexture();
 	static AirwayMucosaShaderParameters withVideoTexture();
 
-	/// The defaults, with vessel strength and size from the settings, which apply at once.
-	static AirwayMucosaShaderParameters fromSettings();
-	static QString vesselStrengthSettingKey();
-	static QString vesselTileSizeSettingKey();
-	static QString bumpStrengthSettingKey();
-	static QString wetnessSettingKey();
-	static QString carinaHighlightSettingKey();
-	static bool isSettingKey(QString key);
 };
 
 /**

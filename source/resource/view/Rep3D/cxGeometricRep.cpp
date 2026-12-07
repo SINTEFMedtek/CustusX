@@ -26,7 +26,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMesh.h"
 #include "cxView.h"
 #include "cxLogger.h"
-#include "cxSettings.h"
 
 #include "cxTypeConversions.h"
 #include "cxVtkHelperClasses.h"
@@ -39,7 +38,6 @@ GraphicalGeometric::GraphicalGeometric()
 	m_rMrr = Transform3D::Identity();
 	mGraphicalPolyDataPtr.reset(new GraphicalPolyData3D());
 	mGraphicalGlyph3DDataPtr.reset(new GraphicalGlyph3DData());
-	connect(settings(), &Settings::valueChangedFor, this, &GraphicalGeometric::settingsChangedSlot);
 }
 GraphicalGeometric::~GraphicalGeometric()
 {
@@ -177,14 +175,8 @@ void GraphicalGeometric::meshChangedSlot()
 	this->updateMucosaShader(); // after the properties, which decide if it can be used
 }
 
-void GraphicalGeometric::settingsChangedSlot(QString key)
-{
-	if(mMesh && AirwayMucosaShaderParameters::isSettingKey(key))
-		this->updateMucosaShader(true);
-}
-
 /** Blood vessels on the detailed airway walls of the virtual bronchoscopy */
-void GraphicalGeometric::updateMucosaShader(bool forceApply)
+void GraphicalGeometric::updateMucosaShader()
 {
 	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
 	bool hasNormals = polyData && polyData->GetPointData()->GetNormals();
@@ -198,13 +190,13 @@ void GraphicalGeometric::updateMucosaShader(bool forceApply)
 	bool lit = property->GetLighting() && property->GetInterpolation() != VTK_PBR;
 	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface && lit;
 	bool newPolyData = polyData.Get() != mMucosaShaderPolyData;
-	if(useMucosaShader != mUseMucosaShader || ((forceApply || newPolyData) && useMucosaShader))
+	if(useMucosaShader != mUseMucosaShader || (newPolyData && useMucosaShader))
 	{
 		mUseMucosaShader = useMucosaShader;
 		mMucosaShaderPolyData = polyData.Get();
 		if(mUseMucosaShader)
 		{
-			AirwayMucosaShader::apply(mGraphicalPolyDataPtr->getActor(), AirwayMucosaShaderParameters::fromSettings());
+			AirwayMucosaShader::apply(mGraphicalPolyDataPtr->getActor(), AirwayMucosaShaderParameters::withVideoTexture());
 		}
 		else
 		{

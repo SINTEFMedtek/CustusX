@@ -63,8 +63,7 @@ private:
 	void meshChangedSlot();
 	void transformChangedSlot();
 	void clipPlanesChangedSlot();
-	void updateMucosaShader(bool forceApply = false);
-	void settingsChangedSlot(QString key);
+	void updateMucosaShader();
 	bool mUseMucosaShader = false;
 	vtkPolyData* mMucosaShaderPolyData = nullptr; ///< the shader depends on its arrays. Only compared, not used.
 };

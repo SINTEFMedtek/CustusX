@@ -37,7 +37,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLogger.h"
 #include <QFile>
 #include <QFileInfo>
-#include "cxSettings.h"
 
 namespace cx
 {
@@ -412,60 +411,6 @@ AirwayMucosaShaderParameters AirwayMucosaShaderParameters::withVideoTexture()
 		if(ok && tileSize > 0)
 			parameters.videoTextureTileSize = tileSize;
 	}
-	return parameters;
-}
-
-QString AirwayMucosaShaderParameters::vesselStrengthSettingKey()
-{
-	return "View3D/airwayVesselStrength";
-}
-
-/// The vessel texture repeats after this distance in mm: videoTextureTileSize for the texture from video, else tileSize. Larger values give larger and fewer vessels.
-QString AirwayMucosaShaderParameters::vesselTileSizeSettingKey()
-{
-	return "View3D/airwayVesselTileSize";
-}
-
-QString AirwayMucosaShaderParameters::bumpStrengthSettingKey()
-{
-	return "View3D/airwayMucosaBump";
-}
-
-QString AirwayMucosaShaderParameters::wetnessSettingKey()
-{
-	return "View3D/airwayMucosaWetness";
-}
-
-QString AirwayMucosaShaderParameters::carinaHighlightSettingKey()
-{
-	return "View3D/airwayCarinaHighlight";
-}
-
-bool AirwayMucosaShaderParameters::isSettingKey(QString key)
-{
-	return key == vesselStrengthSettingKey() || key == vesselTileSizeSettingKey() || key == bumpStrengthSettingKey() || key == wetnessSettingKey() || key == carinaHighlightSettingKey();
-}
-
-namespace
-{
-/** The setting limited to [min, max], or the default value if it isn't a number */
-double limitedSetting(QString key, double defaultValue, double min, double max)
-{
-	bool ok = false;
-	double value = settings()->value(key, defaultValue).toDouble(&ok);
-	return (ok && std::isfinite(value)) ? std::min(std::max(value, min), max) : defaultValue;
-}
-}
-
-AirwayMucosaShaderParameters AirwayMucosaShaderParameters::fromSettings()
-{
-	AirwayMucosaShaderParameters parameters = withVideoTexture();
-	parameters.vesselStrength = limitedSetting(vesselStrengthSettingKey(), parameters.vesselStrength, 0.0, 2.0);
-	double& tileSize = parameters.videoTexture.isEmpty() ? parameters.tileSize : parameters.videoTextureTileSize;
-	tileSize = limitedSetting(vesselTileSizeSettingKey(), tileSize, 1.0, 100.0);
-	parameters.bumpStrength = limitedSetting(bumpStrengthSettingKey(), parameters.bumpStrength, 0.0, 3.0);
-	parameters.wetness = limitedSetting(wetnessSettingKey(), parameters.wetness, 0.0, 2.0);
-	parameters.carinaHighlight = limitedSetting(carinaHighlightSettingKey(), parameters.carinaHighlight, 0.0, 2.0);
 	return parameters;
 }
 
