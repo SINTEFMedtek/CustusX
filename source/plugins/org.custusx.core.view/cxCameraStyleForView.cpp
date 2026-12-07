@@ -428,7 +428,7 @@ FisheyePass* CameraStyleForView::otherScopeFisheyePass(vtkRenderWindow* renderWi
 }
 
 /** The last view in the window with the fly-through rendering restores the window's multisampling: the others hand it over.
- *  Not restored with depth peeling, which needs the window without multisampling, as the depth peeling setting may have changed since. */
+ *  Not with depth peeling, which needs the window without multisampling. */
 void CameraStyleForView::restoreWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass)
 {
 	vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
@@ -482,10 +482,8 @@ vtkSmartPointer<vtkLight> CameraStyleForView::createScopeLight() const
 	light->SetPositional(true); // required for cone angle and attenuation to have effect
 	light->SetConeAngle(80); // half angle, must be < 90 to give a spotlight. Wider than the view to avoid a hard edge
 	light->SetExponent(1); // falloff towards the cone edge
-	// Brightness is 1/(1+d/r+(d/r)^2), with d the distance in mm and r the falloff distance. The constant term
-	// caps the brightness near the walls. Near the camera the linear term dominates
-	// (a video camera's gamma makes the physical 1/d^2 falloff look roughly like 1/d),
-	// while the quadratic term darkens branch openings far ahead, as in real endoscopy.
+	// Brightness 1/(1+d/r+(d/r)^2) at distance d: capped near the walls, roughly 1/d nearby as a video camera's gamma shows it,
+	// and the quadratic term darkens the branch openings far ahead, as in real bronchoscopy.
 	light->SetAttenuationValues(1, 1.0/scopeLightFalloff, 1.0/(scopeLightFalloff*scopeLightFalloff));
 	light->SetColor(1.0, 0.96, 0.92); // slightly warm
 	return light;

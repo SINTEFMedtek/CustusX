@@ -42,64 +42,6 @@ namespace cxtest
 
 namespace
 {
-/** Render a small white sphere straight ahead of a wide angle camera, return the number of lit pixels. */
-int renderSphereAndCountLitPixels(bool useFisheye)
-{
-	vtkSmartPointer<vtkSphereSource> sphere = vtkSmartPointer<vtkSphereSource>::New();
-	sphere->SetRadius(3);
-	sphere->SetThetaResolution(32);
-	sphere->SetPhiResolution(32);
-	vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-	mapper->SetInputConnection(sphere->GetOutputPort());
-	vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
-	actor->SetMapper(mapper);
-	actor->GetProperty()->SetColor(1, 1, 1);
-	actor->GetProperty()->SetAmbient(1);
-	actor->GetProperty()->SetDiffuse(0);
-
-	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
-	renderer->SetBackground(0, 0, 0);
-	renderer->AddActor(actor);
-	renderer->GetActiveCamera()->SetPosition(0, 0, 20);
-	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
-	renderer->GetActiveCamera()->SetViewAngle(110);
-	renderer->ResetCameraClippingRange();
-	if (useFisheye)
-		renderer->SetPass(vtkSmartPointer<cx::FisheyePass>::New());
-
-	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
-	renderWindow->SetOffScreenRendering(true);
-	renderWindow->SetSize(320, 200);
-	renderWindow->AddRenderer(renderer);
-	renderWindow->Render();
-
-	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
-	grabber->SetInput(renderWindow);
-	grabber->Update();
-	vtkImageData* image = grabber->GetOutput();
-
-	int dims[3];
-	image->GetDimensions(dims);
-	int lit = 0;
-	for (int y = 0; y < dims[1]; ++y)
-		for (int x = 0; x < dims[0]; ++x)
-			if (image->GetScalarComponentAsDouble(x, y, 0, 0) > 128)
-				++lit;
-
-	renderer->SetPass(nullptr);
-	renderWindow->Finalize();
-	return lit;
-}
-
-struct TranslucentRenderResult
-{
-	int glErrors = 0;
-	double centerRed = 0;
-	double centerGreen = 0;
-	bool translucentVisible = false; ///< green somewhere around the red sphere
-	bool usedDepthPeeling = false; ///< as the renderer reports it
-};
-
 vtkSmartPointer<vtkActor> createSphereActor(double radius, double z, double r, double g, double b, double opacity)
 {
 	vtkSmartPointer<vtkSphereSource> sphere = vtkSmartPointer<vtkSphereSource>::New();
@@ -118,54 +60,152 @@ vtkSmartPointer<vtkActor> createSphereActor(double radius, double z, double r, d
 	return actor;
 }
 
-/** An opaque red sphere in front of a translucent green one, as translucent airway walls behind the tool in the fly-through view.
- *  Counts the GL errors over a few frames, and returns the color in the center. */
-TranslucentRenderResult renderTranslucentBehindOpaque(bool useFisheye, bool useDepthPeeling)
+void setFisheyePass(vtkSmartPointer<vtkRenderer> renderer, bool useFisheye)
 {
-	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
-	renderer->SetBackground(0, 0, 0);
-	renderer->AddActor(createSphereActor(2, 5, 1, 0, 0, 1.0));
-	renderer->AddActor(createSphereActor(6, -5, 0, 1, 0, 0.5));
-	renderer->GetActiveCamera()->SetPosition(0, 0, 20);
-	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
-	renderer->GetActiveCamera()->SetViewAngle(60);
-	renderer->ResetCameraClippingRange();
-	renderer->SetUseDepthPeeling(useDepthPeeling);
 	if (useFisheye)
+	{
 		renderer->SetPass(vtkSmartPointer<cx::FisheyePass>::New());
+	}
+}
 
-	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
-	renderWindow->SetOffScreenRendering(true);
-	renderWindow->SetSize(320, 200);
-	renderWindow->SetMultiSamples(0); // as the camera style sets it, and needed by depth peeling
-	renderWindow->AddRenderer(renderer);
+vtkSmartPointer<vtkRenderWindow> createOffScreenWindow(int width, int height)
+{
+	vtkSmartPointer<vtkRenderWindow> retval = vtkSmartPointer<vtkRenderWindow>::New();
+	retval->SetOffScreenRendering(true);
+	retval->SetSize(width, height);
+	return retval;
+}
 
-	TranslucentRenderResult retval;
+/** Renders once to create the context, then counts the GL errors over three frames */
+int renderFramesAndCountGLErrors(vtkSmartPointer<vtkRenderWindow> renderWindow)
+{
+	int retval = 0;
 	renderWindow->Render(); // creates the context
 	renderWindow->MakeCurrent();
-	while (glGetError() != GL_NO_ERROR) {}
+	while (glGetError() != GL_NO_ERROR)
+	{
+		// clears the errors from before
+	}
 	for (int frame = 0; frame < 3; ++frame)
 	{
 		renderWindow->Render();
 		renderWindow->MakeCurrent();
 		while (glGetError() != GL_NO_ERROR)
-			++retval.glErrors;
+		{
+			++retval;
+		}
 	}
+	return retval;
+}
 
+vtkSmartPointer<vtkImageData> grabImage(vtkSmartPointer<vtkRenderWindow> renderWindow)
+{
 	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
 	grabber->SetInput(renderWindow);
 	grabber->Update();
-	vtkImageData* image = grabber->GetOutput();
+	vtkSmartPointer<vtkImageData> retval = vtkSmartPointer<vtkImageData>::New();
+	retval->DeepCopy(grabber->GetOutput());
+	return retval;
+}
+
+int countLitPixels(vtkSmartPointer<vtkImageData> image)
+{
+	int dims[3];
+	image->GetDimensions(dims);
+	int retval = 0;
+	for (int y = 0; y < dims[1]; ++y)
+	{
+		for (int x = 0; x < dims[0]; ++x)
+		{
+			if (image->GetScalarComponentAsDouble(x, y, 0, 0) > 128)
+			{
+				++retval;
+			}
+		}
+	}
+	return retval;
+}
+
+/** Render a small white sphere straight ahead of a wide angle camera, return the number of lit pixels. */
+int renderSphereAndCountLitPixels(bool useFisheye)
+{
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	renderer->SetBackground(0, 0, 0);
+	renderer->AddActor(createSphereActor(3, 0, 1, 1, 1, 1.0));
+	renderer->GetActiveCamera()->SetPosition(0, 0, 20);
+	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+	renderer->GetActiveCamera()->SetViewAngle(110);
+	renderer->ResetCameraClippingRange();
+	setFisheyePass(renderer, useFisheye);
+
+	vtkSmartPointer<vtkRenderWindow> renderWindow = createOffScreenWindow(320, 200);
+	renderWindow->AddRenderer(renderer);
+	renderWindow->Render();
+	const int lit = countLitPixels(grabImage(renderWindow));
+
+	renderer->SetPass(nullptr);
+	renderWindow->Finalize();
+	return lit;
+}
+
+struct TranslucentRenderResult
+{
+	int glErrors = 0;
+	double centerRed = 0;
+	double centerGreen = 0;
+	bool translucentVisible = false; ///< green somewhere around the red sphere
+	bool usedDepthPeeling = false; ///< as the renderer reports it
+};
+
+/** Whether a pixel in the center row is green and not red */
+bool hasGreenInCenterRow(vtkSmartPointer<vtkImageData> image)
+{
+	int dims[3];
+	image->GetDimensions(dims);
+	bool retval = false;
+	for (int x = 0; x < dims[0]; ++x)
+	{
+		const bool green = image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 1) > 50 && image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 0) < 50;
+		retval = retval || green;
+	}
+	return retval;
+}
+
+/** An opaque red sphere in front of a translucent green one, with the camera along +z */
+vtkSmartPointer<vtkRenderer> createOpaqueInFrontOfTranslucentRenderer(bool useDepthPeeling)
+{
+	vtkSmartPointer<vtkRenderer> retval = vtkSmartPointer<vtkRenderer>::New();
+	retval->SetBackground(0, 0, 0);
+	retval->AddActor(createSphereActor(2, 5, 1, 0, 0, 1.0));
+	retval->AddActor(createSphereActor(6, -5, 0, 1, 0, 0.5));
+	retval->GetActiveCamera()->SetPosition(0, 0, 20);
+	retval->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+	retval->GetActiveCamera()->SetViewAngle(60);
+	retval->ResetCameraClippingRange();
+	retval->SetUseDepthPeeling(useDepthPeeling);
+	return retval;
+}
+
+/** An opaque red sphere in front of a translucent green one, as translucent airway walls behind the tool in the fly-through view.
+ *  Counts the GL errors over a few frames, and returns the color in the center. */
+TranslucentRenderResult renderTranslucentBehindOpaque(bool useFisheye, bool useDepthPeeling)
+{
+	vtkSmartPointer<vtkRenderer> renderer = createOpaqueInFrontOfTranslucentRenderer(useDepthPeeling);
+	setFisheyePass(renderer, useFisheye);
+
+	vtkSmartPointer<vtkRenderWindow> renderWindow = createOffScreenWindow(320, 200);
+	renderWindow->SetMultiSamples(0); // as the camera style sets it, and needed by depth peeling
+	renderWindow->AddRenderer(renderer);
+
+	TranslucentRenderResult retval;
+	retval.glErrors = renderFramesAndCountGLErrors(renderWindow);
+	vtkSmartPointer<vtkImageData> image = grabImage(renderWindow);
 	int dims[3];
 	image->GetDimensions(dims);
 	retval.centerRed = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
 	retval.centerGreen = image->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 1);
 	retval.usedDepthPeeling = renderer->GetLastRenderingUsedDepthPeeling();
-	for (int x = 0; x < dims[0]; ++x)
-	{
-		if (image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 1) > 50 && image->GetScalarComponentAsDouble(x, dims[1]/2, 0, 0) < 50)
-			retval.translucentVisible = true;
-	}
+	retval.translucentVisible = hasGreenInCenterRow(image);
 
 	renderer->SetPass(nullptr);
 	renderWindow->Finalize();
@@ -332,9 +372,8 @@ struct VolumeRenderResult
 	double offCenterRed = 0; ///< halfway to the lower left corner: a volume drawn in a part of the view only is missing here
 };
 
-/** A uniform yellow volume, as the PET in the fly-through view, optionally with an opaque blue sphere in front of it.
- *  Returns the GL errors over a few frames and the color in the center. */
-VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool sphereInFront, bool stencilCapable = false)
+/** A uniform yellow volume, 40 voxels along each side around the origin */
+vtkSmartPointer<vtkVolume> createYellowVolume()
 {
 	vtkSmartPointer<vtkImageData> image = vtkSmartPointer<vtkImageData>::New();
 	image->SetDimensions(40, 40, 40);
@@ -350,46 +389,45 @@ VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool s
 	color->AddRGBPoint(255, 1, 1, 0);
 	vtkSmartPointer<vtkSmartVolumeMapper> mapper = vtkSmartPointer<vtkSmartVolumeMapper>::New();
 	mapper->SetInputData(image);
-	vtkSmartPointer<vtkVolume> volume = vtkSmartPointer<vtkVolume>::New();
-	volume->SetMapper(mapper);
-	volume->GetProperty()->SetScalarOpacity(opacity);
-	volume->GetProperty()->SetColor(color);
+	vtkSmartPointer<vtkVolume> retval = vtkSmartPointer<vtkVolume>::New();
+	retval->SetMapper(mapper);
+	retval->GetProperty()->SetScalarOpacity(opacity);
+	retval->GetProperty()->SetColor(color);
+	return retval;
+}
 
-	double cameraZ = cameraInsideVolume ? 0 : 100;
-	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
-	renderer->SetBackground(0, 0, 0);
-	renderer->AddVolume(volume);
+/** The yellow volume seen along -z, optionally with an opaque blue sphere in front of the camera */
+vtkSmartPointer<vtkRenderer> createVolumeRenderer(bool cameraInsideVolume, bool sphereInFront)
+{
+	const double cameraZ = cameraInsideVolume ? 0 : 100;
+	vtkSmartPointer<vtkRenderer> retval = vtkSmartPointer<vtkRenderer>::New();
+	retval->SetBackground(0, 0, 0);
+	retval->AddVolume(createYellowVolume());
 	if (sphereInFront)
-		renderer->AddActor(createSphereActor(0.5, cameraZ - 2, 0, 0, 1, 1.0)); // little volume in front of it
-	renderer->GetActiveCamera()->SetPosition(0, 0, cameraZ);
-	renderer->GetActiveCamera()->SetFocalPoint(0, 0, -100);
-	renderer->GetActiveCamera()->SetViewAngle(60);
-	renderer->GetActiveCamera()->SetClippingRange(0.1, 2000);
-	if (useFisheye)
-		renderer->SetPass(vtkSmartPointer<cx::FisheyePass>::New());
+	{
+		retval->AddActor(createSphereActor(0.5, cameraZ - 2, 0, 0, 1, 1.0)); // little volume in front of it
+	}
+	retval->GetActiveCamera()->SetPosition(0, 0, cameraZ);
+	retval->GetActiveCamera()->SetFocalPoint(0, 0, -100);
+	retval->GetActiveCamera()->SetViewAngle(60);
+	retval->GetActiveCamera()->SetClippingRange(0.1, 2000);
+	return retval;
+}
 
-	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
-	renderWindow->SetOffScreenRendering(true);
-	renderWindow->SetSize(200, 200);
+/** A uniform yellow volume, as the PET in the fly-through view, optionally with an opaque blue sphere in front of it.
+ *  Returns the GL errors over a few frames and the color in the center. */
+VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool sphereInFront, bool stencilCapable = false)
+{
+	vtkSmartPointer<vtkRenderer> renderer = createVolumeRenderer(cameraInsideVolume, sphereInFront);
+	setFisheyePass(renderer, useFisheye);
+
+	vtkSmartPointer<vtkRenderWindow> renderWindow = createOffScreenWindow(200, 200);
 	renderWindow->SetStencilCapable(stencilCapable); // the depth buffer of the scene framebuffer has a stencil part then
 	renderWindow->AddRenderer(renderer);
 
 	VolumeRenderResult retval;
-	renderWindow->Render(); // creates the context
-	renderWindow->MakeCurrent();
-	while (glGetError() != GL_NO_ERROR) {}
-	for (int frame = 0; frame < 3; ++frame)
-	{
-		renderWindow->Render();
-		renderWindow->MakeCurrent();
-		while (glGetError() != GL_NO_ERROR)
-			++retval.glErrors;
-	}
-
-	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
-	grabber->SetInput(renderWindow);
-	grabber->Update();
-	vtkImageData* output = grabber->GetOutput();
+	retval.glErrors = renderFramesAndCountGLErrors(renderWindow);
+	vtkSmartPointer<vtkImageData> output = grabImage(renderWindow);
 	int dims[3];
 	output->GetDimensions(dims);
 	retval.centerRed = output->GetScalarComponentAsDouble(dims[0]/2, dims[1]/2, 0, 0);
@@ -464,6 +502,7 @@ TEST_CASE("CameraStyleForView: The window's multisampling is not restored for a 
 TEST_CASE("FisheyePass: Renders volumes, hidden behind opaque actors, without extra GL errors", "[integration][org.custusx.core.view][visualization]")
 {
 	for (bool stencilCapable : {false, true})
+	{
 		for (bool cameraInsideVolume : {false, true})
 		{
 			CAPTURE(stencilCapable);
@@ -474,11 +513,14 @@ TEST_CASE("FisheyePass: Renders volumes, hidden behind opaque actors, without ex
 			CHECK(result.glErrors <= withoutFisheye.glErrors);
 			CHECK(result.centerRed > 0.8*withoutFisheye.centerRed);
 			if (cameraInsideVolume) // else the volume is in the middle of the view only
+			{
 				CHECK(result.offCenterRed > 0.8*withoutFisheye.offCenterRed);
+			}
 
 			VolumeRenderResult behindSphere = renderVolume(true, cameraInsideVolume, true, stencilCapable);
 			CHECK(behindSphere.centerBlue > 200);
 			CHECK(behindSphere.centerRed < 50);
 		}
+	}
 }
 }

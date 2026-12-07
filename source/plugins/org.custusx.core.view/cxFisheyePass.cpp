@@ -105,30 +105,14 @@ void FisheyePass::Render(const vtkRenderState* s)
 	vtkOpenGLState::ScopedglEnableDisable dsaver(ostate, GL_DEPTH_TEST);
 
 	this->updateTranslucentPass(r);
-	// vtkOpenGLRenderer sets this only when it renders the translucent geometry itself. Read when depth peeling is turned on, which
-	// is turned off for good if it seems unsupported.
+	// As vtkOpenGLRenderer does itself: else depth peeling is taken as unsupported and turned off for good
 	this->SetLastRenderingUsedDepthPeeling(r, r->GetUseDepthPeeling() != 0);
 
 	int x, y, w, h;
 	r->GetTiledSizeAndOrigin(&w, &h, &x, &y);
 	if (w > 0 && h > 0 && this->createWarpShader(renWin))
 	{
-		this->createRenderTarget(renWin);
-
-		// Render the scene into the texture. Using the same size as both old and new size keeps the view angle.
-		double scale = this->getSceneScale(renWin, w, h);
-		int sceneWidth = static_cast<int>(w * scale);
-		int sceneHeight = static_cast<int>(h * scale);
-		ostate->PushFramebufferBindings();
-		this->updateDepthAttachment(renWin, sceneWidth, sceneHeight);
-		int multiSamples = renWin->GetMultiSamples();
-		if(multiSamples) // Normally 0 already, set by the camera style
-			renWin->SetMultiSamples(0);
-		this->renderScene(s, sceneWidth, sceneHeight);
-		if(multiSamples)
-			renWin->SetMultiSamples(multiSamples);
-		ostate->PopFramebufferBindings();
-
+		this->renderSceneToTexture(s, renWin, w, h);
 		this->renderWarp(r, renWin, x, y, w, h);
 	}
 	else if (w > 0 && h > 0)
@@ -146,6 +130,32 @@ void FisheyePass::Render(const vtkRenderState* s)
 	}
 
 	vtkOpenGLCheckErrorMacro("failed after Render");
+}
+
+/** Render the scene, supersampled, into the color texture of the scene framebuffer */
+void FisheyePass::renderSceneToTexture(const vtkRenderState* s, vtkOpenGLRenderWindow* renWin, int w, int h)
+{
+	this->createRenderTarget(renWin);
+	// Using the same size as both old and new size keeps the view angle.
+	double scale = this->getSceneScale(renWin, w, h);
+	int sceneWidth = static_cast<int>(w * scale);
+	int sceneHeight = static_cast<int>(h * scale);
+	vtkOpenGLState* ostate = renWin->GetState();
+	ostate->PushFramebufferBindings();
+	this->updateDepthAttachment(renWin, sceneWidth, sceneHeight);
+	// The scene framebuffer is not multisampled, and depth peeling needs the window to say so too.
+	// Normally 0 already, set by the camera style, as changing it modifies the window.
+	int multiSamples = renWin->GetMultiSamples();
+	if(multiSamples)
+	{
+		renWin->SetMultiSamples(0);
+	}
+	this->renderScene(s, sceneWidth, sceneHeight);
+	if(multiSamples)
+	{
+		renWin->SetMultiSamples(multiSamples);
+	}
+	ostate->PopFramebufferBindings();
 }
 
 void FisheyePass::createRenderTarget(vtkOpenGLRenderWindow* renWin)
@@ -166,9 +176,7 @@ void FisheyePass::createRenderTarget(vtkOpenGLRenderWindow* renWin)
 	}
 }
 
-/** The depth buffer of the scene framebuffer, in the format of the render window's depth buffer. The volume mapper copies the
- *  depth into a texture of that format with glBlitFramebuffer, which fails if the formats differ: with the default float depth
- *  buffer of vtkImageProcessingPass, volumes (e.g. PET) were hidden behind everything. */
+/** Depth buffer of the scene framebuffer in the window's depth format, which the volume mapper's depth copy (glBlitFramebuffer) requires */
 void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width, int height)
 {
 	if (!mDepthTexture)
@@ -184,9 +192,13 @@ void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width
 	{
 		// As vtkOpenGLRenderWindow::CreateFramebuffers and vtkOpenGLGPUVolumeRayCastMapper
 		if (renWin->GetStencilCapable())
+		{
 			mDepthTexture->AllocateDepthStencil(width, height);
+		}
 		else
+		{
 			mDepthTexture->AllocateDepth(width, height, vtkTextureObject::Fixed32);
+		}
 	}
 	else
 	{
@@ -196,11 +208,8 @@ void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width
 	mFrameBufferObject->AddDepthAttachment(mDepthTexture);
 }
 
-/** Render the scene into the scene framebuffer. As vtkImageProcessingPass::RenderDelegate, but without its temporary copy of the
- *  camera, which is only needed for another view angle: setting the active camera modifies the renderer every frame, so the view
- *  was redrawn all the time. The scene framebuffer is not multisampled, which the window must also say: else the depth peeling
- *  resolves its depth through a multisampled depth buffer (GL_INVALID_OPERATION). Set by the camera style, as changing it
- *  modifies the window. */
+/** Render the scene into the scene framebuffer. As vtkImageProcessingPass::RenderDelegate, but without its copy of the camera,
+ *  as setting the active camera modifies the renderer every frame. */
 void FisheyePass::renderScene(const vtkRenderState* s, int width, int height)
 {
 	vtkRenderer* r = s->GetRenderer();

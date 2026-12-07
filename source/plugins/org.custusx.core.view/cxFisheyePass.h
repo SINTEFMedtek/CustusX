@@ -75,6 +75,7 @@ private:
 	void operator=(const FisheyePass&) = delete;
 
 	void updateTranslucentPass(vtkRenderer* renderer);
+	void renderSceneToTexture(const vtkRenderState* s, vtkOpenGLRenderWindow* renWin, int w, int h);
 	void createRenderTarget(vtkOpenGLRenderWindow* renWin);
 	void updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width, int height);
 	void renderScene(const vtkRenderState* s, int width, int height);

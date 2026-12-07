@@ -53,35 +53,42 @@ MaterialOverridePass::Material MaterialOverridePass::replaceValues(const Materia
 {
 	Material retval = current;
 	if (current.ambient == from.ambient)
+	{
 		retval.ambient = to.ambient;
+	}
 	if (current.diffuse == from.diffuse)
+	{
 		retval.diffuse = to.diffuse;
+	}
 	if (current.specular == from.specular)
+	{
 		retval.specular = to.specular;
+	}
 	if (current.specularPower == from.specularPower)
+	{
 		retval.specularPower = to.specularPower;
+	}
 	return retval;
 }
 
 void MaterialOverridePass::setMaterial(double ambient, double diffuse, double specular, double specularPower)
 {
 	Material material = {ambient, diffuse, specular, specularPower};
-	if (material == mMaterial)
+	if (!(material == mMaterial))
 	{
-		return;
-	}
-	// Change the overridden values at once, so that the next render doesn't take an old override for a value set by the owner.
-	// Value by value, as the owner may have reset some of them since.
-	for (std::map<vtkProperty*, OriginalMaterial>::iterator iter = mOriginalMaterials.begin(); iter != mOriginalMaterials.end(); ++iter)
-	{
-		vtkProperty* property = iter->second.property;
-		if (property)
+		// Change the overridden values at once, so that the next render doesn't take an old override for a value set by the owner.
+		// Value by value, as the owner may have reset some of them since.
+		for (std::map<vtkProperty*, OriginalMaterial>::iterator iter = mOriginalMaterials.begin(); iter != mOriginalMaterials.end(); ++iter)
 		{
-			applyMaterial(property, replaceValues(getMaterial(property), mMaterial, material));
+			vtkProperty* property = iter->second.property;
+			if (property)
+			{
+				applyMaterial(property, replaceValues(getMaterial(property), mMaterial, material));
+			}
 		}
+		mMaterial = material;
+		this->Modified();
 	}
-	mMaterial = material;
-	this->Modified();
 }
 
 MaterialOverridePass::Material MaterialOverridePass::getMaterial(vtkProperty* property)
