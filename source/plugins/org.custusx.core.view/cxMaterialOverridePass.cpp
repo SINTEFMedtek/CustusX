@@ -43,6 +43,11 @@ void MaterialOverridePass::SetDelegatePass(vtkRenderPass* delegatePass)
 	this->Modified();
 }
 
+vtkRenderPass* MaterialOverridePass::GetDelegatePass() const
+{
+	return mDelegatePass;
+}
+
 /** The current values that equal the from values replaced by the to values */
 MaterialOverridePass::Material MaterialOverridePass::replaceValues(const Material& current, const Material& from, const Material& to)
 {

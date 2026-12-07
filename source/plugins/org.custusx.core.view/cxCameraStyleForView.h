@@ -106,6 +106,10 @@ public:
 	/** Brightness factor for the light in the fly-through style, like the automatic exposure of an endoscope. */
 	void setScopeExposure(double exposure);
 
+	/// The window's multisampling is off while a view in it has the fly-through rendering, and restored by the last one
+	static void turnOffWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass);
+	static void restoreWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass);
+
 private slots:
 	void setModified();
 	void activeToolChangedSlot();
@@ -139,7 +143,6 @@ private:
 	double mScopeExposure = 1.0; ///< factor on the scope light intensity
 	vtkSmartPointer<FisheyePass> mFisheyePass; ///< lens distortion, used in the fly-through style
 	vtkSmartPointer<MaterialOverridePass> mScopeMaterialPass; ///< airway wall material, used in the fly-through style
-	int mWindowMultiSamples = 0; ///< of the render window before the fly-through style, which turns it off
 
 //	Vector3D mPreviousZoomCameraPos;
 	JitterFilter mZoomJitterFilter;
@@ -151,7 +154,7 @@ private:
 	vtkSmartPointer<vtkLight> createScopeLight() const;
 	void updateScopeLightIntensity();
 	void createScopeRenderPasses();
-	bool otherRendererUsesScopePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer) const;
+	static FisheyePass* otherScopeFisheyePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer);
 	CameraInfo viewEntireAutoZoomROI(CameraInfo info);
 	void updateCamera(CameraInfo info);
 	Vector3D getToolTip_r();

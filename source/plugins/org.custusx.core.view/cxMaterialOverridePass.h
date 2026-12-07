@@ -46,6 +46,7 @@ public:
 	void ReleaseGraphicsResources(vtkWindow* w) override;
 
 	void SetDelegatePass(vtkRenderPass* delegatePass);
+	vtkRenderPass* GetDelegatePass() const;
 
 	void setMaterial(double ambient, double diffuse, double specular, double specularPower);
 	/** Set the original material back on all actors changed by this pass. */

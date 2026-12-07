@@ -62,6 +62,10 @@ public:
 	vtkSetClampMacro(Strength, double, 0.0, 1.0);
 	vtkGetMacro(Strength, double);
 
+	/** Sample count of the render window before the fly-through rendering turned multisampling off, 0 if not known */
+	vtkSetMacro(WindowMultiSamples, int);
+	vtkGetMacro(WindowMultiSamples, int);
+
 protected:
 	FisheyePass();
 	~FisheyePass() override;
@@ -89,6 +93,7 @@ private:
 	vtkTextureObject* mDepthTexture;
 	vtkOpenGLQuadHelper* mQuadHelper;
 	bool mWarpShaderFailed = false; ///< then render without distortion
+	int WindowMultiSamples = 0;
 };
 
 /**

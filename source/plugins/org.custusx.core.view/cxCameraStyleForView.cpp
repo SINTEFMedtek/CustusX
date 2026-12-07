@@ -395,27 +395,54 @@ void CameraStyleForView::enableScopeRendering(vtkRendererPtr renderer)
 	{
 		renderer->SetPass(mScopeMaterialPass);
 	}
-	// The scene is supersampled into a framebuffer without multisampling. Turned off here, not by FisheyePass for each frame, as the
-	// window is modified when it changes. Checked again when the depth peeling setting changes, which also sets it.
+	turnOffWindowMultiSamples(renderer, mFisheyePass);
+}
+
+/** The scene is supersampled into a framebuffer without multisampling. Turned off here, not by FisheyePass for each frame, as the
+ *  window is modified when it changes. Checked again when the depth peeling setting changes, which also sets it. */
+void CameraStyleForView::turnOffWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass)
+{
 	vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
 	if (renderWindow && renderWindow->GetMultiSamples())
 	{
-		mWindowMultiSamples = renderWindow->GetMultiSamples();
+		fisheyePass->SetWindowMultiSamples(renderWindow->GetMultiSamples());
 		renderWindow->SetMultiSamples(0);
 	}
 }
 
-/** Another view in the same window, as views can share a window, with the fly-through rendering */
-bool CameraStyleForView::otherRendererUsesScopePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer) const
+/** The fisheye pass of another view in the same window with the fly-through rendering, as views can share a window */
+FisheyePass* CameraStyleForView::otherScopeFisheyePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer)
 {
+	FisheyePass* retval = nullptr;
 	vtkRendererCollection* renderers = renderWindow->GetRenderers();
 	renderers->InitTraversal();
-	for (vtkRenderer* other = renderers->GetNextItem(); other; other = renderers->GetNextItem())
+	for (vtkRenderer* other = renderers->GetNextItem(); other && !retval; other = renderers->GetNextItem())
 	{
-		if (other != renderer && MaterialOverridePass::SafeDownCast(other->GetPass()))
-			return true;
+		MaterialOverridePass* pass = MaterialOverridePass::SafeDownCast(other->GetPass());
+		if (other != renderer && pass)
+		{
+			retval = FisheyePass::SafeDownCast(pass->GetDelegatePass());
+		}
 	}
-	return false;
+	return retval;
+}
+
+/** The last view in the window with the fly-through rendering restores the window's multisampling: the others hand it over.
+ *  Not restored with depth peeling, which needs the window without multisampling, as the depth peeling setting may have changed since. */
+void CameraStyleForView::restoreWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass)
+{
+	vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
+	int multiSamples = fisheyePass->GetWindowMultiSamples();
+	fisheyePass->SetWindowMultiSamples(0);
+	FisheyePass* other = renderWindow ? otherScopeFisheyePass(renderWindow, renderer) : nullptr;
+	if (other && !other->GetWindowMultiSamples())
+	{
+		other->SetWindowMultiSamples(multiSamples);
+	}
+	else if (!other && multiSamples && renderWindow && renderWindow->GetMultiSamples() == 0 && !renderer->GetUseDepthPeeling())
+	{
+		renderWindow->SetMultiSamples(multiSamples);
+	}
 }
 
 void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
@@ -431,14 +458,7 @@ void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
 		// The renderer only releases the pass that is set
 		mScopeMaterialPass->ReleaseGraphicsResources(renderer->GetRenderWindow());
 		renderer->SetPass(nullptr);
-		// Not with depth peeling, which needs the window without multisampling, as the depth peeling setting may have changed since
-		vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
-		if (mWindowMultiSamples && renderWindow && renderWindow->GetMultiSamples() == 0 && !renderer->GetUseDepthPeeling()
-				&& !this->otherRendererUsesScopePass(renderWindow, renderer))
-		{
-			renderWindow->SetMultiSamples(mWindowMultiSamples);
-		}
-		mWindowMultiSamples = 0;
+		restoreWindowMultiSamples(renderer, mFisheyePass);
 	}
 }
 

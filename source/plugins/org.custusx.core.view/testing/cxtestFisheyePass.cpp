@@ -24,6 +24,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxFisheyePass.h"
 #include "cxMaterialOverridePass.h"
+#include "cxCameraStyleForView.h"
 #include <vtkRenderState.h>
 #include <vtkProp.h>
 #include <vtkOpenGLRenderWindow.h>
@@ -399,6 +400,65 @@ VolumeRenderResult renderVolume(bool useFisheye, bool cameraInsideVolume, bool s
 	renderWindow->Finalize();
 	return retval;
 }
+}
+
+namespace
+{
+/** A view in the window with the fly-through rendering passes, as CameraStyleForView sets them */
+struct ScopeView
+{
+	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
+	vtkSmartPointer<cx::FisheyePass> fisheye = vtkSmartPointer<cx::FisheyePass>::New();
+	vtkSmartPointer<cx::MaterialOverridePass> material = vtkSmartPointer<cx::MaterialOverridePass>::New();
+	explicit ScopeView(vtkRenderWindow* window)
+	{
+		material->SetDelegatePass(fisheye);
+		window->AddRenderer(renderer);
+	}
+	void enable()
+	{
+		renderer->SetPass(material);
+		cx::CameraStyleForView::turnOffWindowMultiSamples(renderer, fisheye);
+	}
+	void disable()
+	{
+		renderer->SetPass(nullptr);
+		cx::CameraStyleForView::restoreWindowMultiSamples(renderer, fisheye);
+	}
+};
+}
+
+TEST_CASE("CameraStyleForView: The window's multisampling is restored when the last of two fly-through views in it is left", "[unit][org.custusx.core.view]")
+{
+	vtkSmartPointer<vtkRenderWindow> window = vtkSmartPointer<vtkRenderWindow>::New();
+	window->SetMultiSamples(8);
+	ScopeView a(window);
+	ScopeView b(window);
+
+	a.enable();
+	CHECK(window->GetMultiSamples() == 0);
+	b.enable();
+	a.disable(); // while b still has the fly-through rendering
+	CHECK(window->GetMultiSamples() == 0);
+	b.disable();
+	CHECK(window->GetMultiSamples() == 8);
+
+	b.enable();
+	a.enable();
+	b.disable();
+	a.disable();
+	CHECK(window->GetMultiSamples() == 8);
+}
+
+TEST_CASE("CameraStyleForView: The window's multisampling is not restored for a view with depth peeling", "[unit][org.custusx.core.view]")
+{
+	vtkSmartPointer<vtkRenderWindow> window = vtkSmartPointer<vtkRenderWindow>::New();
+	window->SetMultiSamples(8);
+	ScopeView view(window);
+	view.enable();
+	view.renderer->SetUseDepthPeeling(true); // the depth peeling setting was turned on meanwhile
+	view.disable();
+	CHECK(window->GetMultiSamples() == 0);
 }
 
 TEST_CASE("FisheyePass: Renders volumes, hidden behind opaque actors, without extra GL errors", "[integration][org.custusx.core.view][visualization]")
