@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <vtkPolyDataWriter.h>
 #include <vtkPolyDataReader.h>
 #include <vtkFeatureEdges.h>
+#include <vtkStaticPointLocator.h>
 #include "cxAirwayWallDetail.h"
 #include "cxBranchList.h"
 #include "cxBranch.h"
@@ -166,6 +167,28 @@ cx::BranchListPtr createBifurcation_r()
 		branches->addBranch(child);
 	}
 	return branches;
+}
+
+/** Number of point coordinates and color components that differ between the two meshes */
+int countDifferences(vtkPolyDataPtr a, vtkPolyDataPtr b)
+{
+	int retval = (a->GetNumberOfPoints() == b->GetNumberOfPoints()) ? 0 : 1;
+	vtkDataArray* colorsA = a->GetPointData()->GetScalars();
+	vtkDataArray* colorsB = b->GetPointData()->GetScalars();
+	bool sameColorArrays = colorsA && colorsB && colorsA->GetNumberOfComponents() == colorsB->GetNumberOfComponents();
+	retval += sameColorArrays ? 0 : 1;
+	for(vtkIdType i = 0; retval == 0 && i < a->GetNumberOfPoints(); ++i)
+	{
+		for(int c = 0; c < 3; ++c)
+		{
+			retval += (a->GetPoint(i)[c] == b->GetPoint(i)[c]) ? 0 : 1;
+		}
+		for(int c = 0; c < colorsA->GetNumberOfComponents(); ++c)
+		{
+			retval += (colorsA->GetComponent(i, c) == colorsB->GetComponent(i, c)) ? 0 : 1;
+		}
+	}
+	return retval;
 }
 
 void checkTracheaParametrization(cx::Transform3D rMd)
@@ -333,8 +356,8 @@ TEST_CASE("AirwayWallDetail: detailed mesh has rings anteriorly, a smooth membra
 		{
 			maxPosteriorDepth = std::max(maxPosteriorDepth, depth);
 		}
-		CHECK(p[0] == again->GetPoint(i)[0]);
 	}
+	CHECK(countDifferences(detailed, again) == 0);
 	CHECK(maxAnteriorDepth == Approx(parameters.ringAmplitude).epsilon(0.05));
 	CHECK(maxPosteriorDepth <= parameters.foldAmplitude + 1e-5);
 	CHECK(maxPosteriorDepth > 0);
@@ -1013,6 +1036,181 @@ TEST_CASE("AirwayWallDetail: the radius filter sees the wall on both sides of a 
 	}
 	double tolerance = std::max(parameters.radiusFilterTolerance, parameters.radiusFilterRelativeTolerance*tubeRadius);
 	CHECK(maxRadius <= tubeRadius + tolerance + 1e-4);
+}
+
+namespace
+{
+/** The tube of createTube_d, with quads or triangle strips instead of triangles */
+vtkPolyDataPtr createTubeWithCells_d(bool strips)
+{
+	const int numberOfSides = 72;
+	vtkPolyDataPtr tube = createTube_d(cx::Transform3D::Identity());
+	int numberOfRings = int(tube->GetNumberOfPoints()/numberOfSides);
+	vtkCellArrayPtr cells = vtkCellArrayPtr::New();
+	for(int i = 0; i < numberOfRings - 1; ++i)
+	{
+		std::vector<vtkIdType> strip;
+		for(int j = 0; j <= numberOfSides; ++j)
+		{
+			vtkIdType a = i*numberOfSides + j%numberOfSides;
+			vtkIdType b = i*numberOfSides + (j + 1)%numberOfSides;
+			vtkIdType quad[4] = {a, b, b + numberOfSides, a + numberOfSides};
+			if(!strips && j < numberOfSides)
+			{
+				cells->InsertNextCell(4, quad);
+			}
+			strip.push_back(a);
+			strip.push_back(a + numberOfSides);
+		}
+		if(strips)
+		{
+			cells->InsertNextCell(vtkIdType(strip.size()), strip.data());
+		}
+	}
+	vtkPolyDataPtr retval = vtkPolyDataPtr::New();
+	retval->SetPoints(tube->GetPoints());
+	if(strips)
+	{
+		retval->SetStrips(cells);
+	}
+	else
+	{
+		retval->SetPolys(cells);
+	}
+	return retval;
+}
+
+/** The largest distance from a point of the mesh to the closest point of the reference. The detailed mesh has the points in another order. */
+double maxDistanceToClosestPoint(vtkPolyDataPtr polyData, vtkPolyDataPtr reference)
+{
+	vtkSmartPointer<vtkStaticPointLocator> locator = vtkSmartPointer<vtkStaticPointLocator>::New();
+	locator->SetDataSet(reference);
+	locator->BuildLocator();
+	double retval = 0;
+	for(vtkIdType i = 0; i < polyData->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(polyData->GetPoint(i));
+		vtkIdType closest = locator->FindClosestPoint(p.data());
+		retval = std::max(retval, (p - cx::Vector3D(reference->GetPoint(closest))).length());
+	}
+	return retval;
+}
+
+bool allPointsFinite(vtkPolyDataPtr polyData)
+{
+	bool retval = true;
+	for(vtkIdType i = 0; i < polyData->GetNumberOfPoints(); ++i)
+	{
+		cx::Vector3D p(polyData->GetPoint(i));
+		retval = retval && std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
+	}
+	return retval;
+}
+}
+
+TEST_CASE("AirwayWallDetail: a cancelled build gives an empty mesh, checked between the steps", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	int checks = 0;
+	std::function<bool()> cancelAfterTwoSteps = [&checks]() { return ++checks > 2; };
+	vtkPolyDataPtr cancelled = cx::AirwayWallDetail::createDetailedMesh(createTube_d(rMd), rMd, createTrachea_r(), cx::AirwayWallDetailParameters(), cancelAfterTwoSteps);
+	REQUIRE(cancelled);
+	CHECK(cancelled->GetNumberOfPoints() == 0);
+	CHECK(cx::AirwayWallDetail::getVersion(cancelled) == 0);
+	CHECK(checks == 4); // before the first three steps, and once more after the build
+
+	std::function<bool()> notCancelled = []() { return false; };
+	vtkPolyDataPtr built = cx::AirwayWallDetail::createDetailedMesh(createTube_d(rMd), rMd, createTrachea_r(), cx::AirwayWallDetailParameters(), notCancelled);
+	CHECK(built->GetNumberOfPoints() > 0);
+	CHECK(cx::AirwayWallDetail::getVersion(built) == cx::AirwayWallDetail::currentVersion());
+}
+
+TEST_CASE("AirwayWallDetail: without branches the wall is kept, with colors and normals", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	cx::AirwayWallDetailParameters parameters;
+	parameters.surfaceSmoothing = 0;
+	vtkPolyDataPtr tube = createTube_d(rMd);
+	for(cx::BranchListPtr branches : {cx::BranchListPtr(), cx::BranchListPtr(new cx::BranchList())})
+	{
+		vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(tube, rMd, branches, parameters);
+		REQUIRE(detailed->GetNumberOfPoints() == tube->GetNumberOfPoints());
+		CHECK(detailed->GetPointData()->GetScalars());
+		CHECK(detailed->GetPointData()->GetNormals());
+		CHECK(maxDistanceToClosestPoint(detailed, tube) < 1e-5);
+	}
+}
+
+TEST_CASE("AirwayWallDetail: a branch without radius gives a detailed mesh without coordinates that are not numbers", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	cx::BranchListPtr branches = createTrachea_r();
+	branches->getBranches()[0]->setRadius(Eigen::VectorXd());
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(createTube_d(rMd), rMd, branches);
+	CHECK(detailed->GetNumberOfPoints() > 0);
+	CHECK(allPointsFinite(detailed));
+}
+
+TEST_CASE("AirwayWallDetail: quads and triangle strips give the same detailed mesh as triangles", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	cx::AirwayWallDetailParameters parameters;
+	parameters.surfaceSmoothing = 0; // which depends on the triangles
+	vtkPolyDataPtr fromTriangles = cx::AirwayWallDetail::createDetailedMesh(createTube_d(rMd), rMd, createTrachea_r(), parameters);
+	for(bool strips : {false, true})
+	{
+		vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(createTubeWithCells_d(strips), rMd, createTrachea_r(), parameters);
+		REQUIRE(detailed->GetNumberOfPoints() == fromTriangles->GetNumberOfPoints());
+		CHECK(detailed->GetNumberOfPolys() == fromTriangles->GetNumberOfPolys());
+		CHECK(detailed->GetNumberOfStrips() == 0);
+		CHECK(maxDistanceToClosestPoint(detailed, fromTriangles) < 1e-5);
+	}
+}
+
+TEST_CASE("AirwayWallDetail: no shrinkage compensation distance gives the medians, not coordinates that are not numbers", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	cx::Transform3D rMd = cx::Transform3D::Identity();
+	cx::AirwayWallDetailParameters parameters;
+	parameters.shrinkageCompensationDistance = 0;
+	vtkPolyDataPtr detailed = cx::AirwayWallDetail::createDetailedMesh(createTube_d(rMd, 0.3), rMd, createTrachea_r(), parameters);
+	CHECK(detailed->GetNumberOfPoints() > 0);
+	CHECK(allPointsFinite(detailed));
+}
+
+TEST_CASE("AirwayWallDetail: theta turns smoothly across a joint that is not a division, where the airway runs anterior-posterior", "[unit][org.custusx.filter.airwaysfromcenterline]")
+{
+	// The bent airway of the test above, split into two branches just after it runs anterior-posterior
+	cx::BranchPtr whole = createBentBranch_r()->getBranches()[0];
+	const int split = 64;
+	Eigen::MatrixXd positions = whole->getPositions();
+	Eigen::MatrixXd orientations = whole->getOrientations();
+	cx::BranchPtr upper(new cx::Branch());
+	upper->setPositions(positions.leftCols(split));
+	upper->setOrientations(orientations.leftCols(split));
+	upper->setRadius(Eigen::VectorXd::Constant(split, tubeRadius));
+	cx::BranchPtr lower(new cx::Branch());
+	lower->setPositions(positions.rightCols(positions.cols() - split));
+	lower->setOrientations(orientations.rightCols(positions.cols() - split));
+	lower->setRadius(Eigen::VectorXd::Constant(positions.cols() - split, tubeRadius));
+	upper->addChildBranch(lower);
+	lower->setParentBranch(upper);
+	cx::BranchListPtr branches(new cx::BranchList());
+	branches->addBranch(upper);
+	branches->addBranch(lower);
+
+	const int numberOfRings = 241;
+	vtkPolyDataPtr tube = createBentTube_d(numberOfRings, 36);
+	cx::AirwayWallDetail::addParametrization(tube, cx::Transform3D::Identity(), branches);
+	double maxJump = 0;
+	double previous = 0;
+	for(int i = 0; i < numberOfRings; ++i)
+	{
+		double phi = bendAngle*i/(numberOfRings - 1);
+		double theta = arrayValue(tube, cx::AirwayWallDetail::thetaArrayName(), findClosestPoint(tube, bendPosition(phi) + tubeRadius*cx::Vector3D::UnitX()));
+		maxJump = (i > 0) ? std::max(maxJump, std::abs(std::remainder(theta - previous, 2.0*M_PI))) : 0.0;
+		previous = theta;
+	}
+	CHECK(maxJump < 0.5);
 }
 
 } // namespace cxtest
