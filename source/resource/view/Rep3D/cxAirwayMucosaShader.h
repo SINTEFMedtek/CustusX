@@ -20,9 +20,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
-/**
- * Parameters for the blood vessels drawn on the airway walls. Distances in mm, on the mesh.
- */
+/** Parameters for the blood vessels and relief drawn on the airway walls. Distances in mm, on the mesh. */
 struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 {
 	double vesselStrength = 0.6; ///< 0 turns the vessels off, 1 is as measured from bronchoscopy video, up to 2 for stronger vessels
@@ -62,13 +60,8 @@ struct cxResourceVisualization_EXPORT AirwayMucosaShaderParameters
 
 };
 
-/**
- * Blood vessels on the airway walls in the virtual bronchoscopy. The vessel pattern is computed once into a repeating texture,
- * which the fragment shader projects onto the walls along 13 directions, blended by the surface normal. The pattern follows the
- * mesh coordinates, so it stays fixed to the wall, and mipmapping fades out the vessels that are thinner than a pixel.
- * A second texture holds a fine relief, which tilts the normals used for the lighting, and the highlights are made sharper for a wet look.
- * The carina ridges, marked by a per-point array of the mesh, are made paler and the vessels fade out there.
- */
+/** Blood vessels, fine relief and wet highlights on the airway walls in the virtual bronchoscopy, paler on the carina ridges.
+ *  Repeating textures, projected from the mesh coordinates along 13 directions blended by the surface normal. */
 class cxResourceVisualization_EXPORT AirwayMucosaShader
 {
 public:

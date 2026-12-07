@@ -139,15 +139,7 @@ void GraphicalGeometric::meshChangedSlot()
 	if(mMesh->getUseColorFromPolydataScalars())
 	{
 		mGraphicalPolyDataPtr->setScalarVisibility(true);
-		// Point colors give smooth color transitions on the detailed airway walls. Only there, so other meshes look as before.
-		if(mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasPointColors(mMesh->getVtkPolyData()))
-		{
-			mGraphicalPolyDataPtr->setScalarModeToUsePointData();
-		}
-		else
-		{
-			mGraphicalPolyDataPtr->setScalarModeToUseCellData();
-		}
+		this->updateScalarMode();
 	}
 	else
 	{
@@ -175,21 +167,40 @@ void GraphicalGeometric::meshChangedSlot()
 	this->updateMucosaShader(); // after the properties, which decide if it can be used
 }
 
-/** Blood vessels on the detailed airway walls of the virtual bronchoscopy */
-void GraphicalGeometric::updateMucosaShader()
+/** Point colors give smooth color transitions on the detailed airway walls. Only there, so other meshes look as before. */
+void GraphicalGeometric::updateScalarMode()
+{
+	if(mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasPointColors(mMesh->getVtkPolyData()))
+	{
+		mGraphicalPolyDataPtr->setScalarModeToUsePointData();
+	}
+	else
+	{
+		mGraphicalPolyDataPtr->setScalarModeToUseCellData();
+	}
+}
+
+/** The mucosa shader is for the detailed airway walls, drawn as a plain, lit surface with normals */
+bool GraphicalGeometric::canUseMucosaShader() const
 {
 	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
+	// The shader projects the vessels along the normals
 	bool hasNormals = polyData && polyData->GetPointData()->GetNormals();
-	// The shader projects the vessels along the normals. VTK's geometry shaders for edges and wide lines don't pass on its values,
-	// and VTK would apply its textures through texture coordinates as well.
+	// VTK's shaders for edges, wide lines and vertices leave out the shader's values, and VTK would also apply its own textures
 	const MeshPropertyData& properties = mMesh->getProperties();
-	// With vertex visibility, VTK leaves out the shader's texture declarations.
 	vtkProperty* property = mGraphicalPolyDataPtr->getProperty();
 	bool plainSurface = properties.mRepresentation->getValue().toInt() == VTK_SURFACE && !properties.mEdgeVisibility->getValue()
 			&& !property->GetVertexVisibility() && polyData && !polyData->GetPointData()->GetTCoords();
 	// The shader uses VTK's lighting code, which is left out without lighting or replaced by physically based rendering
 	bool lit = property->GetLighting() && property->GetInterpolation() != VTK_PBR;
-	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface && lit;
+	return mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface && lit;
+}
+
+/** Blood vessels on the detailed airway walls of the virtual bronchoscopy */
+void GraphicalGeometric::updateMucosaShader()
+{
+	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
+	bool useMucosaShader = this->canUseMucosaShader();
 	bool newPolyData = polyData.Get() != mMucosaShaderPolyData;
 	if(useMucosaShader != mUseMucosaShader || (newPolyData && useMucosaShader))
 	{

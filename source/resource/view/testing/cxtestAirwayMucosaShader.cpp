@@ -53,10 +53,12 @@ namespace
 {
 QStringList generatedShaderCode(const cx::AirwayMucosaShaderParameters& parameters)
 {
-	bool carina = parameters.carinaHighlight > 0;
-	return QStringList() << cx::AirwayMucosaShader::vertexDeclarations(carina) << cx::AirwayMucosaShader::vertexImplementation(carina)
-						 << cx::AirwayMucosaShader::fragmentDeclarations(parameters) << cx::AirwayMucosaShader::fragmentImplementation(parameters)
-						 << cx::AirwayMucosaShader::normalImplementation();
+	const bool carina = parameters.carinaHighlight > 0;
+	QStringList retval;
+	retval << cx::AirwayMucosaShader::vertexDeclarations(carina) << cx::AirwayMucosaShader::vertexImplementation(carina)
+		   << cx::AirwayMucosaShader::fragmentDeclarations(parameters) << cx::AirwayMucosaShader::fragmentImplementation(parameters)
+		   << cx::AirwayMucosaShader::normalImplementation();
+	return retval;
 }
 
 /** A sphere with normals and a carina highlight array, as the detailed airway walls */
@@ -105,6 +107,44 @@ double renderCenterBrightness(vtkSmartPointer<vtkActor> actor)
 	return retval;
 }
 
+/** Adds a renderer with another, plain actor of the mesh of the actor. It is drawn first, and later renderers clear the window over it. */
+void addOtherMapperOfMesh(vtkSmartPointer<vtkRenderWindow> renderWindow, vtkSmartPointer<vtkActor> actor, double distance)
+{
+	vtkSmartPointer<vtkPolyDataMapper> otherMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+	otherMapper->SetInputData(vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()));
+	vtkSmartPointer<vtkActor> other = vtkSmartPointer<vtkActor>::New();
+	other->SetMapper(otherMapper);
+	vtkSmartPointer<vtkRenderer> otherRenderer = vtkSmartPointer<vtkRenderer>::New();
+	otherRenderer->AddActor(other);
+	otherRenderer->GetActiveCamera()->SetPosition(0, distance, 0);
+	otherRenderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+	otherRenderer->ResetCameraClippingRange();
+	renderWindow->AddRenderer(otherRenderer);
+}
+
+/** Renderer with the actor seen from outside, at distance along +z */
+vtkSmartPointer<vtkRenderer> createRendererFromOutside(vtkSmartPointer<vtkActor> actor, double distance)
+{
+	vtkSmartPointer<vtkRenderer> retval = vtkSmartPointer<vtkRenderer>::New();
+	retval->SetBackground(0, 0, 0);
+	retval->AddActor(actor);
+	retval->GetActiveCamera()->SetPosition(0, 0, distance);
+	retval->GetActiveCamera()->SetFocalPoint(0, 0, 0);
+	retval->GetActiveCamera()->SetViewAngle(20);
+	retval->ResetCameraClippingRange();
+	return retval;
+}
+
+vtkSmartPointer<vtkImageData> grabImage(vtkSmartPointer<vtkRenderWindow> renderWindow)
+{
+	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
+	grabber->SetInput(renderWindow);
+	grabber->Update();
+	vtkSmartPointer<vtkImageData> retval = vtkSmartPointer<vtkImageData>::New();
+	retval->DeepCopy(grabber->GetOutput());
+	return retval;
+}
+
 /** Renders the actor seen from outside, returns the image. Optionally renders once before the shader is applied,
  *  and draws another, plain actor of the same mesh first in the same window, which shares the buffers of the mesh. */
 vtkSmartPointer<vtkImageData> renderImage(vtkSmartPointer<vtkActor> actor, bool drawBeforeApply, double distance, bool otherMapperOfMesh = false)
@@ -112,39 +152,21 @@ vtkSmartPointer<vtkImageData> renderImage(vtkSmartPointer<vtkActor> actor, bool 
 	vtkSmartPointer<vtkRenderWindow> renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
 	if(otherMapperOfMesh)
 	{
-		// Its renderer is drawn first, and the second renderer clears the window over it
-		vtkSmartPointer<vtkPolyDataMapper> otherMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-		otherMapper->SetInputData(vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()));
-		vtkSmartPointer<vtkActor> other = vtkSmartPointer<vtkActor>::New();
-		other->SetMapper(otherMapper);
-		vtkSmartPointer<vtkRenderer> otherRenderer = vtkSmartPointer<vtkRenderer>::New();
-		otherRenderer->AddActor(other);
-		otherRenderer->GetActiveCamera()->SetPosition(0, distance, 0);
-		otherRenderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
-		otherRenderer->ResetCameraClippingRange();
-		renderWindow->AddRenderer(otherRenderer);
+		addOtherMapperOfMesh(renderWindow, actor, distance);
 	}
-	vtkSmartPointer<vtkRenderer> renderer = vtkSmartPointer<vtkRenderer>::New();
-	renderer->SetBackground(0, 0, 0);
-	renderer->AddActor(actor);
-	renderer->GetActiveCamera()->SetPosition(0, 0, distance);
-	renderer->GetActiveCamera()->SetFocalPoint(0, 0, 0);
-	renderer->GetActiveCamera()->SetViewAngle(20);
-	renderer->ResetCameraClippingRange();
+	vtkSmartPointer<vtkRenderer> renderer = createRendererFromOutside(actor, distance);
 	renderWindow->SetOffScreenRendering(true);
 	renderWindow->SetSize(100, 100);
 	renderWindow->AddRenderer(renderer);
 	if(drawBeforeApply)
+	{
 		renderWindow->Render();
+	}
 	cx::AirwayMucosaShaderParameters parameters = cx::AirwayMucosaShaderParameters::withVideoTexture();
 	parameters.videoTextureTileSize = 30; // visible on the large sphere
 	cx::AirwayMucosaShader::apply(actor, parameters);
 	renderWindow->Render();
-	vtkSmartPointer<vtkWindowToImageFilter> grabber = vtkSmartPointer<vtkWindowToImageFilter>::New();
-	grabber->SetInput(renderWindow);
-	grabber->Update();
-	vtkSmartPointer<vtkImageData> retval = vtkSmartPointer<vtkImageData>::New();
-	retval->DeepCopy(grabber->GetOutput());
+	vtkSmartPointer<vtkImageData> retval = grabImage(renderWindow);
 	renderWindow->Finalize();
 	return retval;
 }
@@ -155,9 +177,15 @@ double meanDifference(vtkImageData* a, vtkImageData* b)
 	a->GetDimensions(dims);
 	double sum = 0;
 	for(int y = 0; y < dims[1]; ++y)
+	{
 		for(int x = 0; x < dims[0]; ++x)
+		{
 			for(int c = 0; c < 3; ++c)
+			{
 				sum += std::abs(a->GetScalarComponentAsDouble(x, y, 0, c) - b->GetScalarComponentAsDouble(x, y, 0, c));
+			}
+		}
+	}
 	return sum/(dims[0]*dims[1]*3);
 }
 
@@ -168,31 +196,42 @@ std::string replacement(vtkActor* actor, vtkShader::Type type, std::string tag)
 	vtkOpenGLShaderProperty::ReplacementMap::const_iterator iter = replacements.find(vtkShader::ReplacementSpec{tag, type, true});
 	return iter != replacements.end() ? iter->second.Replacement : std::string();
 }
+
+void checkAllPlaceholdersReplaced(bool video, double bump, double carina)
+{
+	const QRegularExpression placeholder("\\b[A-Z][A-Z0-9_]{4,}\\b");
+	cx::AirwayMucosaShaderParameters parameters;
+	parameters.videoTexture = video ? cx::AirwayMucosaShaderParameters::builtInVideoTexture() : QString();
+	parameters.bumpStrength = bump;
+	parameters.carinaHighlight = carina;
+	for(QString code : generatedShaderCode(parameters))
+	{
+		code.remove("MUCOSA_DIRECTIONS");
+		QRegularExpressionMatch match = placeholder.match(code);
+		CAPTURE(video);
+		CAPTURE(bump);
+		CAPTURE(carina);
+		CHECK_FALSE(match.hasMatch());
+		if(match.hasMatch())
+		{
+			WARN(match.captured().toStdString());
+		}
+	}
+}
 }
 
 TEST_CASE("AirwayMucosaShader: All placeholders in the shader code are replaced", "[unit][resource][visualization]")
 {
-	QRegularExpression placeholder("\\b[A-Z][A-Z0-9_]{4,}\\b");
 	for(bool video : {false, true})
+	{
 		for(double bump : {0.0, 0.15})
+		{
 			for(double carina : {0.0, 0.8})
 			{
-				cx::AirwayMucosaShaderParameters parameters;
-				parameters.videoTexture = video ? cx::AirwayMucosaShaderParameters::builtInVideoTexture() : QString();
-				parameters.bumpStrength = bump;
-				parameters.carinaHighlight = carina;
-				for(QString code : generatedShaderCode(parameters))
-				{
-					code.remove("MUCOSA_DIRECTIONS");
-					QRegularExpressionMatch match = placeholder.match(code);
-					CAPTURE(video);
-					CAPTURE(bump);
-					CAPTURE(carina);
-					CHECK_FALSE(match.hasMatch());
-					if(match.hasMatch())
-						WARN(match.captured().toStdString());
-				}
+				checkAllPlaceholdersReplaced(video, bump, carina);
 			}
+		}
+	}
 }
 
 TEST_CASE("AirwayMucosaShader: The shader compiles and draws the mesh", "[integration][resource][visualization]")
