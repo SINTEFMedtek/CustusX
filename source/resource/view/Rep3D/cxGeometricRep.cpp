@@ -183,10 +183,11 @@ void GraphicalGeometric::updateMucosaShader()
 	// The shader projects the vessels along the normals. VTK's geometry shaders for edges and wide lines don't pass on its values,
 	// and VTK would apply its textures through texture coordinates as well.
 	const MeshPropertyData& properties = mMesh->getProperties();
-	bool plainSurface = properties.mRepresentation->getValue().toInt() == VTK_SURFACE && !properties.mEdgeVisibility->getValue()
-			&& polyData && !polyData->GetPointData()->GetTCoords();
-	// The shader uses VTK's lighting code, which is left out without lighting or replaced by physically based rendering
+	// With vertex visibility, VTK leaves out the shader's texture declarations.
 	vtkProperty* property = mGraphicalPolyDataPtr->getProperty();
+	bool plainSurface = properties.mRepresentation->getValue().toInt() == VTK_SURFACE && !properties.mEdgeVisibility->getValue()
+			&& !property->GetVertexVisibility() && polyData && !polyData->GetPointData()->GetTCoords();
+	// The shader uses VTK's lighting code, which is left out without lighting or replaced by physically based rendering
 	bool lit = property->GetLighting() && property->GetInterpolation() != VTK_PBR;
 	bool useMucosaShader = mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface && lit;
 	bool newPolyData = polyData.Get() != mMucosaShaderPolyData;
