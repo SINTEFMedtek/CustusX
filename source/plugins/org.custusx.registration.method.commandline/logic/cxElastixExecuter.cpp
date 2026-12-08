@@ -385,8 +385,9 @@ Transform3D ElastixExecuter::findStartTranslation()
 	Vector3D start_r = lungs.found ? lungs.moving_minus_fixed_r : centers_r;
 	if (lungs.found)
 	{
-		report(QString("Elastix starts with the lungs of %1 and %2 matched, a translation of %3 mm (correlation %4, %5% of the lungs matched)")
-			   .arg(mMoving->getName(), mFixed->getName()).arg(start_r.norm(), 0, 'f', 0).arg(lungs.score, 0, 'f', 2).arg(100 * lungs.matchedShare, 0, 'f', 0));
+		QString vector = QString("x %1, y %2, z %3").arg(start_r[0], 0, 'f', 0).arg(start_r[1], 0, 'f', 0).arg(start_r[2], 0, 'f', 0);
+		report(QString("Elastix starts with the lungs of %1 and %2 matched, a translation of %3 mm (%4 in r), correlation %5, %6% of the lungs matched")
+			   .arg(mMoving->getName(), mFixed->getName()).arg(start_r.norm(), 0, 'f', 0).arg(vector).arg(lungs.score, 0, 'f', 2).arg(100 * lungs.matchedShare, 0, 'f', 0));
 	}
 	else if (mStartFromLungs)
 	{
