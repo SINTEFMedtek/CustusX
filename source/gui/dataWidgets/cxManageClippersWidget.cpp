@@ -55,7 +55,6 @@ void ManageClippersWidget::initClipperSelector()
 	mClipperSelector = StringProperty::initialize("clipperSelector", "Clipper", "Select clipper", "", range, mOptions.getElement());
 	connect(mClipperSelector.get(), &Property::changed, this, &ManageClippersWidget::clipperChanged);
 	this->clippersChanged();
-	this->selectClipperInUse();
 }
 
 void ManageClippersWidget::selectClipperInUse()
@@ -103,9 +102,12 @@ void ManageClippersWidget::clippersChanged()
 {
 	QStringList names = getClippers()->getClipperNames();
 	std::map<QString, QString> displayNames;
+	bool anyInUse = false;
 	for (const QString& name : names)
 	{
-		displayNames[name] = isInUse(getClippers()->getClipper(name)) ? QString("%1 (in use)").arg(name) : name;
+		const bool inUse = isInUse(getClippers()->getClipper(name));
+		displayNames[name] = inUse ? QString("%1 (in use)").arg(name) : name;
+		anyInUse = anyInUse || inUse;
 	}
 	mClipperSelector->setValueRange(names);
 	if (displayNames != mDisplayNames)
@@ -121,14 +123,19 @@ void ManageClippersWidget::clippersChanged()
 		else
 			mClipperSelector->setValue(range.first());
 	}
+	if (anyInUse && !mAnyInUse)
+	{
+		this->selectClipperInUse();
+	}
+	mAnyInUse = anyInUse;
 	this->clipperChanged();
 }
 
 void ManageClippersWidget::clipperChanged()
 {
 	QString clipperName = mClipperSelector->getValue();
-	InteractiveClipperPtr clipper = clipperName.isEmpty() ? InteractiveClipperPtr() : getClippers()->getClipper(clipperName);
-	if (clipper && (clipper != mCurrentClipper))
+	InteractiveClipperPtr clipper = getClippers()->exists(clipperName) ? getClippers()->getClipper(clipperName) : InteractiveClipperPtr();
+	if (clipper != mCurrentClipper)
 	{
 		mCurrentClipper = clipper;
 		mClipperWidget->setClipper(mCurrentClipper);

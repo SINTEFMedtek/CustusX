@@ -39,6 +39,14 @@ ClippingWidget::ClippingWidget(VisServicesPtr services, QWidget* parent) :
 	this->setupUI();
 }
 
+ClippingWidget::~ClippingWidget()
+{
+	if (mInteractiveClipper)
+	{
+		mInteractiveClipper->setData(DataPtr());
+	}
+}
+
 void ClippingWidget::setupUI()
 {
 	if (mInteractiveClipper)
@@ -108,7 +116,7 @@ void ClippingWidget::clipperChangedSlot()
 void ClippingWidget::activeImageChangedSlot()
 {
 	ImagePtr image = mServices->patient()->getActiveData()->getActive<Image>();
-	if (image)
+	if (image && !mInteractiveClipper->getUseClipper())
 	{
 		mDataAdapter->setValue(image->getUid());
 	}

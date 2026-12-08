@@ -548,5 +548,5 @@ TEST_CASE("Browser: data registered together are listed under a registration fra
 	repo->update();
 	cx::TreeNodePtr frame = repo->getNode(cx::CoordinateSystem(cx::csDATA, "frame_3").toString());
 	REQUIRE(frame);
-	CHECK(frame->getName() == "Registered together");
+	CHECK(frame->getName() == "Registered together (frame_3)");
 }

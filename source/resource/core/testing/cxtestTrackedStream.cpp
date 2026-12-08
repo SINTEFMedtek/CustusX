@@ -61,6 +61,7 @@ TEST_CASE("TrackedStream: is live only while frames arrive, and tells when that 
 	source->setInput(createFrame());
 	CHECK(stream->isLive());
 	source->stop();
+	CHECK_FALSE(source->validData());
 	CHECK_FALSE(stream->isLive());
 	source->start();
 	CHECK(stream->isStreaming());

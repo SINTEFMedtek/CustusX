@@ -305,8 +305,70 @@ TEST_CASE("ClippingWidget: the volume to clip is the active volume, and it is cl
 	REQUIRE(use);
 	use->setChecked(true);
 	CHECK_FALSE(first->getAllClipPlanes().empty());
+	storage.mServices->patient()->getActiveData()->setActive(second);
+	CHECK_FALSE(first->getAllClipPlanes().empty());
+	CHECK(second->getAllClipPlanes().empty());
 	use->setChecked(false);
 	CHECK(first->getAllClipPlanes().empty());
+}
+
+TEST_CASE("ClippingWidget: a closed Clip tab no longer clips its volume", "[integration][gui][widget][clip]")
+{
+	cxtest::SessionStorageTestFixture storage;
+	storage.createSessions();
+	storage.loadSession1();
+	cx::ImagePtr image = cxtest::Utilities::create3DImage();
+	storage.mServices->patient()->insertData(image);
+	storage.mServices->patient()->getActiveData()->setActive(image);
+
+	std::unique_ptr<cx::ClippingWidget> widget(new cx::ClippingWidget(storage.mServices, NULL));
+	QCheckBox* use = nullptr;
+	for (QCheckBox* box : widget->findChildren<QCheckBox*>())
+	{
+		use = (box->text() == "Use Clipper") ? box : use;
+	}
+	REQUIRE(use);
+	use->setChecked(true);
+	CHECK_FALSE(image->getAllClipPlanes().empty());
+
+	widget.reset();
+	CHECK(image->getAllClipPlanes().empty());
+}
+
+TEST_CASE("ManageClippersWidget: the editor gets no clipper when the clippers are removed", "[integration][gui][widget][clip]")
+{
+	cxtest::SessionStorageTestFixture storage;
+	storage.createSessions();
+	storage.loadSession1();
+	ManageClippersWidgetFixture widget(storage.mServices);
+	REQUIRE(widget.getCurrentClipper());
+
+	cx::ClippersPtr clippers = storage.mServices->view()->getClippers();
+	for (const QString& name : clippers->getClipperNames())
+	{
+		clippers->remove(name);
+	}
+	CHECK(widget.getClipperSelector()->getValue().isEmpty());
+	CHECK_FALSE(widget.getCurrentClipper());
+}
+
+TEST_CASE("ManageClippersWidget: a clipper that is taken into use when none was is selected", "[integration][gui][widget][clip]")
+{
+	cxtest::SessionStorageTestFixture storage;
+	storage.createSessions();
+	storage.loadSession1();
+	cx::ImagePtr image = cxtest::Utilities::create3DImage();
+	storage.mServices->patient()->insertData(image);
+	cx::ClippersPtr clippers = storage.mServices->view()->getClippers();
+	ManageClippersWidgetFixture widget(storage.mServices);
+	QString other = (widget.getClipperSelector()->getValue() == "Any") ? "Axial" : "Any";
+
+	cx::InteractiveClipperPtr clipper = clippers->getClipper(other);
+	clipper->useClipper(true);
+	clipper->addData(image);
+	CHECK(widget.getClipperSelector()->getValue() == other);
+	CHECK(widget.getCurrentClipper() == clipper);
+	clipper->removeData(image);
 }
 
 }//cxtest
