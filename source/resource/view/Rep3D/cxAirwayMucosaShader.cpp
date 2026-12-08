@@ -177,7 +177,7 @@ bool hasCarinaHighlightArray(vtkActorPtr actor)
 	return polyData && polyData->GetPointData()->GetArray(AirwayMucosaShader::carinaHighlightArrayName());
 }
 
-// Uniforms for the values that are tuned live, so that a change doesn't compile the shader again
+// Uniforms for the values that may change, so that a change doesn't compile the shader again
 const char* const vesselStrengthUniform = "mucosaVesselStrength";
 const char* const tileSizeUniform = "mucosaTileSize";
 const char* const bumpStrengthUniform = "mucosaBumpStrength";
@@ -734,7 +734,7 @@ void AirwayMucosaShader::apply(vtkActorPtr actor, const AirwayMucosaShaderParame
 	if(actor)
 	{
 		// Only what has changed, as new textures, attribute mappings or shader code make VTK upload, rebuild or compile again.
-		// The values that are tuned live are uniforms.
+		// The values that may change are uniforms.
 		AirwayMucosaShaderParameters shaderParameters = parameters;
 		if(!cachedVesselImage(shaderParameters))
 		{
