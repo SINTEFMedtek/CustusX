@@ -373,19 +373,25 @@ QString ElastixExecuter::writeInitTransformToCalfile(
 
 Transform3D ElastixExecuter::findStartTranslation()
 {
-	Vector3D lungs_r(0, 0, 0);
-	bool lungsFound = mStartFromLungs && LungAlignment::findTranslation(std::dynamic_pointer_cast<Image>(mFixed), std::dynamic_pointer_cast<Image>(mMoving), &lungs_r);
+	LungAlignment::Match lungs;
+	if (mStartFromLungs)
+	{
+		lungs = LungAlignment::match(std::dynamic_pointer_cast<Image>(mFixed), std::dynamic_pointer_cast<Image>(mMoving));
+	}
+	mStartedFromLungs = lungs.found;
 	Vector3D fCenter_r = mFixed->get_rMd().coord(mFixed->boundingBox().center());
 	Vector3D mCenter_r = mMoving->get_rMd().coord(mMoving->boundingBox().center());
 	Vector3D centers_r = mStartFromCenters ? Vector3D(mCenter_r - fCenter_r) : Vector3D(0, 0, 0);
-	Vector3D start_r = lungsFound ? lungs_r : centers_r;
-	if (lungsFound)
+	Vector3D start_r = lungs.found ? lungs.moving_minus_fixed_r : centers_r;
+	if (lungs.found)
 	{
-		report(QString("Elastix starts with the lungs of %1 and %2 matched, a translation of %3 mm").arg(mMoving->getName(), mFixed->getName()).arg(start_r.norm(), 0, 'f', 0));
+		report(QString("Elastix starts with the lungs of %1 and %2 matched, a translation of %3 mm (correlation %4, %5% of the lungs matched)")
+			   .arg(mMoving->getName(), mFixed->getName()).arg(start_r.norm(), 0, 'f', 0).arg(lungs.score, 0, 'f', 2).arg(100 * lungs.matchedShare, 0, 'f', 0));
 	}
 	else if (mStartFromLungs)
 	{
-		report(QString("Elastix: the lungs were not found in both %1 and %2, so it starts with %3").arg(mMoving->getName(), mFixed->getName(), mStartFromCenters ? "the volume centers matched" : "their current positions"));
+		reportWarning(QString("Elastix: the lungs of %1 and %2 were not matched, as %3. It starts with %4")
+					  .arg(mMoving->getName(), mFixed->getName(), lungs.problem, mStartFromCenters ? "the volume centers matched" : "their current positions"));
 	}
 	return createTransformTranslate(start_r);
 }

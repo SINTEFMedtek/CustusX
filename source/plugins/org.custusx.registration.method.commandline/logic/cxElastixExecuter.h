@@ -66,6 +66,7 @@ public:
 	void setProcessEnvironment(QProcess *process); ///< Lets the Elastix and Transformix executables find their libraries
 	void setStartFromCenters(bool on); ///< Start by moving the volume centers together (default), or from the current positions
 	void setStartFromLungs(bool on); ///< Start with the lungs of two chest CTs matched, when they are found in both. Else as set by setStartFromCenters
+	bool getStartedFromLungs() const { return mStartedFromLungs; } ///< Whether the last registration started with the lungs matched
 	bool runTransformix(ImagePtr deformImage);
 	virtual void execute();
 	virtual bool isFinished() const;
@@ -146,6 +147,7 @@ private:
 	QString mMovingMask;
 	bool mStartFromCenters = true;
 	bool mStartFromLungs = false;
+	bool mStartedFromLungs = false;
 	Transform3D mStart_r = Transform3D::Identity();
 };
 

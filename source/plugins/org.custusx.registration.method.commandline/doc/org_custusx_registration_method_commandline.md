@@ -16,6 +16,9 @@ If a nonlinear registration is selected, CustusX will attempt to import the volu
 The registration starts with the centers of the two volumes moved together. Fraxinus registers a PET
 CT to the thorax CT starting with their lungs matched instead: the lungs are found by their air in
 both CTs, so this works also for a whole-body PET CT, and for scans with different table positions.
+The lungs are not used when the match is unclear: when another position fits almost as well, or when
+too little of the lungs is matched. The registration then starts with the volume centers, and the log
+warns about it with the reason.
 
 If you use Elastix in your work, please cite:
 
