@@ -18,9 +18,12 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxRegistrationTransform.h"
 #include <map>
 
+class QDomNode;
+
 namespace cx
 {
 typedef std::shared_ptr<class Data> DataPtr;
+class FrameForest;
 
 /**
  * Algorithms for applying registration to backend
@@ -37,10 +40,11 @@ public:
   RegistrationApplicator(const std::map<QString, DataPtr>& source);
   ~RegistrationApplicator();
 
-  virtual void updateRegistration(QDateTime oldTime, RegistrationTransform deltaTransform);
+  virtual bool updateRegistration(QDateTime oldTime, RegistrationTransform deltaTransform); ///< false if the moving data isn't found
 
 private:
   std::map<QString, DataPtr> mSource;
+  void applyRegistration(QDateTime oldTime, RegistrationTransform delta_pre_rMd, FrameForest& forest, QDomNode moving);
   void changeParentSpace(QDateTime oldTime, std::vector<DataPtr> data, QString oldParentSpace, ParentSpace newParentSpace);
   void updateTransform(QDateTime oldTime, std::vector<DataPtr> data, RegistrationTransform delta_pre_rMd);
   void changeParentSpace(QDateTime oldTime, DataPtr data, ParentSpace newParentSpace);

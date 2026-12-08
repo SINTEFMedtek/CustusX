@@ -103,6 +103,7 @@ public:
 
 	virtual void setRegistration(const Transform3D& transform);
 	virtual void addOrUpdateRegistration(const QDateTime& oldTime, const RegistrationTransform& newTransform);
+	bool makePermanent(const QDateTime& timestamp); ///< Make the temporary registration at timestamp permanent. False if there is none.
 
 	virtual void setParentSpace(const QString& newParent);
 	virtual void addParentSpace(const QString& newParent);

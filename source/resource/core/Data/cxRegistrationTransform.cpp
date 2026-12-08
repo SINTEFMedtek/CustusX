@@ -324,6 +324,24 @@ void RegistrationHistory::addOrUpdateRegistration(const QDateTime& oldTime, cons
 	this->addRegistrationInternal(newTransform);
 }
 
+bool RegistrationHistory::makePermanent(const QDateTime& timestamp)
+{
+	bool retval = false;
+	for (RegistrationTransform& registration : mData)
+	{
+		if (timestamp.isValid() && registration.mTimestamp == timestamp && registration.mTemp)
+		{
+			registration.mTemp = false;
+			retval = true;
+		}
+	}
+	if (retval && mTransformCache.mTimestamp == timestamp)
+	{
+		mTransformCache.mTemp = false;
+	}
+	return retval;
+}
+
 /**Set a registration transform, overwriting all history.
  * Use this when registration history is not needed, or when defining a relationship for the first time.
  */
