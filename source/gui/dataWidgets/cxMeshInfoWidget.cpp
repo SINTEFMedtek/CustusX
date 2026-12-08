@@ -35,6 +35,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMeshGlyphsWidget.h"
 #include "cxMeshPropertiesWidget.h"
 #include "cxMeshTextureWidget.h"
+#include "cxMeshPartsWidget.h"
 
 namespace cx
 {
@@ -67,6 +68,7 @@ AllMeshPropertiesWidget::AllMeshPropertiesWidget(SelectDataStringPropertyBasePtr
 	this->addTab(new MeshPropertiesWidget(mesh, services->patient(), services->view(), this), "Properties");
 	this->addTab(new MeshTextureWidget(mesh, services->patient(), services->view(), this), "Texture");
 	this->addTab(new SelectClippersForMeshWidget(services, this), "Clip");
+	this->addTab(new MeshPartsWidget(mesh, services, this), "Parts");
 	this->addTab(new MeshGlyphsWidget(mesh, services->patient(), services->view(), this), "Glyph");
 
 }

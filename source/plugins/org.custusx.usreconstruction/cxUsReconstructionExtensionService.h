@@ -17,6 +17,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QObject>
 #include <QStringList>
 #include "cxForwardDeclarations.h"
+#include "cxUSFrameFilters.h"
 
 class QWidget;
 
@@ -49,11 +50,14 @@ public:
 	virtual QString getName() const = 0; ///< The name of the settings tab
 	virtual std::vector<Output> getOutputs() const = 0;
 	virtual QWidget* createSettingsWidget(QWidget* parent) = 0;
+	virtual QWidget* createAcquisitionWidget(QWidget* parent) { Q_UNUSED(parent); return NULL; } ///< A widget for the US Acquisition widget, or NULL
 
 	virtual bool start(QStringList outputUids, const USReconstructInputData& recording) = 0; ///< False if nothing was started. finished() is emitted when a started run ends.
 	virtual void cancel() = 0;
 	virtual bool isRunning() const = 0;
 
+	virtual USFrameSelector getFrameSelector() const { return USFrameSelector(); } ///< Called in the main thread when a US reconstruction starts. Empty uses all frames
+	virtual USColorFrameFilter createColorFrameFilter() const { return USColorFrameFilter(); } ///< Called in the main thread when a US reconstruction starts: a new filter for each, as it may learn from the frames. Empty changes nothing
 	virtual QColor getDataColor(DataPtr data) const { Q_UNUSED(data); return QColor(); } ///< The color of data created by the extension, or an invalid color
 	virtual void setDataColor(DataPtr data, QColor color) { Q_UNUSED(data); Q_UNUSED(color); }
 
