@@ -32,7 +32,12 @@ QString GroupTreeNode::getUid() const
 
 QString GroupTreeNode::getName() const
 {
-	return QString("%1 group").arg(mTypeName);
+	QString retval = QString("%1 group").arg(mTypeName);
+	if (mTypeName == "view")
+	{
+		retval = "View groups";
+	}
+	return retval;
 }
 
 QString GroupTreeNode::getType() const
@@ -42,15 +47,11 @@ QString GroupTreeNode::getType() const
 
 bool GroupTreeNode::isVisibleNode() const
 {
-	if (this->repo()->getMode()!="flat")
-		return false;
 	return TreeNodeImpl::isVisibleNode();
 }
 
 TreeNodePtr GroupTreeNode::getParent() const
 {
-	if (this->repo()->getMode()!="flat")
-		return TreeNodePtr();
 	return this->repo()->getTopNode();
 }
 

@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxXmlOptionItem.h"
 #include <QWidget>
 class QSplitter;
+class QIcon;
 
 namespace cx
 {
@@ -32,6 +33,7 @@ public:
 	void addRightWidget(QWidget* widget, QString name);
 	QAction* getMoveLeftAction();
 	QAction* getMoveRightAction();
+	void setOrientation(Qt::Orientation orientation);
 
 private slots:
 	void initializeSettings();
@@ -46,6 +48,8 @@ private:
 	int getShiftState() const;
 	void setShiftState(int shiftState);
 	void enableActions();
+	void updateActionIcons();
+	QIcon getArrowIcon(QString filename) const;
 
 	XmlOptionItem getSplitterRatioOption();
 	XmlOptionItem getShiftStateOption();

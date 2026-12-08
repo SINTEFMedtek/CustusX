@@ -21,6 +21,8 @@ typedef std::shared_ptr<class StringPropertySelectTrackedStream> StringPropertyS
 typedef std::shared_ptr<class TransferFunction3DWidget> TransferFunction3DWidgetPtr;
 typedef std::shared_ptr<class ShadingWidget> ShadingWidgetPtr;
 typedef std::shared_ptr<class TrackedStream> TrackedStreamPtr;
+class TransferFunction2DWidget;
+class DataBasicInfoWidget;
 
 /**
  * \brief Widget for displaying and manipulating TrackedStream properties.
@@ -33,6 +35,7 @@ class cxGui_EXPORT StreamPropertiesWidget : public TabbedWidget
 	Q_OBJECT
 public:
 	StreamPropertiesWidget(PatientModelServicePtr patientModelService, ViewServicePtr viewService, QWidget* parent);
+	void setStream(QString uid);
 
 private slots:
 	void streamSelectedSlot();
@@ -41,6 +44,8 @@ private slots:
 private:
 	StringPropertySelectTrackedStreamPtr mSelectStream;
 	TransferFunction3DWidgetPtr mTransferFunctionWidget;
+	TransferFunction2DWidget* mTransferFunction2DWidget;
+	DataBasicInfoWidget* mInfoWidget;
 	ShadingWidgetPtr mShadingWidget;
 	TrackedStreamPtr mTrackedStream;
 };

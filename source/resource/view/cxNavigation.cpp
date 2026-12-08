@@ -21,6 +21,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxVisServices.h"
 #include "cxViewService.h"
 #include "cxActiveData.h"
+#include "cxView.h"
+#include <QTimer>
+#include <vtkRenderer.h>
 
 namespace cx
 {
@@ -129,6 +132,24 @@ void Navigation::moveManualToolToPosition(Vector3D& p_r)
 //  std::cout << "center manual tool" << std::endl;
 }
 
+
+void Navigation::focusViewGroup(ViewServicePtr view, int index)
+{
+	QTimer::singleShot(0, [view, index]()
+	{
+		NavigationPtr navigation = view->getNavigation(index);
+		if (navigation)
+		{
+			navigation->centerToDataInViewGroup(view->getGroup(index));
+		}
+		ViewPtr view3D = view->get3DView(index, 0);
+		if (view3D && view3D->getRenderer())
+		{
+			view3D->getRenderer()->ResetCamera();
+			view3D->setModified();
+		}
+	});
+}
 
 } // namespace cx
 

@@ -120,4 +120,17 @@ TEST_CASE("RegistrationHistory: addParentSpace does not duplicate entry in playb
 	CHECK(history.getParentSpaces().size() == 2);
 }
 
+TEST_CASE("RegistrationHistory: removeParentSpace goes back to the previous parent", "[unit][resource][core][registration]")
+{
+	cx::RegistrationHistory history;
+	history.addParentSpace("parent1");
+	cx::ParentSpace added("parent2", history.getParentSpaces().back().mTimestamp.addMSecs(1), "Set Parent Frame");
+	history.updateParentSpace(QDateTime(), added);
+
+	history.removeParentSpace(added);
+
+	CHECK(history.getParentSpaces().size() == 1);
+	CHECK(history.getCurrentParentSpace().mUid == "parent1");
+}
+
 } // namespace cxtest
