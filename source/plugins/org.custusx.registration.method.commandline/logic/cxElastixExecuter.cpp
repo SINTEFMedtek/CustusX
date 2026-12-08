@@ -390,8 +390,16 @@ Transform3D ElastixExecuter::findStartTranslation()
 	}
 	else if (mStartFromLungs)
 	{
-		reportWarning(QString("Elastix: the lungs of %1 and %2 were not matched, as %3. It starts with %4")
-					  .arg(mMoving->getName(), mFixed->getName(), lungs.problem, mStartFromCenters ? "the volume centers matched" : "their current positions"));
+		QString message = QString("Elastix: the lungs of %1 and %2 were not matched, as %3. It starts with %4")
+				.arg(mMoving->getName(), mFixed->getName(), lungs.problem, mStartFromCenters ? "the volume centers matched" : "their current positions");
+		if (lungs.lungsInBoth)
+		{
+			reportWarning(message);
+		}
+		else
+		{
+			report(message);
+		}
 	}
 	return createTransformTranslate(start_r);
 }
