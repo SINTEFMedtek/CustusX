@@ -42,7 +42,8 @@ class org_custusx_registration_method_commandline_EXPORT ElastixManager : public
 {
 	Q_OBJECT
 public:
-	ElastixManager(RegServicesPtr services);
+	ElastixManager(RegServicesPtr services); ///< With the Elastix settings of the profile
+	ElastixManager(RegServicesPtr services, XmlOptionFile options); ///< With other settings, e.g. a private run that doesn't change the profile
 	virtual ~ElastixManager();
 
 	BoolPropertyPtr getDisplayProcessMessages() { return mDisplayProcessMessages; }

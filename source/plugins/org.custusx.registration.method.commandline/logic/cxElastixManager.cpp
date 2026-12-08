@@ -33,10 +33,14 @@ namespace cx
 {
 
 ElastixManager::ElastixManager(RegServicesPtr services) :
+	ElastixManager(services, profile()->getXmlSettings().descend(ElastixParameters::getConfigUid()))
+{
+}
+
+ElastixManager::ElastixManager(RegServicesPtr services, XmlOptionFile options) :
+	mOptions(options),
 	mServices(services)
 {
-	mOptions = profile()->getXmlSettings().descend(ElastixParameters::getConfigUid());
-
 	mParameters.reset(new ElastixParameters(mOptions));
 	connect(mParameters.get(), SIGNAL(elastixParametersChanged()), this, SIGNAL(elastixChanged()));
 

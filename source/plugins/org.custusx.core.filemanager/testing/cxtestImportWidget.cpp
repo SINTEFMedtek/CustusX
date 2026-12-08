@@ -993,3 +993,36 @@ TEST_CASE("ImportWidget: image, mesh and point files are imported, without paren
 	CHECK(imported.filter("mesh ").size() == 1);
 	CHECK(imported.filter("pointMetric ").size() > 0);
 }
+
+TEST_CASE("ImportWidget: removing an import list tells it", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString path = cx::DataLocations::getTestDataPath();
+	importWidget->addFiles(QStringList() << path + "/testing/default_volume/Default.mhd" << path + "/testing/NIfTI/Case1-T1.nii");
+	int removed = 0;
+	QObject::connect(importWidget.get(), &cx::ImportWidget::importListRemoved, [&removed]() { ++removed; });
+
+	QTableWidget* table = nullptr;
+	for (QTableWidget* candidate : importWidget->findChildren<QTableWidget*>())
+	{
+		table = qobject_cast<QPushButton*>(candidate->cellWidget(0, 0)) ? candidate : table;
+	}
+	REQUIRE(table);
+	REQUIRE(table->rowCount() == 2);
+	QList<QWidget*> lists = importWidget->getImportLists();
+	REQUIRE(lists.size() == 2);
+	QPushButton* remove = qobject_cast<QPushButton*>(table->cellWidget(0, 0));
+	REQUIRE(remove);
+	remove->click();
+	CHECK(removed == 1);
+	CHECK(importWidget->getImportLists() == (QList<QWidget*>() << lists[1]));
+	remove = qobject_cast<QPushButton*>(table->cellWidget(0, 0));
+	REQUIRE(remove);
+	remove->click();
+	CHECK(removed == 2);
+	CHECK(importWidget->getImportListCount() == 0);
+}

@@ -1140,6 +1140,16 @@ int ImportWidget::getImportListCount() const
 	return mStackedWidget->count();
 }
 
+QList<QWidget*> ImportWidget::getImportLists() const
+{
+	QList<QWidget*> retval;
+	for (int i = 0; i < mStackedWidget->count(); ++i)
+	{
+		retval << mStackedWidget->widget(i);
+	}
+	return retval;
+}
+
 bool ImportWidget::isReadingDicom() const
 {
 	bool retval = this->isLoading();
@@ -1276,6 +1286,7 @@ void ImportWidget::removeRowFromTableAndRemoveFilenameFromImportList()
 		widgetToRemove->deleteLater();
 		mTableWidget->removeRow(rowindex);
 		this->tableItemSelected(mTableWidget->currentRow(), 0, 0, 0);
+		emit importListRemoved();
 	}
 }
 
