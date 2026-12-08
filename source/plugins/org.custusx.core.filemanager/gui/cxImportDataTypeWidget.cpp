@@ -12,6 +12,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImportDataTypeWidget.h"
 #include "cxSettings.h"
 #include <memory>
+#include <algorithm>
+#include <set>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -701,7 +703,13 @@ std::map<QString, QString> ImportDataTypeWidget::getParentCandidateList()
 	std::map<QString, QString> parentCandidates;
 	for(unsigned i=0; i<mParentCandidates.size(); ++i)
 	{
-		parentCandidates[mParentCandidates[i]->getName()] = mParentCandidates[i]->getUid();
+		// Data can't be its own parent, also not another object with the same uid
+		QString uid = mParentCandidates[i]->getUid();
+		bool isImported = std::any_of(mData.begin(), mData.end(), [uid](DataPtr data) { return data && data->getUid() == uid; });
+		if (!isImported)
+		{
+			parentCandidates[mParentCandidates[i]->getName()] = uid;
+		}
 	}
 
 	return parentCandidates;
@@ -792,6 +800,11 @@ void ImportDataTypeWidget::importAllData()
 			std::vector<QString>::iterator found = std::find(uids.begin(), uids.end(), mData[i]->getUid());
 			int row = (found == uids.end()) ? -1 : int(found - uids.begin());
 			QString parent = (row < 0) ? chosenParent : ImportSeriesSelection::resolveParent(row, chosenParent, uids, parents);
+			if(this->wouldCreateParentCycle(mData[i], parent))
+			{
+				CX_LOG_WARNING() << QString("Import: Not setting parent frame of %1, as it would create a cyclic parent graph").arg(mData[i]->getName());
+				parent = "";
+			}
 			mData[i]->get_rMd_History()->setParentSpace(parent);
 			if (row >= 0)
 			{
@@ -812,6 +825,26 @@ void ImportDataTypeWidget::setPetCtType(DataPtr data, const ImportSeriesInfo& in
 	{
 		image->setImageType(istPET_CT);
 	}
+}
+
+bool ImportDataTypeWidget::wouldCreateParentCycle(DataPtr data, QString parentId) const
+{
+	std::map<QString, DataPtr> candidates;
+	for(unsigned i=0; i<mParentCandidates.size(); ++i)
+	{
+		candidates[mParentCandidates[i]->getUid()] = mParentCandidates[i];
+	}
+
+	bool retval = false;
+	std::set<QString> visited;
+	QString current = parentId;
+	while(!retval && !current.isEmpty() && !visited.count(current))
+	{
+		visited.insert(current);
+		retval = (current == data->getUid());
+		current = candidates.count(current) ? candidates[current]->getParentSpace() : QString();
+	}
+	return retval;
 }
 
 void ImportDataTypeWidget::applyParentTransformImport()
