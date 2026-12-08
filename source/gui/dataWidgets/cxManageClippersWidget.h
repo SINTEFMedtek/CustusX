@@ -68,6 +68,7 @@ protected:
 	void selectClipperInUse(); ///< Unless the selected clipper is in use
 	static bool isInUse(InteractiveClipperPtr clipper); ///< Enabled, with data to clip
 	std::map<QString, QString> mDisplayNames;
+	bool mAnyInUse = false;
 protected slots:
 	void newClipperButtonClicked();
 	void clipperChanged();

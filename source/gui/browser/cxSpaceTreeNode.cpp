@@ -36,7 +36,7 @@ QString SpaceTreeNode::getUid() const
 
 QString SpaceTreeNode::getName() const
 {
-	QString retval = this->isRegistrationFrame() ? QString("Registered together") : QString("Missing parent: %1").arg(mSpace.mRefObject);
+	QString retval = this->isRegistrationFrame() ? QString("Registered together (%1)").arg(mSpace.mRefObject) : QString("Missing parent: %1").arg(mSpace.mRefObject);
 	if (mSpace.mId == csREF)
 	{
 		retval = "Reference space";
@@ -109,7 +109,8 @@ std::shared_ptr<QWidget> SpaceTreeNode::createPropertiesWidget() const
 
 bool SpaceTreeNode::isRegistrationFrame() const
 {
-	return (mSpace.mId == csDATA) && QRegularExpression("^frame_\\d+$").match(mSpace.mRefObject).hasMatch();
+	static const QRegularExpression frame("^frame_\\d+$");
+	return (mSpace.mId == csDATA) && frame.match(mSpace.mRefObject).hasMatch();
 }
 
 QString SpaceTreeNode::getDescription() const

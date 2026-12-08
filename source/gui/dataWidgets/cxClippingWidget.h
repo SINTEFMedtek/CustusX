@@ -43,6 +43,7 @@ Q_OBJECT
 
 public:
 	ClippingWidget(VisServicesPtr services, QWidget* parent);
+	virtual ~ClippingWidget();
 
 private:
 	InteractiveClipperPtr mInteractiveClipper;
