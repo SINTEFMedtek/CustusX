@@ -29,6 +29,7 @@ struct Chest
 	bool hasTable = true;
 	double noise = 0; ///< HU
 	bool isUnsigned = false; ///< Stored shifted by 1024
+	bool shiftedAsSigned = false; ///< With isUnsigned: shifted by 1024, but stored as signed, like the Elastix output of unsigned data
 	double secondLungsZ = -1; ///< z of a second pair of lungs, none if negative
 };
 
@@ -76,7 +77,7 @@ vtkImageDataPtr createChest(const Chest& chest)
 	}
 	retval->SetDimensions(dims);
 	retval->SetSpacing(chest.spacing.data());
-	retval->AllocateScalars(chest.isUnsigned ? VTK_UNSIGNED_SHORT : VTK_SHORT, 1);
+	retval->AllocateScalars((chest.isUnsigned && !chest.shiftedAsSigned) ? VTK_UNSIGNED_SHORT : VTK_SHORT, 1);
 	std::mt19937 generator(1);
 	std::normal_distribution<double> noise(0, std::max(chest.noise, 0.001));
 	for (int k = 0; k < dims[2]; ++k)
@@ -158,6 +159,19 @@ TEST_CASE("LungAlignment: lungs are found in CTs stored as unsigned values", "[u
 	cx::Vector3D translation(0, 0, 0);
 	REQUIRE(cx::LungAlignment::findTranslation(createChest(thorax), cx::Transform3D::Identity(), createChest(shifted), shifted_rMd, &translation));
 	CHECK((translation - cx::Vector3D(0, 0, 100)).norm() < 5);
+}
+
+TEST_CASE("LungAlignment: lungs are found in CTs shifted by 1024 but stored as signed values", "[unit][org.custusx.registration.method.commandline]")
+{
+	Chest thorax;
+	thorax.isUnsigned = true;
+	thorax.shiftedAsSigned = true;
+	vtkImageDataPtr image = createChest(thorax);
+	cx::Vector3D translation(0, 0, 0);
+	cx::Transform3D shifted_rMd = cx::createTransformTranslate(cx::Vector3D(0, 0, 100));
+	REQUIRE(cx::LungAlignment::findTranslation(image, cx::Transform3D::Identity(), image, shifted_rMd, &translation));
+	CHECK((translation - cx::Vector3D(0, 0, 100)).norm() < 5);
+	CHECK(cx::LungAlignment::getOverlap(image, cx::Transform3D::Identity(), image, cx::Transform3D::Identity()).measured);
 }
 
 TEST_CASE("LungAlignment: no translation is found for a volume whose slices are not axial", "[unit][org.custusx.registration.method.commandline]")
@@ -273,7 +287,19 @@ TEST_CASE("LungAlignment: lungs are not matched when another position fits almos
 	cx::LungAlignment::Match match = cx::LungAlignment::match(createChest(thorax), cx::Transform3D::Identity(), createChest(twoLungs), cx::Transform3D::Identity());
 	INFO(match.problem.toStdString());
 	CHECK_FALSE(match.found);
+	CHECK(match.lungsInBoth);
 	CHECK(match.secondScore > cx::LungAlignment::mMaxSecondPeak * match.score);
+}
+
+TEST_CASE("LungAlignment: a volume without lungs is not a failed match of two chest CTs", "[unit][org.custusx.registration.method.commandline]")
+{
+	Chest thorax;
+	Chest abdomen;
+	abdomen.hasLungs = false;
+	cx::LungAlignment::Match match = cx::LungAlignment::match(createChest(thorax), cx::Transform3D::Identity(), createChest(abdomen), cx::Transform3D::Identity());
+	CHECK_FALSE(match.found);
+	CHECK_FALSE(match.lungsInBoth);
+	CHECK_FALSE(match.problem.isEmpty());
 }
 
 TEST_CASE("LungAlignment: lungs are matched in a volume whose extent does not start at 0", "[unit][org.custusx.registration.method.commandline]")

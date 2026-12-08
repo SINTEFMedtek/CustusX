@@ -69,11 +69,12 @@ Vector3D getSamplePosition_d(vtkImageDataPtr data, const SampleGrid& grid, int x
 					origin[2] + spacing[2] * (extent[4] + z * grid.strides[2]));
 }
 
-/** The CT values of one slice of samples. Unsigned data are CT values shifted by 1024. */
+/** The CT values of one slice of samples. Data without negative values are CT values shifted by 1024,
+ *  also when stored as signed, like the Elastix output of unsigned data, as a CT always has air below 0. */
 std::vector<double> readSlice(vtkImageDataPtr data, const SampleGrid& grid, int z)
 {
 	int* extent = data->GetExtent();
-	double huShift = (data->GetScalarTypeMin() >= 0) ? -1024 : 0;
+	double huShift = (data->GetScalarRange()[0] >= 0) ? -1024 : 0;
 	int nx = grid.counts[0];
 	int ny = grid.counts[1];
 	std::vector<double> retval(nx * ny);
@@ -444,7 +445,8 @@ LungAlignment::Match LungAlignment::match(vtkImageDataPtr fixed, Transform3D fix
 	std::map<int, double> movingAreas = getLungAreas(movingProfile, moving);
 	Match retval;
 	retval.problem = findAreaProblem(fixed_rMd, moving_rMd, fixedAreas, movingAreas);
-	if (retval.problem.isEmpty())
+	retval.lungsInBoth = retval.problem.isEmpty();
+	if (retval.lungsInBoth)
 	{
 		matchAreas(fixedProfile, movingProfile, fixedAreas, movingAreas, &retval);
 	}

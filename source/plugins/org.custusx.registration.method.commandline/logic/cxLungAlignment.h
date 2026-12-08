@@ -48,6 +48,7 @@ public:
 	struct Match
 	{
 		bool found = false;
+		bool lungsInBoth = false; ///< Axial volumes with enough lung in both, so a missing match is an unclear one, not e.g. an MR
 		Vector3D moving_minus_fixed_r = Vector3D(0, 0, 0);
 		double score = 0; ///< Correlation [0-1] of the lung areas at the chosen shift
 		double secondScore = 0; ///< Correlation [0-1] at the best other peak, 0 if there is none
@@ -70,7 +71,7 @@ public:
 	static Overlap getOverlap(vtkImageDataPtr fixed, Transform3D fixed_rMd, vtkImageDataPtr moving, Transform3D moving_rMd); ///< The lungs at the current positions, e.g. after a registration
 	static Overlap getOverlap(ImagePtr fixed, ImagePtr moving);
 
-	static Profile createProfile(vtkImageDataPtr data, Transform3D rMd); ///< Unsigned data are CT values shifted by 1024
+	static Profile createProfile(vtkImageDataPtr data, Transform3D rMd); ///< Data without negative values are CT values shifted by 1024
 	static bool isAxial(Transform3D rMd); ///< The slices are at most mMaxTilt from the r xy plane
 	static std::map<int, double> getLungAreas(const Profile& profile, vtkImageDataPtr data); ///< Lung area in each bin (mm2), less the smallest area, which is not lung
 	static std::map<int, double> getScores(const std::map<int, double>& fixed, const std::map<int, double>& moving); ///< Correlation [0-1] of the lung areas for each shift: moving bin = fixed bin + shift
