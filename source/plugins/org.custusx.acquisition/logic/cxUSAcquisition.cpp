@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxUSAcquisition.h"
 
+#include "cxColorPixels.h"
 #include "cxBoolProperty.h"
 
 #include "cxSettings.h"
@@ -157,12 +158,16 @@ void USAcquisition::recordStarted()
 	this->getReconstructer()->selectData(USReconstructInputData()); // clear old data in reconstructeer
 
 	ToolPtr tool = this->getServices()->tracking()->getFirstProbe();
-	mCore->setWriteColor(this->getWriteColor());
+	std::vector<VideoSourcePtr> sources = this->getRecordingVideoSources(tool);
+	std::vector<vtkImageDataPtr> masks = getSectorMasks(tool, sources);
+	mCore->setWriteColor(this->getWriteColor(sources, masks));
+	mCore->setMinColorDifference(this->getMinColorDifference());
 	mCore->startRecord(mBase->getLatestSession(),
 										 tool,
 										 this->getServices()->tracking()->getReferenceTool(),
-										 this->getRecordingVideoSources(tool),
-										 this->getServices()->file());
+										 sources,
+										 this->getServices()->file(),
+										 masks);
 }
 
 /** Recordings are written into the session folder in the background, so they are completed before it is copied or deleted. */
@@ -231,12 +236,34 @@ std::vector<VideoSourcePtr> USAcquisition::getRecordingVideoSources(ToolPtr tool
 	return retval;
 }
 
-bool USAcquisition::getWriteColor()
+std::vector<vtkImageDataPtr> USAcquisition::getSectorMasks(ToolPtr tool, const std::vector<VideoSourcePtr>& sources)
+{
+	std::vector<vtkImageDataPtr> retval;
+	for (unsigned i = 0; i < sources.size(); ++i)
+	{
+		retval.push_back(USSavingRecorder::getSectorMask(tool, sources[i]));
+	}
+	return retval;
+}
+
+/** Colors, e.g. Doppler, inside the probe sector when the recording starts are saved, also with 8 bit acquisition data. A video without a probe sector is not checked. */
+bool USAcquisition::getWriteColor(const std::vector<VideoSourcePtr>& sources, const std::vector<vtkImageDataPtr>& masks)
 {
 	PropertyPtr angio = this->getReconstructer()->getParam("Angio data");
+	double colorDifference = this->getMinColorDifference();
 	bool writeColor = angio->getValueAsVariant().toBool()
 	        ||  !settings()->value("Ultrasound/8bitAcquisitionData").toBool();
+	for (unsigned i = 0; !writeColor && i < sources.size(); ++i)
+	{
+		writeColor = sources[i] && masks[i] && hasColorPixels(sources[i]->getVtkImageData(), colorDifference, masks[i]);
+	}
 	return writeColor;
+}
+
+double USAcquisition::getMinColorDifference()
+{
+	QVariant value = this->getReconstructer()->getParam("Angio color difference")->getValueAsVariant();
+	return value.isValid() ? value.toDouble() : cDefaultMinColorDifference;
 }
 
 }

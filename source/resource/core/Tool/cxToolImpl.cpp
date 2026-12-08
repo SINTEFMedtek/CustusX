@@ -83,16 +83,19 @@ void ToolImpl::setTooltipOffset(double val)
 int ToolImpl::calculateTrackingRate(const TimedTransformMap& history)
 {
 	int retval = 0;
-	size_t numberOfPositions = std::min<size_t>(history.size(), 10);
-	if (numberOfPositions >= 2)
+	int intervals = int(std::min<size_t>(history.size(), 10)) - 1;
+	if (intervals >= 1)
 	{
 		TimedTransformMap::const_reverse_iterator last = history.rbegin();
 		TimedTransformMap::const_reverse_iterator first = last;
-		std::advance(first, numberOfPositions - 1);
+		for (int i = 0; i < intervals; ++i)
+		{
+			++first;
+		}
 		double secondsPassed = (last->first - first->first) / 1000.0;
 		if (!similar(secondsPassed, 0))
 		{
-			retval = int((numberOfPositions - 1) / secondsPassed + 0.5);
+			retval = int(intervals / secondsPassed + 0.5);
 		}
 	}
 	return retval;

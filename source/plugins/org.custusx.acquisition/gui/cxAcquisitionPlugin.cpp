@@ -29,6 +29,7 @@ namespace cx
 {
 
 AcquisitionPlugin::AcquisitionPlugin(ctkPluginContext *context) :
+	mContext(context),
 	mUsReconstructionService(new UsReconstructionServiceProxy(context)),
 	mAcquisitionService(new AcquisitionServiceProxy(context))
 {
@@ -44,7 +45,7 @@ std::vector<GUIExtenderService::CategorizedWidget> AcquisitionPlugin::createWidg
 {
 	std::vector<CategorizedWidget> retval;
 
-	retval.push_back(GUIExtenderService::CategorizedWidget(new USAcqusitionWidget(mAcquisitionService, mServices, mUsReconstructionService, NULL), "Utility"));
+	retval.push_back(GUIExtenderService::CategorizedWidget(new USAcqusitionWidget(mAcquisitionService, mServices, mUsReconstructionService, NULL, mContext), "Utility"));
 
 	return retval;
 

@@ -108,6 +108,7 @@ protected:
 	void connectToConnectionEvents();
 	void connectToDeviceEvents();
 	static TransformStatus readTransformStatus(igtlioDevicePointer device);
+	static void addMetaData(vtkImageDataPtr image, igtlioDevicePointer device); ///< The metadata of the message as string arrays in the field data of the image, e.g. LabelName
 	void reportInvalidMetadata(QString devicename, QString invalidMetadata); ///< Once per device
 	ThreadResult processImage(ThreadResult result);
 	bool convertZeroesInsideSectorToOnes(ThreadResult &result, int threshold = 0, int newValue = 1);

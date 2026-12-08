@@ -20,6 +20,9 @@ For a description of the file format, see \ref org_custusx_resource_core_usacqui
 A correctly configured US probe is required to perform the acquisition. See \ref cx_us_probe_definition for more.<br>
 <span style="color:red">Note! This widget must be visible during active recording for image and tracking data to be stored.</span>
 
+Plugins of the US Reconstruction widget can add settings below the preset, e.g. a live preview of
+the reconstruction while recording.
+
 \addindex sound_speed_converter_widget
 Sound Speed Converter Widget {#org_custusx_acquisition_widgets_sound_speed_converter}
 ===========================================================

@@ -26,6 +26,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImageDataContainer.h"
 #include "cxVolumeHelpers.h"
 #include "cxLogger.h"
+#include "cxColorPixels.h"
 #include "cxFileManagerService.h"
 #include "cxImage.h"
 
@@ -226,7 +227,7 @@ USFrameDataPtr USFrameData::create(QString name, std::vector<vtkImageDataPtr> fr
 
 
 USFrameData::USFrameData() :
-		mCropbox(0,0,0,0,0,0), mPurgeInput(true), mKeepGrayscaleFrames(false)
+		mCropbox(0,0,0,0,0,0), mPurgeInput(true), mKeepGrayscaleFrames(false), mMinColorDifference(cDefaultMinColorDifference)
 {
 }
 
@@ -434,24 +435,9 @@ vtkImageDataPtr USFrameData::useAngio(vtkImageDataPtr inData, vtkImageDataPtr gr
 		{
 			for (int x=0; x<=maxX; x++)
 			{
-				//Look at 3 scalar components at the same time (RGB),
-				//if color is grayscale or close to grayscale: set to zero.
-
-				if (((*inPtr) == (*(inPtr + 1))) && ((*inPtr) == (*(inPtr + 2))))
+				if (!isColorPixel(inPtr[0], inPtr[1], inPtr[2], mMinColorDifference))
 				{
 					(*outPtr) = 0;
-				}
-				else
-				{
-					// strong check: look for near-gray values and remove them.
-					double r = inPtr[0];
-					double g = inPtr[1];
-					double b = inPtr[2];
-					int metric = (fabs(r-g) + fabs(r-b) + fabs(g-b)) / 3; // average absolute diff must be less than or equal to this
-//					std::cout << QString("  %1,%2,%3 \t %4, %5 -- %6").arg(int(inPtr[0])).arg(int(inPtr[1])).arg(int(inPtr[2])).arg(idxR).arg(idxY).arg(metric) << std::endl;
-					if (metric <= 3)
-						(*outPtr) = 0;
-
 				}
 				//Assume the outVolume is treated with the luminance filter first
 				outPtr++;
@@ -470,12 +456,27 @@ void USFrameData::setPurgeInputDataAfterInitialize(bool value)
 	mPurgeInput = value;
 }
 
+void USFrameData::setMinColorDifference(double ratio)
+{
+	mMinColorDifference = ratio;
+}
+
 void USFrameData::setKeepGrayscaleFrames(bool keep)
 {
 	mKeepGrayscaleFrames = keep;
 }
 
-std::vector<std::vector<vtkImageDataPtr> > USFrameData::initializeFrames(std::vector<bool> angio)
+/** The frame from the color frame filter, or the frame itself without a filter or colors, or if the result does not match. */
+vtkImageDataPtr USFrameData::filterColorFrame(vtkImageDataPtr frame, ColorFrameFilter filter)
+{
+	bool color = frame && frame->GetNumberOfScalarComponents() >= 3;
+	vtkImageDataPtr filtered = filter && color ? filter(frame) : frame;
+	bool matches = filtered && Eigen::Array3i(filtered->GetDimensions()).isApprox(Eigen::Array3i(frame->GetDimensions()))
+			&& filtered->GetNumberOfScalarComponents() == frame->GetNumberOfScalarComponents() && filtered->GetScalarType() == frame->GetScalarType();
+	return matches ? filtered : frame;
+}
+
+std::vector<std::vector<vtkImageDataPtr> > USFrameData::initializeFrames(std::vector<bool> angio, ColorFrameFilter colorFilter)
 {
 
 	std::vector<std::vector<vtkImageDataPtr> > raw(angio.size());
@@ -510,13 +511,14 @@ std::vector<std::vector<vtkImageDataPtr> > USFrameData::initializeFrames(std::ve
 		{
 			mGrayscaleFrames[mReducedToFull[i]] = grayFrame;
 		}
+		vtkImageDataPtr colorFrame = anyAngio ? filterColorFrame(current, colorFilter) : current;
 
 		for (unsigned j=0; j<angio.size(); ++j)
 		{
 
 			if (angio[j])
 			{
-				vtkImageDataPtr angioFrame = this->useAngio(current, grayFrame, i);
+				vtkImageDataPtr angioFrame = this->useAngio(colorFrame, grayFrame, i);
 				raw[j][i] = angioFrame;
 			}
 			else

@@ -8,6 +8,7 @@ if(BUILD_TESTING)
         cxtestUSReconstructionFileFixture.cpp
         cxtestCatchUSReconstructionFile.cpp
         cxtestUSReconstructInputDataAlgorithms.cpp
+        cxtestColorPixels.cpp
     )
 
     qt5_wrap_cpp(CXTEST_SOURCES_TO_MOC ${CXTEST_SOURCES_TO_MOC})

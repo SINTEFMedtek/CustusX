@@ -24,6 +24,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxTypeConversions.h"
 #include "cxLogger.h"
+#include "cxColorPixels.h"
 #include "cxSettings.h"
 #include "cxXmlOptionItem.h"
 #include "cxImageDataContainer.h"
@@ -32,7 +33,12 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 namespace cx
 {
 
-VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor) :
+namespace
+{
+const int kColorCheckInterval = 30; ///< Frames between the checks for colors in a grayscale recording
+}
+
+VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFolder, QString prefix, bool compressed, bool writeColor, double minColorDifference, vtkImageDataPtr colorMask) :
 	QThread(parent),
 	mSaveFolder(saveFolder),
 	mPrefix(prefix),
@@ -42,7 +48,11 @@ VideoRecorderSaveThread::VideoRecorderSaveThread(QObject* parent, QString saveFo
 	mCancel(false),
 	mTimestampsFile(saveFolder+"/"+prefix+".fts"),
 	mCompressed(compressed),
-	mWriteColor(writeColor)
+	mWriteColor(writeColor),
+	mWarnedColor(false),
+	mWrittenFrames(0),
+	mMinColorDifference(minColorDifference),
+	mColorMask(colorMask)
 {
 	this->setObjectName("org.custusx.resource.videorecordersave"); // becomes the thread name
 }
@@ -113,12 +123,21 @@ void VideoRecorderSaveThread::write(VideoRecorderSaveThread::DataType data)
 	// convert to 8 bit data if applicable.
 	if (!mWriteColor && data.mImage->GetNumberOfScalarComponents()>2)
 	{
+		bool check = !mWarnedColor && mColorMask && mWrittenFrames % kColorCheckInterval == 0;
+		if (check && hasColorPixels(data.mImage, mMinColorDifference, mColorMask))
+		{
+			mWarnedColor = true;
+			reportWarning(QString("%1: the video got colors, e.g. Doppler, after the recording started, and this recording is saved as grayscale. "
+								  "Start the recording with the colors on, or turn on Angio data or 24 bit acquisition data, to save them").arg(mPrefix));
+		}
 		  vtkSmartPointer<vtkImageLuminance> luminance = vtkSmartPointer<vtkImageLuminance>::New();
 		  luminance->SetInputData(data.mImage);
 		  luminance->Update();
 		  data.mImage = luminance->GetOutput();
 //		  data.mImage->Update();
 	}
+
+	++mWrittenFrames;
 
 	// write image
 	vtkMetaImageWriterPtr writer = vtkMetaImageWriterPtr::New();
@@ -175,7 +194,8 @@ void VideoRecorderSaveThread::run()
 //---------------------------------------------------------
 
 
-SavingVideoRecorder::SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice) :
+SavingVideoRecorder::SavingVideoRecorder(VideoSourcePtr source, QString saveFolder, QString prefix, bool compressed, bool writeColor, FileManagerServicePtr filemanagerservice,
+										 double minColorDifference, vtkImageDataPtr colorMask) :
 //	mLastPurgedImageIndex(-1),
 	mSource(source)
 {
@@ -184,7 +204,7 @@ SavingVideoRecorder::SavingVideoRecorder(VideoSourcePtr source, QString saveFold
 
 	mPrefix = prefix;
 	mSaveFolder = saveFolder;
-	mSaveThread.reset(new VideoRecorderSaveThread(NULL, saveFolder, prefix, compressed, writeColor));
+	mSaveThread.reset(new VideoRecorderSaveThread(NULL, saveFolder, prefix, compressed, writeColor, minColorDifference, colorMask));
 	mSaveThread->start();
 }
 

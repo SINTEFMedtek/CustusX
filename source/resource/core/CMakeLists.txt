@@ -231,6 +231,7 @@ cx_add_class(cxResource_SOURCE
 
   algorithms/cxBinaryThinning3D
   algorithms/cxImageAlgorithms
+  algorithms/cxMeshParts
   algorithms/cxTimedAlgorithm
   algorithms/cxBackgroundTasks
   algorithms/cxThreadedTimedAlgorithm
@@ -258,6 +259,7 @@ cx_add_class(cxResource_SOURCE
 
   usReconstructionTypes/cxUsReconstructionFileMaker
   usReconstructionTypes/cxUsReconstructionFileReader
+  usReconstructionTypes/cxColorPixels
   usReconstructionTypes/cxUSFrameData
   usReconstructionTypes/cxUSReconstructInputData
   usReconstructionTypes/cxUSReconstructInputDataAlgoritms

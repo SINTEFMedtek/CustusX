@@ -20,6 +20,7 @@ if(BUILD_TESTING)
         cxtestImageParameters.cpp
         cxtestCatchImageAlgorithms.cpp
         cxtestBinaryThinning3D.cpp
+        cxtestMeshParts.cpp
         cxtestCatchProcessWrapper.cpp
         cxtestProcessWrapperFixture.h
         cxtestProcessWrapperFixture.cpp
