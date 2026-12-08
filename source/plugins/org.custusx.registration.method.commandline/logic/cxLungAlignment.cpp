@@ -29,12 +29,11 @@ int getStride(double spacing)
 LungAlignment::Profile LungAlignment::createProfile(vtkImageDataPtr data, Transform3D rMd)
 {
 	Profile retval;
-	int dims[3];
-	data->GetDimensions(dims);
+	int* extent = data->GetExtent();
 	double* spacing = data->GetSpacing();
 	int strideZ = std::max(1, int(std::floor(mStep / spacing[2])));
 	double huShift = (data->GetScalarTypeMin() >= 0) ? -1024 : 0;
-	for (int k = 0; k < dims[2]; k += strideZ)
+	for (int k = extent[4]; k <= extent[5]; k += strideZ)
 	{
 		addSlice(data, rMd, k, getStride(spacing[0]), getStride(spacing[1]), huShift, &retval);
 	}
@@ -51,6 +50,7 @@ void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int s
 {
 	int dims[3];
 	data->GetDimensions(dims);
+	int* extent = data->GetExtent();
 	double* spacing = data->GetSpacing();
 	double* origin = data->GetOrigin();
 	int nx = (dims[0] + strideX - 1) / strideX;
@@ -61,7 +61,7 @@ void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int s
 	{
 		for (int x = 0; x < nx; ++x)
 		{
-			double value = data->GetScalarComponentAsDouble(x * strideX, y * strideY, k, 0) + huShift;
+			double value = data->GetScalarComponentAsDouble(extent[0] + x * strideX, extent[2] + y * strideY, k, 0) + huShift;
 			values[y * nx + x] = value;
 			if (value > mLungMax)
 			{
@@ -72,7 +72,7 @@ void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int s
 			}
 		}
 	}
-	Vector3D center_d(origin[0] + spacing[0] * (dims[0] - 1) / 2, origin[1] + spacing[1] * (dims[1] - 1) / 2, origin[2] + spacing[2] * k);
+	Vector3D center_d(origin[0] + spacing[0] * (extent[0] + extent[1]) / 2, origin[1] + spacing[1] * (extent[2] + extent[3]) / 2, origin[2] + spacing[2] * k);
 	Bin& bin = (*profile)[int(std::floor(rMd.coord(center_d)[2] / mStep))];
 	bin.slices += (bin.lastSlice == k) ? 0 : 1;
 	bin.lastSlice = k;
@@ -84,7 +84,7 @@ void LungAlignment::addSlice(vtkImageDataPtr data, Transform3D rMd, int k, int s
 			bool inside = (x > rowFirst[y]) && (x < rowLast[y]) && (y > columnFirst[x]) && (y < columnLast[x]);
 			if (inside && (value > mLungMin) && (value < mLungMax))
 			{
-				Vector3D position_d(origin[0] + spacing[0] * x * strideX, origin[1] + spacing[1] * y * strideY, origin[2] + spacing[2] * k);
+				Vector3D position_d(origin[0] + spacing[0] * (extent[0] + x * strideX), origin[1] + spacing[1] * (extent[2] + y * strideY), origin[2] + spacing[2] * k);
 				bin.lungSamples += 1;
 				bin.lungSum_r += rMd.coord(position_d);
 			}

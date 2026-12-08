@@ -174,12 +174,21 @@ void ElastixManager::setParent(ImagePtr image, QString parentSpace)
 bool ElastixManager::isDescendant(DataPtr data, DataPtr ancestor)
 {
 	std::map<QString, DataPtr> all = mServices->patient()->getDatas();
-	QString uid = data ? data->getUid() : QString();
-	bool retval = false;
-	for (unsigned step = 0; ancestor && (step <= all.size()) && all.count(uid) && !retval; ++step)
+	std::map<QString, QString> parents;
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
 	{
-		retval = (uid == ancestor->getUid());
-		uid = all[uid]->getParentSpace();
+		parents[iter->first] = iter->second->getParentSpace();
+	}
+	return isDescendant(parents, data ? data->getUid() : QString(), ancestor ? ancestor->getUid() : QString());
+}
+
+bool ElastixManager::isDescendant(const std::map<QString, QString>& parents, QString uid, QString ancestor)
+{
+	bool retval = false;
+	for (unsigned step = 0; !ancestor.isEmpty() && (step <= parents.size()) && parents.count(uid) && !retval; ++step)
+	{
+		retval = (uid == ancestor);
+		uid = parents.at(uid);
 	}
 	return retval;
 }

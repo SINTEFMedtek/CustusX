@@ -20,6 +20,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QVBoxLayout>
 #include <QUrl>
 #include "cxImportWidget.h"
+#include "cxDICOMReader.h"
 #include "cxImportDataTypeWidget.h"
 #include "cxImportPreview.h"
 #include <QKeyEvent>
@@ -767,13 +768,15 @@ TEST_CASE("ImportWidget: the Fraxinus dialog shows the DICOM series while they a
 	int rowsWhileLoading = -1;
 	int rowsAfterLoading = -1;
 	int columns = -1;
+	int lists = -1;
+	int expectedColumns = 0;
 	bool wasLoading = false;
 	QTimer timer;
 	QObject::connect(&timer, &QTimer::timeout, [&]()
 	{
 		cx::SimpleImportDataDialog* dialog = importWidget->findChild<cx::SimpleImportDataDialog*>();
 		QTableWidget* table = dialog ? dialog->findChild<QTableWidget*>() : nullptr;
-		if (dialog && table)
+		if (dialog && table && dialog->isVisible())
 		{
 			wasLoading = wasLoading || dialog->isLoading();
 			rowsWhileLoading = dialog->isLoading() ? table->rowCount() : rowsWhileLoading;
@@ -781,6 +784,10 @@ TEST_CASE("ImportWidget: the Fraxinus dialog shows the DICOM series while they a
 			{
 				rowsAfterLoading = table->rowCount();
 				columns = table->columnCount();
+				QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
+				lists = stack->count();
+				cx::ImportDataTypeWidget* widget = qobject_cast<cx::ImportDataTypeWidget*>(stack->widget(0));
+				expectedColumns = widget ? widget->mCheckBoxPETCTColumn + 3 : 0;
 				dialog->reject();
 			}
 		}
@@ -791,13 +798,10 @@ TEST_CASE("ImportWidget: the Fraxinus dialog shows the DICOM series while they a
 
 	CHECK(wasLoading);
 	CHECK(rowsAfterLoading == 2);
-	QStackedWidget* stack = importWidget->findChild<QStackedWidget*>();
-	REQUIRE(stack->count() == 1);
-	cx::ImportDataTypeWidget* widget = qobject_cast<cx::ImportDataTypeWidget*>(stack->widget(0));
-	REQUIRE(widget);
-	CHECK(columns == widget->mCheckBoxPETCTColumn + 3);
-	CHECK(widget->getDataSelectedForImport().empty());
+	CHECK(lists == 1);
+	CHECK(columns == expectedColumns);
 	CHECK_FALSE(importWidget->isLoading());
+	CHECK(importWidget->getImportListCount() == 0);
 }
 
 TEST_CASE("SimpleImportDataDialog: sorting by a heading keeps the marks with their series", "[unit][org.custusx.core.filemanager]")
@@ -1025,4 +1029,53 @@ TEST_CASE("ImportWidget: removing an import list tells it", "[integration][org.c
 	remove->click();
 	CHECK(removed == 2);
 	CHECK(importWidget->getImportListCount() == 0);
+}
+
+TEST_CASE("ImportWidget: cancelling the Fraxinus dialog removes its list, and a following import imports only the other lists", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	cx::FileManagerServicePtr fileManager = cx::FileManagerServiceProxy::create(fixture.mContext);
+	std::unique_ptr<cx::ImportWidget> importWidget(new cx::ImportWidget(fileManager, fixture.mServices));
+	QString folder = cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import";
+	importWidget->addFiles(QStringList() << cx::DataLocations::getTestDataPath() + "/testing/default_volume/Default.mhd");
+	REQUIRE(importWidget->getImportListCount() == 1);
+	QWidget* other = importWidget->getImportLists()[0];
+
+	QTimer cancel;
+	QObject::connect(&cancel, &QTimer::timeout, [&]()
+	{
+		cx::SimpleImportDataDialog* dialog = importWidget->findChild<cx::SimpleImportDataDialog*>();
+		if (dialog && dialog->isVisible())
+		{
+			dialog->reject();
+		}
+	});
+	cancel.start(1);
+	importWidget->readDicomWithDialog(QStringList() << folder, cx::imCT, cx::istTHORAX_CT);
+	cancel.stop();
+	CHECK_FALSE(importWidget->isLoading());
+	CHECK(importWidget->getImportLists() == (QList<QWidget*>() << other));
+
+	int finished = 0;
+	QObject::connect(importWidget.get(), &cx::ImportWidget::finishedImporting, [&finished]() { ++finished; });
+	std::map<QString, cx::DataPtr> before = fixture.mServices->patient()->getDatas();
+	QMetaObject::invokeMethod(importWidget.get(), "importButtonClicked");
+	CHECK(finished == 1);
+	CHECK(fixture.mServices->patient()->getDatas().size() == before.size() + 1);
+}
+
+TEST_CASE("DICOMReader: a cancelled reading is reported", "[integration][org.custusx.core.filemanager]")
+{
+	cxtest::SessionStorageTestFixture fixture;
+	fixture.createSessions();
+	fixture.loadSession1();
+	QString folder = cx::DataLocations::getTestDataPath() + "/testing/Dicom_series_import";
+	cx::DICOMReader reader(fixture.mServices->patient(), false);
+	reader.startReadingSeries(folder, [](QString, int, int) { return true; });
+	CHECK_FALSE(reader.wasReadingCancelled());
+	reader.startReadingSeries(folder, [](QString, int, int) { return false; });
+	CHECK(reader.wasReadingCancelled());
+	reader.finishReadingSeries();
 }

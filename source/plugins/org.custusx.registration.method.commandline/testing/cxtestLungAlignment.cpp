@@ -12,6 +12,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <random>
 #include <cmath>
 #include <vtkImageData.h>
+#include <vtkPointData.h>
 #include "cxLungAlignment.h"
 #include "cxTypeConversions.h"
 #include "vtkForwardDeclarations.h"
@@ -88,6 +89,20 @@ vtkImageDataPtr createChest(const Chest& chest)
 	}
 	return retval;
 }
+
+vtkImageDataPtr shiftExtent(vtkImageDataPtr data, int offset)
+{
+	int extent[6];
+	data->GetExtent(extent);
+	double* spacing = data->GetSpacing();
+	double* origin = data->GetOrigin();
+	vtkImageDataPtr retval = vtkImageDataPtr::New();
+	retval->SetExtent(extent[0] + offset, extent[1] + offset, extent[2] + offset, extent[3] + offset, extent[4] + offset, extent[5] + offset);
+	retval->SetSpacing(spacing);
+	retval->SetOrigin(origin[0] - offset * spacing[0], origin[1] - offset * spacing[1], origin[2] - offset * spacing[2]);
+	retval->GetPointData()->SetScalars(data->GetPointData()->GetScalars());
+	return retval;
+}
 }
 
 TEST_CASE("LungAlignment: the lungs of a thorax CT are found in a whole-body CT with a shifted table position", "[unit][org.custusx.registration.method.commandline]")
@@ -156,4 +171,22 @@ TEST_CASE("LungAlignment: no translation is found without lungs", "[unit][org.cu
 	abdomen.hasLungs = false;
 	cx::Vector3D translation(0, 0, 0);
 	CHECK_FALSE(cx::LungAlignment::findTranslation(createChest(thorax), cx::Transform3D::Identity(), createChest(abdomen), cx::Transform3D::Identity(), &translation));
+}
+
+TEST_CASE("LungAlignment: the lungs are found also in a volume whose extent doesn't start at 0", "[unit][org.custusx.registration.method.commandline]")
+{
+	Chest thorax;
+	Chest wholeBody;
+	wholeBody.size = cx::Vector3D(500, 360, 1500);
+	wholeBody.spacing = cx::Vector3D(4, 4, 5);
+	wholeBody.lungs_d = cx::Vector3D(250, 180, 1150);
+	cx::Transform3D wholeBody_rMd = cx::createTransformTranslate(cx::Vector3D(15, -10, -620));
+	vtkImageDataPtr shifted = shiftExtent(createChest(wholeBody), 20);
+	REQUIRE(shifted->GetExtent()[0] == 20);
+
+	cx::Vector3D translation(0, 0, 0);
+	REQUIRE(cx::LungAlignment::findTranslation(createChest(thorax), cx::Transform3D::Identity(), shifted, wholeBody_rMd, &translation));
+	cx::Vector3D expected = wholeBody_rMd.coord(wholeBody.lungs_d) - thorax.lungs_d;
+	INFO("Found " + qstring_cast(translation).toStdString() + ", expected " + qstring_cast(expected).toStdString());
+	CHECK((translation - expected).norm() < 25);
 }

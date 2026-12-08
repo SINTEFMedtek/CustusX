@@ -294,7 +294,11 @@ std::vector<ImagePtr> DICOMReader::importSeries(QString fileName, bool readBestS
 {
 	QStringList seriesUids = this->startReadingSeries(fileName);
 	std::vector<ImagePtr> retval;
-	if(readBestSeries)
+	if (this->wasReadingCancelled())
+	{
+		report("The DICOM import was cancelled");
+	}
+	else if(readBestSeries)
 	{
 		retval = importBestSeries(mSeriesDatabase);
 	}
@@ -304,6 +308,11 @@ std::vector<ImagePtr> DICOMReader::importSeries(QString fileName, bool readBestS
 	}
 	this->finishReadingSeries();
 	return retval;
+}
+
+bool DICOMReader::wasReadingCancelled() const
+{
+	return mReadingCancelled;
 }
 
 QStringList DICOMReader::startReadingSeries(QString fileName, ProgressCallback progress)
@@ -322,6 +331,14 @@ QStringList DICOMReader::startReadingSeries(QString fileName, ProgressCallback p
 			return !dialog->wasCanceled();
 		};
 	}
+	mReadingCancelled = false;
+	ProgressCallback callerProgress = progress;
+	progress = [this, callerProgress](QString text, int value, int maximum)
+	{
+		bool proceed = callerProgress(text, value, maximum);
+		mReadingCancelled = mReadingCancelled || !proceed;
+		return proceed;
+	};
 
 	this->finishReadingSeries();
 	this->stopQtMessages(true);
@@ -347,6 +364,7 @@ QStringList DICOMReader::startReadingSeries(QString fileName, ProgressCallback p
 	}
 
 	QStringList retval = this->getAllDICOMSeries(mSeriesDatabase);
+	progress(QString("Found %1 DICOM series").arg(retval.size()), dicomFolders.size(), std::max(1, int(dicomFolders.size())));
 	mSeriesCount = retval.size();
 	mReadSeriesCount = 0;
 	this->stopQtMessages(false);

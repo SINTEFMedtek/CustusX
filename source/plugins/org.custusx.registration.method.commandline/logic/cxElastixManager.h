@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <QObject>
 #include <memory>
+#include <map>
 #include "cxForwardDeclarations.h"
 #include "cxXmlOptionItem.h"
 #include "cxBoolProperty.h"
@@ -52,6 +53,7 @@ public:
 	ElastixParametersPtr getParameters() { return mParameters; }
 
 	void execute();
+	static bool isDescendant(const std::map<QString, QString>& parents, QString uid, QString ancestor); ///< uid is ancestor or below it. parents: uid to parent
 	ImagePtr getLastNonlinearImage() const { return mLastNonLonearImage; }
 signals:
 	void elastixChanged();

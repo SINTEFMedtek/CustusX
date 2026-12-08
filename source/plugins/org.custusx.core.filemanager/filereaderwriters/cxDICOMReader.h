@@ -60,6 +60,7 @@ public:
 
 	typedef std::function<bool(QString text, int value, int maximum)> ProgressCallback; ///< Returns false to cancel
 	QStringList startReadingSeries(QString fileName, ProgressCallback progress = ProgressCallback()); ///< Finds the DICOM files and returns the uids of their series. Shows a progress dialog without a callback
+	bool wasReadingCancelled() const; ///< The last startReadingSeries() was cancelled
 	ImagePtr readSeries(QString seriesUid, std::function<void()> fileCallback = std::function<void()>());
 	void finishReadingSeries(); ///< Logs a summary and deletes the temporary DICOM database
 
@@ -90,6 +91,7 @@ protected:
 	std::vector<std::shared_ptr<QLockFile> > mDatabaseLocks;
 	int mSeriesCount = 0;
 	int mReadSeriesCount = 0;
+	bool mReadingCancelled = false;
 };
 
 } //cx

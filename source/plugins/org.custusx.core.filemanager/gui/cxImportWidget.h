@@ -134,6 +134,9 @@ private:
 
 	bool tryAutoAssignModalitiesForCT(ImportDataTypeWidget* widget);
 	void startDicomWithDialog(QStringList folders, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, ImportProfile profile);
+	void stopDicomWithDialog(QPointer<ImportDataTypeWidget> list); ///< Waits until the reading has stopped, and removes the dialog's list
+	void removeImportList(int index); ///< The list of one file or folder
+	QStringList selectFiles(bool fromUSB); ///< From the USB sticks or a file dialog. None while DICOM is read
 	void startLiverFolders(QStringList folders, bool importWhenRead);
 	void addLiverFiles(bool fromUSB, bool importWhenRead);
 	QString getPatientCtPetText() const;

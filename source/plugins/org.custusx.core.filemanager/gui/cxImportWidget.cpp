@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxImportWidget.h"
+#include <QEventLoop>
 #include "cxBackgroundTasks.h"
 
 #include <set>
@@ -505,13 +506,7 @@ int ImportWidget::insertDataIntoTable(QString fullfilename, std::vector<DataPtr>
 
 void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, ImportProfile profile)
 {
-	QStringList filenames;
-	if(this->isReadingDicom())
-		filenames.clear();
-	else if(fromUSB)
-		filenames = this->getUSBPathsOrWarn();
-	else
-		filenames = this->openFileBrowserForSelectingFiles();
+	QStringList filenames = this->selectFiles(fromUSB);
 
 	if(this->areAllDicom(filenames))
 	{
@@ -532,6 +527,16 @@ void ImportWidget::addFilesForImportWithDialogTriggerend(IMAGE_MODALITY modality
 			}
 		}
 	}
+}
+
+QStringList ImportWidget::selectFiles(bool fromUSB)
+{
+	QStringList retval;
+	if (!this->isReadingDicom())
+	{
+		retval = fromUSB ? this->getUSBPathsOrWarn() : this->openFileBrowserForSelectingFiles();
+	}
+	return retval;
 }
 
 bool ImportWidget::areAllDicom(QStringList filenames) const
@@ -593,18 +598,31 @@ void ImportWidget::startDicomWithDialog(QStringList folders, IMAGE_MODALITY moda
 			this->startNextDicomFolder(false);
 		}
 	});
-	dialog->exec();
+	QPointer<ImportDataTypeWidget> list(widget);
+	if (dialog->exec() == QDialog::Rejected)
+	{
+		this->stopDicomWithDialog(list);
+	}
+}
+
+void ImportWidget::stopDicomWithDialog(QPointer<ImportDataTypeWidget> list)
+{
+	QPointer<ImportWidget> self(this);
+	if (this->isLoading())
+	{
+		QEventLoop loop;
+		connect(this, &ImportWidget::loadingFinished, &loop, &QEventLoop::quit);
+		loop.exec();
+	}
+	if (self && list)
+	{
+		this->removeImportList(mStackedWidget->indexOf(list));
+	}
 }
 
 void ImportWidget::addLiverFiles(bool fromUSB, bool importWhenRead)
 {
-	QStringList filenames;
-	if(this->isReadingDicom())
-		filenames.clear();
-	else if(fromUSB)
-		filenames = this->getUSBPathsOrWarn();
-	else
-		filenames = this->openFileBrowserForSelectingFiles();
+	QStringList filenames = this->selectFiles(fromUSB);
 
 	if(this->areAllDicom(filenames))
 	{
@@ -738,13 +756,7 @@ bool ImportWidget::shouldWarnNoDICOMFound(bool fromUSB, bool addedDICOM)
 
 ImportDataTypeWidget* ImportWidget::addMoreFilesButtonClicked(IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype, bool fromUSB, bool dicomInBackground, bool oneList)
 {
-	QStringList filenames;
-	if(this->isReadingDicom())
-		filenames.clear();
-	else if(fromUSB)
-		filenames = this->getUSBPathsOrWarn();
-	else
-		filenames = this->openFileBrowserForSelectingFiles();
+	QStringList filenames = this->selectFiles(fromUSB);
 
 	ImportDataTypeWidget *widget = NULL;
 	if(!filenames.empty())
@@ -1271,8 +1283,12 @@ void ImportWidget::removeWidget(QWidget *widget)
 void ImportWidget::removeRowFromTableAndRemoveFilenameFromImportList()
 {
 	QPushButton *button = qobject_cast<QPushButton*>(QObject::sender());
-	int rowindex = ImportDataTypeWidget::findRowIndexContainingButton(button, mTableWidget);
-	if(rowindex != -1)
+	this->removeImportList(ImportDataTypeWidget::findRowIndexContainingButton(button, mTableWidget));
+}
+
+void ImportWidget::removeImportList(int rowindex)
+{
+	if((rowindex >= 0) && (rowindex < mStackedWidget->count()))
 	{
 		int filenamecolumn = 2;
 		mFileNames.removeAll(mTableWidget->item(rowindex, filenamecolumn)->data(Qt::ToolTipRole).toString());
@@ -1371,9 +1387,13 @@ QStringList ImportWidget::removeDirIfSubdirIsIncluded(QStringList importFiles)
 	for(int i = 0; i < importFiles.size(); ++i)
 	{
 		if(!QFileInfo(importFiles[i]).isDir())
+		{
 			retval << importFiles[i];//Insert all files
+		}
 		else
+		{
 			allDirs << importFiles[i];
+		}
 	}
 
 	QStringList removeDirs;
@@ -1383,7 +1403,9 @@ QStringList ImportWidget::removeDirIfSubdirIsIncluded(QStringList importFiles)
 		{
 			QString dir = QDir::cleanPath(allDirs[j]);
 			if(QDir::cleanPath(importFiles[i]).startsWith(dir.endsWith("/") ? dir : dir + "/") && (QDir::cleanPath(importFiles[i]) != dir))
+			{
 				removeDirs << allDirs[j];
+			}
 		}
 	}
 	for(int i = 0; i < allDirs.size(); ++i)
@@ -1392,10 +1414,14 @@ QStringList ImportWidget::removeDirIfSubdirIsIncluded(QStringList importFiles)
 		for(int j  = 0; j < removeDirs.size(); ++j)
 		{
 			if(allDirs[i] == removeDirs[j])
+			{
 				addDir = false;
+			}
 		}
 		if(addDir)
+		{
 			retval << allDirs[i];
+		}
 	}
 	return retval;
 }
