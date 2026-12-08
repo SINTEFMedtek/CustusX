@@ -361,7 +361,7 @@ void NetworkHandler::resendProbedefinition()
 	}
 }
 
-/** Replaces the field data of the image, which is reused by the next message. */
+/** Replaces the field data of the image with the metadata of the message. */
 void NetworkHandler::addMetaData(vtkImageDataPtr image, igtlioDevicePointer device)
 {
 	if (image)
