@@ -28,6 +28,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxtestReceiver.h"
 
 #include "cxLogger.h"
+#include "cxReporter.h"
+#include "cxMessageListener.h"
 #include "cxImage.h"
 #include "cxTransform3D.h"
 #include "cxtestQueuedSignalListener.h"
@@ -412,6 +414,24 @@ bool processEventsUntil(std::function<bool()> condition, int timeout_ms)
 	return condition();
 }
 
+/** Imports the connector's events, including ConnectedEvent, without processing Qt events. */
+void handleConnectorEventsUntilConnected(igtlioLogicPointer logic, cx::NetworkHandlerPtr networkHandler)
+{
+	QElapsedTimer timer;
+	timer.start();
+	while (!networkHandler->isConnected() && (timer.elapsed() < 5000))
+	{
+		logic->PeriodicProcess();
+		QThread::msleep(10);
+	}
+	timer.restart();
+	while (timer.elapsed() < 200) // ConnectedEvent is queued just after the state changes
+	{
+		logic->PeriodicProcess();
+		QThread::msleep(10);
+	}
+}
+
 struct SignalCounts
 {
 	int connected = 0;
@@ -467,6 +487,32 @@ TEST_CASE("NetworkHandler: a connection to another server replaces the attempt",
 	CHECK(logic->GetNumberOfConnectors() == 0);
 }
 
+TEST_CASE("NetworkHandler: a user that asks for another server shares the connection with a warning", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+{
+	cx::Reporter::initialize();
+	{
+		cx::MessageListenerPtr listener = cx::MessageListener::createWithQueue();
+		TcpServer server;
+		ClosedPort otherServer;
+		igtlioLogicPointer logic = igtlioLogicPointer::New();
+		cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+		SignalCounts counts;
+		countSignals(networkHandler, counts);
+
+		networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
+		REQUIRE(processEventsUntil([&]() { server.acceptClients(); return counts.connected > 0; }, 5000));
+		networkHandler->acquireConnection("video", "127.0.0.1", otherServer.port());
+		CHECK(networkHandler->isConnected());
+		CHECK(logic->GetNumberOfConnectors() == 1);
+		QString warning = QString("video uses the connection to 127.0.0.1:%1, not 127.0.0.1:%2").arg(server.port()).arg(otherServer.port());
+		CHECK(processEventsUntil([&]() { return listener->containsText(warning); }, 1000));
+
+		networkHandler->releaseConnection("video");
+		networkHandler->releaseConnection("tracking");
+	}
+	cx::Reporter::shutdown();
+}
+
 TEST_CASE("NetworkHandler: connected() is emitted when the server answers, after OpenIGTLinkIO has handled its events", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
 {
 	TcpServer server;
@@ -476,13 +522,7 @@ TEST_CASE("NetworkHandler: connected() is emitted when the server answers, after
 	countSignals(networkHandler, counts);
 
 	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
-	QElapsedTimer timer;
-	timer.start();
-	while (timer.elapsed() < 1000)
-	{
-		logic->PeriodicProcess(); // imports ConnectedEvent, without Qt events
-		QThread::msleep(10);
-	}
+	handleConnectorEventsUntilConnected(logic, networkHandler);
 	REQUIRE(networkHandler->isConnected());
 	CHECK(counts.connected == 0);
 	CHECK(processEventsUntil([&]() { return counts.connected > 0; }, 1000));
@@ -523,13 +563,7 @@ TEST_CASE("NetworkHandler: a connect is not reported when the connection is rele
 	countSignals(networkHandler, counts);
 
 	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
-	QElapsedTimer timer;
-	timer.start();
-	while (timer.elapsed() < 1000)
-	{
-		logic->PeriodicProcess();
-		QThread::msleep(10);
-	}
+	handleConnectorEventsUntilConnected(logic, networkHandler);
 	REQUIRE(networkHandler->isConnected());
 	networkHandler->releaseConnection("tracking");
 	processEventsUntil([]() { return false; }, 100);

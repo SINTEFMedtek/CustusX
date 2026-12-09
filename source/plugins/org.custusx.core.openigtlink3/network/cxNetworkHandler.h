@@ -124,7 +124,9 @@ protected:
 	void emitQueued(void (NetworkHandler::*signal)(), vtkObject* connectedConnector = NULL); ///< Not while OpenIGTLinkIO invokes its events, as a slot may stop the connector
 	void connectorConnected(vtkObject* connector);
 	void connectorDisconnected(vtkObject* connector, bool stopped);
+	bool isOtherServer(QString serverHost, int serverPort) const; ///< Than the server of the last connection attempt
 	void warnIfReplacingConnection(QString user, QString serverHost, int serverPort);
+	void warnIfSharingConnectionToOtherServer(QString user, QString serverHost, int serverPort); ///< Once per user and connection attempt
 	void warnIfNoServerAnswers(int attempt);
 	void saveThreadResult(ThreadResult &threadResult);
 	void reportDroppedImage(const QString& deviceName); ///< Once per connection
@@ -138,6 +140,7 @@ protected:
 	QString mServerHost;
 	int mServerPort = -1;
 	int mConnectionAttempt = 0;
+	QSet<QString> mSharedConnectionReported;
 	const int mNoServerWarningDelay_ms = 5000;
 	QMap<vtkObject*, bool> mConnectorIsConnected; ///< The connectors that have connected since they were started
 	QTimer *mTimer;

@@ -106,7 +106,27 @@ void NetworkHandler::acquireConnection(QString user, QString serverHost, int ser
 		// Without waiting: the connector keeps trying in its own thread, and connected() is emitted when it succeeds
 		this->requestConnectToServer(serverHost.toStdString(), serverPort, IGTLIO_ASYNCHRONOUS);
 		int attempt = ++mConnectionAttempt;
+		mSharedConnectionReported.clear();
 		QTimer::singleShot(mNoServerWarningDelay_ms, this, [this, attempt]() { this->warnIfNoServerAnswers(attempt); });
+	}
+	else
+	{
+		this->warnIfSharingConnectionToOtherServer(user, serverHost, serverPort);
+	}
+}
+
+bool NetworkHandler::isOtherServer(QString serverHost, int serverPort) const
+{
+	return (serverHost != mServerHost) || (serverPort != mServerPort);
+}
+
+void NetworkHandler::warnIfSharingConnectionToOtherServer(QString user, QString serverHost, int serverPort)
+{
+	if (mSession && this->isOtherServer(serverHost, serverPort) && !mSharedConnectionReported.contains(user))
+	{
+		CX_LOG_WARNING() << QString("NetworkHandler: %1 uses the connection to %2:%3, not %4:%5 from its settings")
+							.arg(user).arg(mServerHost).arg(mServerPort).arg(serverHost).arg(serverPort);
+		mSharedConnectionReported.insert(user);
 	}
 }
 
@@ -114,8 +134,7 @@ void NetworkHandler::warnIfReplacingConnection(QString user, QString serverHost,
 {
 	QSet<QString> otherUsers = mConnectionUsers;
 	otherUsers.remove(user);
-	bool otherServer = (serverHost != mServerHost) || (serverPort != mServerPort);
-	if (mSession && otherServer && !otherUsers.isEmpty())
+	if (mSession && this->isOtherServer(serverHost, serverPort) && !otherUsers.isEmpty())
 	{
 		CX_LOG_WARNING() << QString("NetworkHandler: %1 connects to %2:%3, which replaces the connection to %4:%5 that %6 also uses")
 							.arg(user).arg(serverHost).arg(serverPort).arg(mServerHost).arg(mServerPort).arg(QStringList(otherUsers.values()).join(", "));
