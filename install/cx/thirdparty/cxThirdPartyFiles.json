@@ -1,0 +1,26 @@
+{
+    "description": "Third-party files that CustusX keeps a copy of in its package registry, at packages/generic/<package>/<version>/<file>. The users also check the SHA-256 themselves. Add a file here when starting to use it, while it is still available upstream.",
+    "files": [
+        {
+            "package": "onnxruntime",
+            "version": "1.30.0",
+            "file": "microsoft.ml.onnxruntime.gpu.linux.1.30.0.nupkg",
+            "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.30.0/microsoft.ml.onnxruntime.gpu.linux.1.30.0.nupkg",
+            "sha256": "77ca23682fc164789e67cd0fa4ce022b1b1c94e1978046c6446eee5fb0a3a3d6"
+        },
+        {
+            "package": "onnxruntime",
+            "version": "1.30.0",
+            "file": "microsoft.ml.onnxruntime.gpu.windows.1.30.0.nupkg",
+            "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.windows/1.30.0/microsoft.ml.onnxruntime.gpu.windows.1.30.0.nupkg",
+            "sha256": "f86f88d2dcdbc1411a5a4f345751c37a85f965300e150da6d882bea41ea7296d"
+        },
+        {
+            "package": "onnxruntime",
+            "version": "1.30.0",
+            "file": "microsoft.ml.onnxruntime.1.30.0.nupkg",
+            "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.30.0/microsoft.ml.onnxruntime.1.30.0.nupkg",
+            "sha256": "30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2"
+        }
+    ]
+}
