@@ -56,6 +56,12 @@ TEST_CASE("CXVBcameraPath: The probe face is at the airway wall, calibrated to t
 	checkFaceAtWall(createEBUSProbe(cx::ProbeDefinition::crSECTOR_ORIGIN, true, 5), cFaceDepth);
 }
 
+TEST_CASE("CXVBcameraPath: Without a received array center, a start depth is taken as the probe face", "[unit][plugins][org.custusx.virtualbronchoscopy]")
+{
+	// A limitation, as before CustusX#78: the face can't be told from the image start, so the image start is put at the wall
+	checkFaceAtWall(createEBUSProbe(cx::ProbeDefinition::crSECTOR_ORIGIN, false, 5), cFaceDepth + 5);
+}
+
 TEST_CASE("CXVBcameraPath: The probe face is at the airway wall, calibrated to the array center", "[unit][plugins][org.custusx.virtualbronchoscopy]")
 {
 	checkFaceAtWall(createEBUSProbe(cx::ProbeDefinition::crARRAY_CENTER, false, 0), 0);

@@ -179,7 +179,9 @@ TEST_CASE("ProbeDefinition: calibrated to the array center, t space doesn't move
 		sector.setData(definition);
 		// With the sector origin, the image moves in t space
 		if (item != originAndWidth[0])
+		{
 			CHECK_FALSE(cx::similar(sector.get_tMu(), reference.get_tMu()));
+		}
 
 		definition.setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);
 		sector.setData(definition);
@@ -302,7 +304,9 @@ TEST_CASE("ProbeSector: the sector is drawn at the same place whichever point th
 	REQUIRE(actual->GetNumberOfPoints() == expected->GetNumberOfPoints());
 	REQUIRE(expected->GetNumberOfPoints() > 0);
 	for (vtkIdType i = 0; i < expected->GetNumberOfPoints(); ++i)
+	{
 		CHECK(cx::similar(cx::Vector3D(actual->GetPoint(i)), cx::Vector3D(expected->GetPoint(i)), 1e-6));
+	}
 
 	// The first point is the start of the outermost line: at the outermost element, which is 0.33 mm above the
 	// top of the image and 24.64 mm to the side (in u: y up from the bottom row)
