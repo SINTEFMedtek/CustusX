@@ -5,7 +5,7 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 <!-- To check before the release:
 - CustusX#72 was added before its branch was merged: remove its row if it misses the release.
 - CustusX#76 and the CustusX part of CustusX#77 aren't merged yet (the OpenIGTLinkIO part of #77 came with #73): remove or change their rows if they miss the release.
-- CustusX#78 (probe array center calibration) has no rows yet: add them in its branch.
+- CustusX#78 was added before its branch was merged: remove or change its rows if it misses the release.
 - CustusS#716 (with the mesh parts of CustusS#714 in the same branch) is not merged yet: remove or change its rows if it misses the release.
 - CustusX#711/#712 in the commits are CustusS issues (CustusX issues are numbered far lower); check the links.
 -->
@@ -32,6 +32,7 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusX#76](https://gitlab.sintef.no/custusx/custusx/-/issues/76) | Elastix starts from the lungs | An Elastix registration of two chest CTs, e.g. a whole-body PET CT and a thorax CT, can start by matching their lungs, so CTs that are far apart are registered correctly. If the lung match is unclear, the registration starts from the volume centers, and the log says why. |
 | [CustusS#714](https://gitlab.sintef.no/custusx/custuss/-/issues/714) | Mesh parts | A new Parts tab in the mesh properties keeps or removes the connected part of a mesh at a point, clicked on the mesh in the 3D view or at the tool tip. The result is a copy that replaces the mesh in the views, so several parts can be removed one after the other. |
 | [CustusS#716](https://gitlab.sintef.no/custusx/custuss/-/issues/716) | Doppler in 8 bit recordings | With 8 bit acquisition data, a US recording is saved in color when the video has colors (e.g. Doppler) inside the probe sector when the recording starts. The log warns when colors appear later in a grayscale recording. |
+| [CustusX#78](https://gitlab.sintef.no/custusx/custusx/-/issues/78) | Probe calibration to the array center | A US probe can be calibrated relative to the center of the transducer array instead of the sector origin (`<probe_reference>arrayCenter</probe_reference>` in the tool file), so that the calibration holds when the sector width changes, as on BK scanners. The scanner can send the array center and the radius of the array face as OpenIGTLink metadata, and the sector of steered lines then follows the curved array face. US acquisitions store the reference: CustusX versions from before this release ignore it, and reconstruct such an acquisition about the depth start off along the probe, without an error. |
 
 ## Bugfixes
 
@@ -62,6 +63,7 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusS#716](https://gitlab.sintef.no/custusx/custuss/-/issues/716) | Tinted gray is not angio | Angio reconstruction no longer takes ultrasound gray values with a tint as color. A pixel is angio when its color channels differ by more than the new US reconstruction setting Angio color difference (default 0.12, about 30 of 255). Lower it if faint Doppler colors are missing from angio volumes. |
 | [CustusS#716](https://gitlab.sintef.no/custusx/custuss/-/issues/716) | Sphere metric radius | The radius of a sphere metric can be set up to 100 mm, not only 50 mm. |
 | [CustusX#76](https://gitlab.sintef.no/custusx/custusx/-/issues/76) | Liver plugin moved | The liver plugin is no longer part of CustusX. It is developed further as a closed plugin used by CustusS. |
+| [CustusX#78](https://gitlab.sintef.no/custusx/custusx/-/issues/78) | Ubuntu 20.04 again | CustusX is built, tested and released for Ubuntu 20.04 again, for computers that can't be upgraded yet. TotalSegmentator can't be installed on Ubuntu 20.04, as it needs Python 3.10 or newer. |
 
 ## Known Issues
 
