@@ -993,7 +993,7 @@ DoublePropertyPtr SphereMetricWrapper::createRadiusSelector() const
 											  "Radius",
 											  "Sphere Radius",
 											  mData->getRadius(),
-											  DoubleRange(0, 50, 0.5),
+											  DoubleRange(0, 100, 0.5),
 											  1,
 											  QDomNode());
 

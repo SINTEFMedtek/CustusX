@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxTrackedStream.h"
+#include <QIcon>
 
 #include <vtkImageData.h>
 #include <vtkPolyData.h>
@@ -47,6 +48,7 @@ TrackedStream::~TrackedStream()
 	{
 		disconnect(mVideoSource.get(), &VideoSource::newFrame, this, &TrackedStream::newFrameSlot);
 		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::streaming);
+		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::updateLive);
 	}
 }
 
@@ -107,6 +109,7 @@ void TrackedStream::setVideoSource(const VideoSourcePtr &videoSource)
 	{
 		disconnect(mVideoSource.get(), &VideoSource::newFrame, this, &TrackedStream::newFrameSlot);
 		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::streaming);
+		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::updateLive);
 	}
 
 	if (videoSource != mVideoSource && mImage)
@@ -123,11 +126,14 @@ void TrackedStream::setVideoSource(const VideoSourcePtr &videoSource)
 	{
 		connect(mVideoSource.get(), &VideoSource::newFrame, this, &TrackedStream::newFrameSlot);
 		connect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::streaming);
+		connect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::updateLive);
 	}
+	this->updateLive();
 }
 
 void TrackedStream::newFrameSlot()
 {
+	this->updateLive();
 	if (mImage && mVideoSource && mVideoSource->isStreaming())
 	{
 		mImage->setVtkImageData(mVideoSource->getVtkImageData(), false);
@@ -143,6 +149,16 @@ VideoSourcePtr TrackedStream::getVideoSource()
 void TrackedStream::setSpaceProvider(SpaceProviderPtr spaceProvider)
 {
 	mSpaceProvider = spaceProvider;
+}
+
+QIcon TrackedStream::getIcon()
+{
+	QIcon retval(":/icons/streaming_red.png");
+	if (this->isLive())
+	{
+		retval = QIcon(":/icons/streaming_green.png");
+	}
+	return retval;
 }
 
 void TrackedStream::addXml(QDomNode &dataNode)
@@ -235,6 +251,21 @@ bool TrackedStream::isStreaming() const
 	if (this->hasVideo())
 		return mVideoSource->isStreaming();
 	return false;
+}
+
+bool TrackedStream::isLive() const
+{
+	return this->isStreaming() && mVideoSource->validData();
+}
+
+void TrackedStream::updateLive()
+{
+	const bool live = this->isLive();
+	if (live != mLive)
+	{
+		mLive = live;
+		emit liveChanged(mLive);
+	}
 }
 
 } //cx

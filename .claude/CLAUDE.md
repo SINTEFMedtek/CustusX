@@ -146,6 +146,10 @@ This lookup needs `$CX_SOURCE_PATH/install/cx/build/cxLibVersionHash.py` to even
 
 `BASE_DIR` differs per app/variant and is *not* namespaced by public-vs-private the way it once was: e.g. FraxinusExcelsior's IGSTK ubuntu20 build job uses `BASE_DIR=/builds/Ubuntu2004igstk`, the same path shape CX/CX's own igstk variant uses (not a `FraxinusPrivate`-prefixed path) — check the actual `variables:` block in the relevant `.gitlab/ci/build.yml` rather than assuming a naming convention.
 
+Third-party file mirror (CustusS#715):
+
+Prebuilt third-party files that CustusX, CustusS, Fraxinus or other SINTEF projects download (e.g. ONNX Runtime's NuGet packages) are listed with their SHA-256 in `install/cx/thirdparty/cxThirdPartyFiles.json`. CX's `mirror-third-party` CI job (on develop/master) uploads any missing one to CX's public package registry (`https://gitlab.sintef.no/api/v4/projects/4624/packages/generic/<package>/<version>/<file>`, using the numeric project id so the URL survives a project rename), and the users download from there first, with the upstream URL as fallback, always checking the SHA-256. Upstream files can disappear: Microsoft removed ONNX Runtime's GitHub releases in November 2026. When starting to use a new third-party file, or a new version, add it to the list while it is still available upstream.
+
 The private plugin (`org.custusx.fraxinus.private`) follows the standard CTK plugin structure and requires `manifest_headers.cmake` like all other plugins. A missing `manifest_headers.cmake` or a stale `.so` from a renamed plugin causes a "Skipping N plugins not in build manifest" warning at startup; fix by adding the file and doing a clean rebuild.
 
 **Git remotes get rewritten by the open-source build/install scripts**

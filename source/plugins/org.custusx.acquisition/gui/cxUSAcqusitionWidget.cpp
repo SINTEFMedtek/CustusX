@@ -35,12 +35,14 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxToolProperty.h"
 #include "cxDoublePropertyTemporalCalibration.h"
 #include "cxProbeConfigWidget.h"
+#include "cxServiceTrackerListener.h"
+#include "cxUsReconstructionExtensionService.h"
 
 
 namespace cx
 {
 
-USAcqusitionWidget::USAcqusitionWidget(AcquisitionServicePtr acquisitionService, VisServicesPtr services, UsReconstructionServicePtr usReconstructionService, QWidget* parent) :
+USAcqusitionWidget::USAcqusitionWidget(AcquisitionServicePtr acquisitionService, VisServicesPtr services, UsReconstructionServicePtr usReconstructionService, QWidget* parent, ctkPluginContext* pluginContext) :
 	BaseWidget(parent, "org_custusx_acquisition_widgets_acquisition", "US Acquisition"),
 	mUsReconstructionService(usReconstructionService),
 	mAcquisitionService(acquisitionService),
@@ -92,6 +94,19 @@ USAcqusitionWidget::USAcqusitionWidget(AcquisitionServicePtr acquisitionService,
 	optionsButton->setDefaultAction(optionsAction);
 	editsLayout->addWidget(optionsButton, 0, 2);
 
+	mExtensionsLayout = new QVBoxLayout;
+	mExtensionsLayout->setMargin(0);
+	mLayout->addLayout(mExtensionsLayout);
+	if (pluginContext)
+	{
+		mExtensionListener.reset(new ServiceTrackerListener<UsReconstructionExtensionService>(
+				pluginContext,
+				[this](UsReconstructionExtensionService* service) { this->onExtensionAdded(service); },
+				std::function<void(UsReconstructionExtensionService*)>(),
+				[this](UsReconstructionExtensionService* service) { this->onExtensionRemoved(service); }));
+		mExtensionListener->open();
+	}
+
 	mOptionsWidget = this->createOptionsWidget();
 	mOptionsWidget->setVisible(settings()->value("acquisition/UsAcqShowDetails").toBool());
 
@@ -104,6 +119,27 @@ USAcqusitionWidget::USAcqusitionWidget(AcquisitionServicePtr acquisitionService,
 
 USAcqusitionWidget::~USAcqusitionWidget()
 {
+	mExtensionListener.reset();
+}
+
+void USAcqusitionWidget::onExtensionAdded(UsReconstructionExtensionService* service)
+{
+	QWidget* widget = service->createAcquisitionWidget(this);
+	if (widget)
+	{
+		mExtensionsLayout->addWidget(widget);
+		mExtensionWidgets[service].reset(widget);
+	}
+}
+
+void USAcqusitionWidget::onExtensionRemoved(UsReconstructionExtensionService* service)
+{
+	std::map<UsReconstructionExtensionService*, std::unique_ptr<QWidget> >::iterator found = mExtensionWidgets.find(service);
+	if (found != mExtensionWidgets.end())
+	{
+		mExtensionsLayout->removeWidget(found->second.get());
+		mExtensionWidgets.erase(found);
+	}
 }
 
 void USAcqusitionWidget::toggleDetailsSlot()

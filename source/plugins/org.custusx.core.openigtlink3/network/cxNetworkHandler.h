@@ -44,6 +44,7 @@ struct ThreadResult
 	bool zeroesInImage;
 	int skippedImages;
 	int sentNumProbeDefinitions = 0;
+	int sectorGeneration = 0; ///< Increased by the main thread each time the probe sector changes
 	bool shouldEmitProbeDefinition()
 	{
 		bool retval = probeDefinitionHaveChanged;
@@ -107,6 +108,7 @@ protected:
 	void connectToConnectionEvents();
 	void connectToDeviceEvents();
 	static TransformStatus readTransformStatus(igtlioDevicePointer device);
+	static void addMetaData(vtkImageDataPtr image, igtlioDevicePointer device); ///< The metadata of the message as string arrays in the field data of the image, e.g. LabelName
 	void reportInvalidMetadata(QString devicename, QString invalidMetadata); ///< Once per device
 	ThreadResult processImage(ThreadResult result);
 	bool convertZeroesInsideSectorToOnes(ThreadResult &result, int threshold = 0, int newValue = 1);
@@ -115,6 +117,9 @@ protected:
 	double synchronizedTimestamp(QString clockId, double sentTimestampSec, double received_ms); ///< The sender's timestamp converted to the system clock, with an offset estimated per clockId
 	void clearTimestampSynchronization(); ///< A new connection may have another sender clock
 	void saveThreadResult(ThreadResult &threadResult);
+	void reportDroppedImage(const QString& deviceName); ///< Once per connection
+	void updateProbeSector(ThreadResult& result);
+	void emitProbeDefinitionIfNeeded(const ThreadResult& result);
 	ThreadResult createThreadResultObject(QString deviceName, ImagePtr image = ImagePtr());
 
 	igtlioLogicPointer mLogic;
@@ -126,7 +131,9 @@ protected:
 	QSet<QString> mClockProblemsReported;
 	QSet<QString> mInvalidMetadataReported;
 
-	std::list<QFutureWatcher<ThreadResult>*> mSaveImageThreads;
+	std::list<QFutureWatcher<ThreadResult>*> mSaveImageThreads; ///< In the order the images were received
+	const unsigned mMaxImageThreads = 20; ///< Four times the messages OpenIGTLinkIO keeps per device (5), so bursts of queued images from up to two devices aren't dropped
+	bool mDroppedImagesReported = false;
 	std::map<QString, ThreadResult> mDevices;
 };
 

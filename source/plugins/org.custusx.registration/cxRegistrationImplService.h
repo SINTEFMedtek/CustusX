@@ -75,7 +75,7 @@ private slots:
 	void parseXml(QDomNode &dataNode);
 	void clearSlot();
 private:
-	virtual void updateRegistration_rMd(QDateTime oldTime, RegistrationTransform dMd, DataPtr data);
+	virtual bool updateRegistration_rMd(QDateTime oldTime, RegistrationTransform dMd, DataPtr data); ///< false if the data isn't found
 //	PatientModelService* getPatientModelService();
 	void writePreLandmarkRegistration(QString name, LandmarkMap landmarks);
 	vtkPointsPtr convertTovtkPoints(const std::vector<QString> &uids, const LandmarkMap &data, Transform3D M);

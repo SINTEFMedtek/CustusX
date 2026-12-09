@@ -66,6 +66,7 @@ public:
 	virtual bool isReady(TYPES context) const = 0;
 	virtual QString getInfoText(TYPES context) const = 0;
 	virtual STATE getState() const = 0;
+	virtual TYPES getCurrentContext() const = 0; ///< The context of the current or latest recording
 //	virtual void toggleRecord(TYPES context, QString category);
 	virtual void startRecord(TYPES context, QString category, RecordSessionPtr session = RecordSessionPtr()) = 0;
 	virtual void stopRecord() = 0;

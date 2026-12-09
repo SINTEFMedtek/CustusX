@@ -36,9 +36,11 @@ if(BUILD_TESTING)
         cxtestMetricManager.cpp
         cxtestMetricsWidget.cpp
         cxtestEraserWidget.cpp
+        cxtestMeshPartsWidget.cpp
         cxtestMainWindowActions.cpp
         cxtestFiltersWidget.cpp
         cxtestStatusBar.cpp
+        cxtestBrowserShortcuts.cpp
         cxtestTrackingComparisonWidget.cpp
     )
 

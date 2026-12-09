@@ -15,7 +15,6 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLogger.h"
 #include "cxReconstructCore.h"
 #include <vtkImageData.h>
-#include <cstring>
 #include <vtkPolyData.h>
 #include <QFileInfo>
 #include "cxTime.h"
@@ -31,37 +30,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMathUtils.h"
 #include "cxPositionFilter.h"
 
+#include <algorithm>
 #include <QThread>
 #include <memory>
 #include "cxReconstructionMethodService.h"
 
 namespace cx
 {
-
-namespace
-{
-/** A copy of the image, mirrored laterally (along x). The input image is not changed, as it may be kept for reuse. */
-vtkImageDataPtr flipImageLaterally(vtkImageDataPtr image)
-{
-	vtkImageDataPtr retval = vtkImageDataPtr::New();
-	retval->DeepCopy(image);
-	int dims[3];
-	image->GetDimensions(dims);
-	size_t pixelSize = size_t(image->GetScalarSize()) * size_t(image->GetNumberOfScalarComponents());
-	const unsigned char* source = static_cast<const unsigned char*>(image->GetScalarPointer());
-	unsigned char* target = static_cast<unsigned char*>(retval->GetScalarPointer());
-	for (int row = 0; row < dims[1]*dims[2]; ++row) //All rows (lines of constant y and z)
-	{
-		size_t rowStart = size_t(row) * size_t(dims[0]);
-		for (int x = 0; x < dims[0]; ++x)
-		{
-			std::memcpy(target + (rowStart + x)*pixelSize, source + (rowStart + dims[0] - 1 - x)*pixelSize, pixelSize);
-		}
-	}
-	retval->Modified();
-	return retval;
-}
-}
 
 ReconstructPreprocessor::ReconstructPreprocessor(PatientModelServicePtr patientModelService) :
 	mInput(ReconstructCore::InputParams()),
@@ -81,26 +56,30 @@ ReconstructPreprocessor::~ReconstructPreprocessor()
 std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInput(std::vector<bool> angio)
 {
 
-	std::vector<std::vector<vtkImageDataPtr> > frames = mFileData.mUsRaw->initializeFrames(angio);
+	mFileData.mUsRaw->setMinColorDifference(mInput.mAngioColorDifference);
+	std::vector<std::vector<vtkImageDataPtr> > frames = mFileData.mUsRaw->initializeFrames(angio, this->createColorFrameFilter());
 
 	if (mInput.mFlipImages) // The probe geometry is mirrored in flipProbeDefinitionLaterally(), so the mask and the frame positions match
 	{
 		for (unsigned i=0; i<frames.size(); ++i)
 			for (unsigned j=0; j<frames[i].size(); ++j)
-				frames[i][j] = flipImageLaterally(frames[i][j]);
+				frames[i][j] = USReconstructInputDataAlgorithm::flipImageLaterally(frames[i][j]);
 	}
 
 	std::vector<ProcessedUSInputDataPtr> retval;
+	vtkImageDataPtr mask = mFileData.getMask();
 
 	for (unsigned i=0; i<angio.size(); ++i)
 	{
+		std::vector<TimedPosition> positions = mFileData.mFrames;
+		this->selectFrames(&frames[i], &positions, mask, angio[i] && !mFileData.is8bit());
 		ProcessedUSInputDataPtr input;
 		input.reset(new ProcessedUSInputData(frames[i],
-											 mFileData.mFrames,
-											 mFileData.getMask(),
+											 positions,
+											 mask,
 											 mFileData.mFilename,
 											 QFileInfo(mFileData.mFilename).completeBaseName() ));
-		if(!mFileData.getMask())
+		if(!mask)
 		{
 			CX_LOG_ERROR() << "ReconstructPreprocessor::createProcessedInput: No US mask";
 			return retval;
@@ -108,10 +87,70 @@ std::vector<ProcessedUSInputDataPtr> ReconstructPreprocessor::createProcessedInp
 		// Lets the frame positions be converted back to tracking positions (prMt)
 		input->setTrackingTransforms(mPrMd, mFileData.mProbeDefinition.get_tMu() * mFileData.mProbeDefinition.get_uMv());
 		input->setImagesFlipped(mInput.mFlipImages);
-		CX_ASSERT(Eigen::Array3i(frames[i][0]->GetDimensions()).isApprox(Eigen::Array3i(mFileData.getMask()->GetDimensions())));
+		CX_ASSERT(Eigen::Array3i(frames[i][0]->GetDimensions()).isApprox(Eigen::Array3i(mask->GetDimensions())));
 		retval.push_back(input);
 	}
 	return retval;
+}
+
+/** The color frame filters of the extensions, one after the other, with the mask of the frames before they are flipped. Empty without filters or colors. */
+std::function<vtkImageDataPtr(vtkImageDataPtr)> ReconstructPreprocessor::createColorFrameFilter() const
+{
+	std::function<vtkImageDataPtr(vtkImageDataPtr)> retval;
+	std::vector<USColorFrameFilter> filters = mInput.mColorFrameFilters;
+	vtkImageDataPtr mask = mUnflippedMask;
+	if (!filters.empty() && !mFileData.is8bit())
+	{
+		retval = [filters, mask](vtkImageDataPtr frame)
+		{
+			for (unsigned i = 0; i < filters.size(); ++i)
+			{
+				frame = filters[i](frame, mask);
+			}
+			return frame;
+		};
+	}
+	return retval;
+}
+
+/** The frames that all the frame selectors of the extensions select, unless none would be left. */
+void ReconstructPreprocessor::selectFrames(std::vector<vtkImageDataPtr>* frames, std::vector<TimedPosition>* positions, vtkImageDataPtr mask, bool angio)
+{
+	std::vector<bool> selected(frames->size(), true);
+	for (unsigned i = 0; i < mInput.mFrameSelectors.size(); ++i)
+	{
+		std::vector<bool> bySelector = mInput.mFrameSelectors[i](*frames, mask, angio);
+		bool valid = bySelector.size() == selected.size();
+		for (unsigned j = 0; valid && j < selected.size(); ++j)
+		{
+			selected[j] = selected[j] && bySelector[j];
+		}
+		if (!valid)
+		{
+			reportWarning(QString("A frame selection of a reconstruction extension is not used: it has %1 values for %2 frames").arg(bySelector.size()).arg(selected.size()));
+		}
+	}
+	unsigned removed = std::count(selected.begin(), selected.end(), false);
+	if (removed > 0 && removed < selected.size() && frames->size() == positions->size())
+	{
+		std::vector<vtkImageDataPtr> keptFrames;
+		std::vector<TimedPosition> keptPositions;
+		for (unsigned i = 0; i < selected.size(); ++i)
+		{
+			if (selected[i])
+			{
+				keptFrames.push_back(frames->at(i));
+				keptPositions.push_back(positions->at(i));
+			}
+		}
+		report(QString("Left out %1 of %2 %3 frames, as selected by a reconstruction extension").arg(removed).arg(frames->size()).arg(angio ? "angio" : "B-mode"));
+		*frames = keptFrames;
+		*positions = keptPositions;
+	}
+	else if (removed > 0)
+	{
+		reportWarning(QString("All %1 frames are used: the frame selection would leave none, or the frames do not match the %2 positions").arg(frames->size()).arg(positions->size()));
+	}
 }
 
 /**
@@ -152,37 +191,6 @@ void ReconstructPreprocessor::alignTimeSeries()
 /**Crop the input data with the image cliprect.
  * Update probe sector info accordingly
  */
-/**
- * Mirror the lateral position of the probe origin and the clip rect (in pixels), for images that are flipped laterally
- * (left to right) by flipImageLaterally(). The sector (or linear) shape is symmetric about the origin.
- * Must be done after the cropping, as it uses the size of the cropped image.
- */
-void ReconstructPreprocessor::flipProbeDefinitionLaterally()
-{
-	ProbeDefinition sector = mFileData.mProbeDefinition.mData;
-	double lastColumn = sector.getSize().width() - 1;
-
-	Vector3D origin_p = sector.getOrigin_p();
-	origin_p[0] = lastColumn - origin_p[0];
-
-	DoubleBoundingBox3D clipRect_p = sector.getClipRect_p();
-	double xMin = clipRect_p[0];
-	double xMax = clipRect_p[1];
-	clipRect_p[0] = lastColumn - xMax;
-	clipRect_p[1] = lastColumn - xMin;
-
-	sector.setOrigin_p(origin_p);
-	sector.setClipRect_p(clipRect_p);
-	// A received array center moves with the origin (otherwise it is computed from it)
-	if (sector.hasArrayCenter_p())
-	{
-		Vector3D arrayCenter_p = sector.getArrayCenter_p();
-		arrayCenter_p[0] = lastColumn - arrayCenter_p[0];
-		sector.setArrayCenter_p(arrayCenter_p);
-	}
-	mFileData.mProbeDefinition.setData(sector);
-}
-
 void ReconstructPreprocessor::cropInputData()
 {
 	//IntBoundingBox3D
@@ -531,8 +539,9 @@ void ReconstructPreprocessor::updateFromOriginalFileData()
 {
 	// uncomment to test cropping of data before reconstructing
 	this->cropInputData();
+	mUnflippedMask = mInput.mColorFrameFilters.empty() ? vtkImageDataPtr() : mFileData.getMask();
 	if (mInput.mFlipImages)
-		this->flipProbeDefinitionLaterally();
+		USReconstructInputDataAlgorithm::flipProbeDefinitionLaterally(&mFileData); // After the cropping, as it uses the size of the cropped image
 	// Keep the cropped data, so that the position processing can be repeated with other time calibration
 	mCroppedFileData = mFileData;
 

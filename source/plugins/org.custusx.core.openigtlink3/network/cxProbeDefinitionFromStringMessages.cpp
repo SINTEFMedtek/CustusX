@@ -88,6 +88,7 @@ void ProbeDefinitionFromStringMessages::parseValue(QString name, QString value)
 	{
 		if (mSectorInfo->mProbeType != intValue)
 		{
+			mSectorInfo->mHaveChanged = true;
 			mSectorInfo->mProbeType = static_cast<ProbeDefinition::TYPE>(intValue);
 		}
 	}
@@ -178,7 +179,10 @@ void ProbeDefinitionFromStringMessages::parseValue(QString name, QString value)
 	else if (name == IGTLIO_KEY_TIMESTAMP)
 	{
 		mOriginalTime = qint64(doubleValue); // ms since epoch does not fit in an int
-		mSectorInfo->mImage->setOriginalAcquisitionTime(QDateTime::fromMSecsSinceEpoch(mOriginalTime));
+		if (mSectorInfo->mImage)
+		{
+			mSectorInfo->mImage->setOriginalAcquisitionTime(QDateTime::fromMSecsSinceEpoch(mOriginalTime));
+		}
 	}
 }
 
@@ -196,6 +200,13 @@ bool ProbeDefinitionFromStringMessages::haveValidValues()
 bool ProbeDefinitionFromStringMessages::haveChanged()
 {
 	return mSectorInfo->haveChanged();
+}
+
+bool ProbeDefinitionFromStringMessages::takeChanged()
+{
+	bool retval = mSectorInfo->haveChanged();
+	mSectorInfo->mHaveChanged = false;
+	return retval;
 }
 
 ProbeDefinitionPtr ProbeDefinitionFromStringMessages::createProbeDefintion(QString uid)

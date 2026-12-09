@@ -34,7 +34,7 @@ public:
 	ManualImageTransformRegistrationWidget(RegServicesPtr services, QWidget* parent, QString objectName);
 	virtual QString getDescription();
 	virtual Transform3D getMatrixFromBackend();
-	virtual void setMatrixFromWidget(Transform3D M);
+	virtual void setMatrixFromWidget(Transform3D M, bool temporary);
 };
 } //cx
 #endif // CXMANUALIMAGETRANSFORMREGISTRATIONWIDGET_H

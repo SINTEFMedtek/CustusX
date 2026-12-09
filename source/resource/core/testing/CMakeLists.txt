@@ -19,6 +19,7 @@ if(BUILD_TESTING)
         cxtestImageParameters.cpp
         cxtestCatchImageAlgorithms.cpp
         cxtestBinaryThinning3D.cpp
+        cxtestMeshParts.cpp
         cxtestCatchProcessWrapper.cpp
         cxtestProcessWrapperFixture.h
         cxtestProcessWrapperFixture.cpp
@@ -40,6 +41,7 @@ if(BUILD_TESTING)
         cxtestVisServices.h
         cxtestVisServices.cpp
         cxtestActiveData.cpp
+        cxtestTrackedStream.cpp
         cxtestAcquisitionTimestamps.cpp
         cxtestSlicedImageProxy.cpp
         cxtestToolPositionRecorder.cpp

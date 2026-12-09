@@ -161,6 +161,7 @@ public: // optional methods
 	virtual QString getHelp() const;
 	virtual QStringList getValueRange() const;
 	virtual QString convertInternal2Display(QString internal);
+	static QString getParentDisplayName(QString parentUid, DataPtr parent); ///< "<none>", the parent name, or "<missing: uid>"
 
 protected:
 	DataPtr mData;

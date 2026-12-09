@@ -34,8 +34,12 @@ public:
 	virtual TreeNodePtr getParent() const;
 	virtual bool isVisibleNode() const;
 	virtual QIcon getIcon() const;
+	virtual std::shared_ptr<QWidget> createPropertiesWidget() const;
 
 private:
+	QString getDescription() const;
+	bool isRegistrationFrame() const; ///< A space a registration made for data registered together, like frame_3
+	QString getDataInSpace() const;
 	CoordinateSystem mSpace;
 };
 

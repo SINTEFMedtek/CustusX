@@ -50,6 +50,7 @@ public:
 
 	virtual QString getType() const;
 	static QString getTypeName();
+	virtual QIcon getIcon();
 
 	ImagePtr getChangingImage();
 	void deleteImageToStopEmittingFrames();
@@ -57,16 +58,19 @@ public:
 	bool is2D();
 	bool hasVideo() const;
 	bool isStreaming() const;
+	bool isLive() const; ///< Streaming, and a frame arrived within the video source's timeout
 signals:
 	void streamChanged(QString uid);
 	void newTool(ToolPtr tool);
 	void newVideoSource(VideoSourcePtr videoSource);
 	void newFrame();
 	void streaming(bool on); ///< emitted when streaming started/stopped
+	void liveChanged(bool live); ///< emitted when isLive() changes
 	void newPosition();
 
 private slots:
 	void newFrameSlot();
+	void updateLive();
 	void toolTransformAndTimestamp(Transform3D prMt, double timestamp);
 private:
 	ToolPtr mProbeTool;
@@ -77,6 +81,7 @@ private:
 	SpaceProviderPtr mSpaceProvider;
 	Transform3D get_tMu();
 	void keepSettingsFromReplacedImage();
+	bool mLive = false;
 };
 
 typedef std::shared_ptr<TrackedStream> TrackedStreamPtr;

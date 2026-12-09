@@ -28,6 +28,28 @@ void CachedTreeNode::clearCache()
 	mVisibleParent.reset();
 	mVisibleChildren.clear();
 	mVisibleChildrenSet = false;
+	mParent.reset();
+	mParentSet = false;
+	mDefaultExpanded = -1;
+}
+
+TreeNodePtr CachedTreeNode::getParent() const
+{
+	if (!mParentSet)
+	{
+		mParent = mBase->getParent();
+		mParentSet = true;
+	}
+	return mParent.lock();
+}
+
+bool CachedTreeNode::isDefaultExpanded() const
+{
+	if (mDefaultExpanded < 0)
+	{
+		mDefaultExpanded = mBase->isDefaultExpanded() ? 1 : 0;
+	}
+	return mDefaultExpanded == 1;
 }
 
 QString CachedTreeNode::getUid() const
@@ -46,7 +68,6 @@ QString CachedTreeNode::getType() const
 
 std::vector<TreeNodePtr> CachedTreeNode::getVisibleChildren() const
 {
-//	return mBase->getVisibleChildren();
 	if (!mVisibleChildrenSet)
 	{
 		std::vector<TreeNodePtr> children = mBase->getVisibleChildren();
@@ -63,7 +84,6 @@ std::vector<TreeNodePtr> CachedTreeNode::getVisibleChildren() const
 
 TreeNodePtr CachedTreeNode::getVisibleParent() const
 {
-//	return mBase->getVisibleParent();
 	if (!mVisibleParent.lock())
 		mVisibleParent = mBase->getVisibleParent();
 	return mVisibleParent.lock();

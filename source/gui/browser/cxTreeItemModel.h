@@ -2,6 +2,7 @@
 #define CXTREEITEMMODEL_H
 
 #include "cxBaseWidget.h"
+#include "cxGuiExport.h"
 #include <memory>
 
 #include <QtGui>
@@ -10,6 +11,7 @@
 #include "cxStringProperty.h"
 #include "cxXmlOptionItem.h"
 #include "cxLabeledComboBoxWidget.h"
+#include "cxBrowserConfig.h"
 
 class QTreeWidget;
 class QVBoxLayout;
@@ -26,11 +28,11 @@ typedef std::shared_ptr<class TreeRepository> TreeRepositoryPtr;
  * \ingroup cxGUI
  *
  */
-class TreeItemModel : public QAbstractItemModel
+class cxGui_EXPORT TreeItemModel : public QAbstractItemModel
 {
   Q_OBJECT
 public:
-  TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent = 0);
+  TreeItemModel(XmlOptionFile options, VisServicesPtr services, QObject* parent = 0, BrowserConfig config = BrowserConfig());
   virtual ~TreeItemModel();
   void setSelectionModel(QItemSelectionModel* selectionModel);
 
@@ -49,14 +51,21 @@ public:
   TreeNodePtr getNodeFromIndex(const QModelIndex& index);
   TreeRepositoryPtr repo() { return mRepository; }
   StringListPropertyPtr getShowColumnsProperty() { return mShowColumnsProperty; }
+  bool isViewGroupColumn(int col) const;
+  bool isColorColumn(int col) const;
+  int getActiveViewGroup() const;
+  bool hasViewGroupColumn(int group) const;
+  int getViewGroupForColumn(int column) const; ///< -1 if the column is not a view group column
+  void setActivateCurrent(bool on); ///< Whether a new current item is activated, like setting the active data
 
 signals:
-//  void hasBeenReset();
   void loaded();
   void currentItemChanged();
+  void viewGroupAboutToChange(int group, QString uid);
 
 public slots:
   void update();
+  void onActiveViewGroupChanged();
 
 private slots:
   void currentItemChangedSlot(const QModelIndex& current, const QModelIndex& previous);
@@ -64,6 +73,7 @@ private slots:
 
 private:
   int mViewGroupCount, mViewGroupIndex, mColorIndex, mNameIndex, mColumnCount;
+  bool mActivateCurrent;
 
   TreeRepositoryPtr mRepository;
   QItemSelectionModel* mSelectionModel;
@@ -71,14 +81,15 @@ private:
   VisServicesPtr mServices;
   StringListPropertyPtr mShowColumnsProperty;
 
-  bool isViewGroupColumn(int col) const;
   int viewGroupFromColumn(int col) const;
 
   TreeNode* itemFromIndex(const QModelIndex& index) const;
+  QModelIndex indexFromItem(TreeNode* item, int column) const; ///< Invalid if the item is not shown
   void fillModelTreeFromViewManager(TreeNodePtr root);
   QIcon getColorIcon(QColor color) const;
-  QColor adjustColorToContrastWithWhite(QColor color) const;
-  void createShowColumnsProperty();
+  QVariant getToolTip(TreeNode* item, int column) const;
+  QVariant getHeaderText(int section) const;
+  void createShowColumnsProperty(QStringList defaultColumns);
   void onShowColumnsChanged();
 };
 

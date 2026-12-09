@@ -409,11 +409,16 @@ void RegistrationImplService::performImage2ImageRegistration(Transform3D dMd, QS
 	regTrans.mFixed = mFixedData;
 	regTrans.mMoving = mMovingData;
 
-	this->updateRegistration_rMd(mLastRegistrationTime, regTrans, this->getMovingData());
+	bool applied = this->updateRegistration_rMd(mLastRegistrationTime, regTrans, this->getMovingData());
 
-	mLastRegistrationTime = regTrans.mTimestamp;
-	if(!temporaryRegistration)
+	if (applied)
+	{
+		mLastRegistrationTime = regTrans.mTimestamp;
+	}
+	if (applied && !temporaryRegistration)
+	{
 		reportSuccess(QString("Image registration [%1] has been performed on %2").arg(description).arg(regTrans.mMoving) );
+	}
 }
 
 void RegistrationImplService::addPatientRegistration(Transform3D rMpr_new, QString description)
@@ -443,15 +448,25 @@ void RegistrationImplService::performPatientRegistration(Transform3D rMpr_new, Q
  * Registration is done relative to masterFrame, i.e. data is moved relative to the masterFrame.
  *
  */
-void RegistrationImplService::updateRegistration_rMd(QDateTime oldTime, RegistrationTransform dMd, DataPtr data)
+bool RegistrationImplService::updateRegistration_rMd(QDateTime oldTime, RegistrationTransform dMd, DataPtr data)
 {
-	RegistrationApplicator applicator(mPatientModelService->getDatas());
-	dMd.mMoving = data->getUid();
-	applicator.updateRegistration(oldTime, dMd);
+	bool retval = false;
+	if (data)
+	{
+		RegistrationApplicator applicator(mPatientModelService->getDatas());
+		dMd.mMoving = data->getUid();
+		retval = applicator.updateRegistration(oldTime, dMd);
+	}
+	else if (!dMd.mTemp)
+	{
+		reportError("Update Registration: No moving data");
+	}
 
-	bool silent = dMd.mTemp;
-	if(!silent)
+	if (retval && !dMd.mTemp)
+	{
 		mPatientModelService->autoSave();
+	}
+	return retval;
 }
 
 /**\brief Identical to doFastRegistration_Orientation(), except data does not move.

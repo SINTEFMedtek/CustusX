@@ -175,6 +175,11 @@ QActionGroup* ViewServiceProxy::getInteractorStyleActionGroup()
 	return mViewService->getInteractorStyleActionGroup();
 }
 
+void ViewServiceProxy::setActiveViewGroup(int groupIdx)
+{
+	mViewService->setActiveViewGroup(groupIdx);
+}
+
 void ViewServiceProxy::centerToImageCenterInActiveViewGroup()
 {
 	return mViewService->centerToImageCenterInActiveViewGroup();

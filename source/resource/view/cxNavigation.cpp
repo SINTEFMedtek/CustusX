@@ -21,6 +21,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxVisServices.h"
 #include "cxViewService.h"
 #include "cxActiveData.h"
+#include "cxView.h"
+#include <QTimer>
+#include <vtkRenderer.h>
 
 namespace cx
 {
@@ -92,14 +95,31 @@ void Navigation::centerToDataInViewGroup(ViewGroupDataPtr group, DataViewPropert
 		this->centerToData(visibleData);
 }
 
+void Navigation::centerToDataInViewGroupIfToolOutside(ViewGroupDataPtr group)
+{
+	std::vector<DataPtr> data = group ? group->getData(DataViewProperties::createFull()) : std::vector<DataPtr>();
+	ToolPtr tool = mServices->tracking()->getActiveTool();
+	bool hasTool = tool && (tool->getVisible() || tool->hasType(Tool::TOOL_MANUAL));
+	bool toolInside = hasTool && !data.empty() && findEnclosingBoundingBox(data).contains(this->getToolPosition_r());
+	if (!data.empty() && !toolInside)
+	{
+		this->centerToDataInViewGroup(group);
+	}
+}
+
+Vector3D Navigation::getToolPosition_r() const
+{
+	ToolPtr tool = mServices->tracking()->getActiveTool();
+	Vector3D p_pr = tool ? tool->get_prMt().coord(Vector3D(0, 0, tool->getTooltipOffset())) : Vector3D(0, 0, 0);
+	return mServices->patient()->get_rMpr().coord(p_pr);
+}
+
 /**Place the global center at the current position of the
  * tooltip of the active tool.
  */
 void Navigation::centerToTooltip()
 {
-	ToolPtr tool = mServices->tracking()->getActiveTool();
-	Vector3D p_pr = tool->get_prMt().coord(Vector3D(0, 0, tool->getTooltipOffset()));
-	Vector3D p_r = mServices->patient()->get_rMpr().coord(p_pr);
+	Vector3D p_r = this->getToolPosition_r();
 
 	this->centerToPosition(p_r);
 //	// set center to calculated position
@@ -129,6 +149,24 @@ void Navigation::moveManualToolToPosition(Vector3D& p_r)
 //  std::cout << "center manual tool" << std::endl;
 }
 
+
+void Navigation::focusViewGroup(ViewServicePtr view, int index)
+{
+	QTimer::singleShot(0, [view, index]()
+	{
+		NavigationPtr navigation = view->getNavigation(index);
+		if (navigation)
+		{
+			navigation->centerToDataInViewGroupIfToolOutside(view->getGroup(index));
+		}
+		ViewPtr view3D = view->get3DView(index, 0);
+		if (view3D && view3D->getRenderer())
+		{
+			view3D->getRenderer()->ResetCamera();
+			view3D->setModified();
+		}
+	});
+}
 
 } // namespace cx
 

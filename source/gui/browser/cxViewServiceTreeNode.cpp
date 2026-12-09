@@ -19,6 +19,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QLabel>
 #include "cxToolPropertiesWidget.h"
 #include "cxStringPropertySelectTool.h"
+#include "cxNavigationWidget.h"
+#include <QVBoxLayout>
 
 namespace cx
 {
@@ -30,88 +32,24 @@ ViewServiceTreeNode::ViewServiceTreeNode(TreeRepositoryWeakPtr repo) :
 
 }
 
-//QString ViewServiceTreeNode::getUid() const
-//{
-//	return mTool->getUid();
-//}
 
-//QString ViewServiceTreeNode::getName() const
-//{
-//	return mTool->getName();
-//}
+QString ViewServiceTreeNode::getType() const
+{
+	return "view";
+}
 
-//TreeNodePtr ViewServiceTreeNode::getParent() const
-//{
-//	if (this->repo()->getMode()=="flat")
-//		return this->repo()->getNodeForGroup("tool");
-
-//	if (mTool->hasType(Tool::TOOL_REFERENCE))
-//		return this->repo()->getNode(CoordinateSystem(csPATIENTREF).toString());
-////		return this->repo()->getNode(CoordinateSystem(csREF).toString());
-//	ToolPtr ref = this->getServices()->tracking()->getReferenceTool();
-//	if (ref)
-//		return this->repo()->getNode(ref->getUid());
-//	return TreeNodePtr();
-//}
-
-//void ViewServiceTreeNode::activate()
-//{
-//	this->getServices()->tracking()->setActiveTool(mTool->getUid());
-//}
-
-//QString ViewServiceTreeNode::getType() const
-//{
-//	return "tool";
-//}
-
-//QIcon ViewServiceTreeNode::getIcon() const
-//{
-//	if (mTool->hasType(Tool::TOOL_US_PROBE))
-//		return QIcon(":icons/tool_us_probe.png");
-//	if (mTool->hasType(Tool::TOOL_POINTER))
-//		return QIcon(":icons/tool_pointer.png");
-//	if (mTool->hasType(Tool::TOOL_REFERENCE))
-//		return QIcon(":icons/tool_reference.png");
-//	if (mTool->hasType(Tool::TOOL_MANUAL))
-//		return QIcon(":icons/tool_manual.png");
-//	return QIcon(":icons/tool_pointer.png");
-//}
-
-//QVariant ViewServiceTreeNode::getColor() const
-//{
-//	if (!mTool->isInitialized())
-//		return QColor("darkgray");
-//	if (mTool->getVisible())
-//		return QColor("green");
-//	else
-//		return QColor("red");
-
-//	CX_LOG_CHANNEL_DEBUG("CA") << "tool " << mTool->getName() << ": init=" << mTool->isInitialized() << ", v=" << mTool->getVisible();
-//}
-
-//QVariant ViewServiceTreeNode::getFont() const
-//{
-//	if (this->getServices()->tracking()->getActiveTool()==mTool)
-//	{
-//		QFont font;
-//		font.setBold(true);
-//		return font;
-//	}
-//	return QVariant();
-//}
-
-//QWidget* ViewServiceTreeNode::createPropertiesWidget() const
-//{
-//	StringPropertySelectToolPtr selector = StringPropertySelectTool::New(this->getServices()->tracking());
-//	selector->setValue(mTool->getUid());
-//	return new ToolPropertiesWidget(selector,
-//							  this->getServices()->tracking(),
-//							  this->getServices()->spaceProvider(),
-//							  NULL);
-
-////	return new ToolPropertiesWidget(NULL);
-////	return new QLabel(QString("Tool widget %1 ").arg(mTool->getName()));
-//}
-
+std::shared_ptr<QWidget> ViewServiceTreeNode::createPropertiesWidget() const
+{
+	QWidget* widget = new QWidget();
+	QVBoxLayout* layout = new QVBoxLayout(widget);
+	layout->setMargin(0);
+	QLabel* description = new QLabel("<b>View groups</b><p>The view groups in the layout. Select a view group to set "
+									 "its camera and tool properties. The camera controls below work on the active view group.</p>");
+	description->setWordWrap(true);
+	layout->addWidget(description);
+	layout->addWidget(new NavigationWidget(this->getServices()->view(), this->getServices()->tracking(), widget));
+	layout->addStretch();
+	return std::shared_ptr<QWidget>(widget);
+}
 
 } // namespace cx

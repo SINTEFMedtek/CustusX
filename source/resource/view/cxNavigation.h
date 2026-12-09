@@ -37,8 +37,11 @@ public:
 
 	void centerToDataInActiveViewGroup(DataViewProperties properties=DataViewProperties::createFull());
 	void centerToDataInViewGroup(ViewGroupDataPtr group, DataViewProperties properties=DataViewProperties::createFull());
+	void centerToDataInViewGroupIfToolOutside(ViewGroupDataPtr group); ///< Keeps the tool where the user put it when it is inside the data shown
+	static void focusViewGroup(ViewServicePtr view, int index); ///< Fit the 3D view of the view group to its data, after the data being added now. The tool and 2D views move only if the tool is outside that data
 private:
 	void moveManualToolToPosition(Vector3D& p_r);
+	Vector3D getToolPosition_r() const;
 	Vector3D findDataCenter(const std::vector<DataPtr> &data);
 	void centerToData(DataPtr image);
 	void centerToData(const std::vector<DataPtr>& images);

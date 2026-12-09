@@ -46,6 +46,7 @@ public:
 	virtual std::vector<CategorizedWidget> createWidgets() const;
 
 private:
+	ctkPluginContext* mContext;
 	UsReconstructionServicePtr mUsReconstructionService;
 	AcquisitionServicePtr mAcquisitionService;
 	VisServicesPtr mServices;
