@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "org_custusx_core_openigtlink3_Export.h"
 #include <memory>
+#include <QMap>
 #include <QSet>
 #include "qfuturewatcher.h"
 #include "igtlioLogic.h"
@@ -78,6 +79,7 @@ public:
 	virtual igtlioSessionPointer requestConnectToServer(std::string serverHost, int serverPort=-1, IGTLIO_SYNCHRONIZATION_TYPE sync=IGTLIO_BLOCKING, double timeout_s=5);
 	virtual void disconnectFromServer();
 	virtual bool isConnected() const;
+	bool isConnecting(QString serverHost, int serverPort) const; ///< A connector for this server is running, but not connected yet
 
 	/** Shared connection: connect for user (e.g. video or tracking) unless already connected. */
 	void acquireConnection(QString user, QString serverHost, int serverPort);
@@ -85,7 +87,8 @@ public:
 	void releaseConnection(QString user);
 
 signals:
-	void connected();
+	void connected(); ///< The first connect of a connector
+	void reconnected(); ///< The same connector connected again, e.g. after the server was restarted
 	void disconnected();
 
 	void transformWithStatus(QString devicename, Transform3D transform, double timestamp, TransformStatus status);
@@ -99,6 +102,7 @@ public slots:
 
 protected slots:
 	void onConnectionEvent(vtkObject* caller, void* connector, unsigned long event, void*);
+	void onConnectorEvent(vtkObject* caller, void* unused, unsigned long event, void*);
 	void onDeviceAddedOrRemoved(vtkObject* caller, void* connector, unsigned long event, void*callData);
 	void onDeviceReceived(vtkObject * caller_device, void * unknown, unsigned long event, void *);
 	void periodicProcess();
@@ -116,6 +120,14 @@ protected:
 	bool createMask(ThreadResult &result);
 	double synchronizedTimestamp(QString clockId, double sentTimestampSec, double received_ms); ///< The sender's timestamp converted to the system clock, with an offset estimated per clockId
 	void clearTimestampSynchronization(); ///< A new connection may have another sender clock
+	void resetConnectionReports();
+	void emitQueued(void (NetworkHandler::*signal)(), vtkObject* connectedConnector = NULL); ///< Not while OpenIGTLinkIO invokes its events, as a slot may stop the connector
+	void connectorConnected(vtkObject* connector);
+	void connectorDisconnected(vtkObject* connector, bool stopped);
+	bool isOtherServer(QString serverHost, int serverPort) const; ///< Than the server of the last connection attempt
+	void warnIfReplacingConnection(QString user, QString serverHost, int serverPort);
+	void warnIfSharingConnectionToOtherServer(QString user, QString serverHost, int serverPort); ///< Once per user and connection attempt
+	void warnIfNoServerAnswers(int attempt);
 	void saveThreadResult(ThreadResult &threadResult);
 	void reportDroppedImage(const QString& deviceName); ///< Once per connection
 	void updateProbeSector(ThreadResult& result);
@@ -125,6 +137,12 @@ protected:
 	igtlioLogicPointer mLogic;
 	igtlioSessionPointer mSession;//, mSession2;
 	QSet<QString> mConnectionUsers;
+	QString mServerHost;
+	int mServerPort = -1;
+	int mConnectionAttempt = 0;
+	QSet<QString> mSharedConnectionReported;
+	const int mNoServerWarningDelay_ms = 5000;
+	QMap<vtkObject*, bool> mConnectorIsConnected; ///< The connectors that have connected since they were started
 	QTimer *mTimer;
 
 	std::map<QString, SenderClockSynchronizer> mClockSynchronizers; ///< Per message type and device, as they may use different clocks

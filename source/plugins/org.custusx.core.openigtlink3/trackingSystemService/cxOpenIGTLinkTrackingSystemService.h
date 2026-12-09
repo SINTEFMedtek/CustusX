@@ -71,7 +71,7 @@ protected slots:
 
 private slots:
 	void serverIsConnected();
-	void serverIsDisconnected();
+	void serverConnectionChanged();
 	void globalConfigurationFileChangedSlot(QString key);
 
 	void receiveCalibration(QString devicename, Transform3D calibration);
