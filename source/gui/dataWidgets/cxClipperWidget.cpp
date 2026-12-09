@@ -44,19 +44,6 @@ ClipperWidget::ClipperWidget(VisServicesPtr services, QWidget* parent) :
 	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &OptimizedUpdateWidget::setModified);
 }
 
-ClipperWidget::~ClipperWidget()
-{
-	disconnect(mSelectAllData, &QCheckBox::clicked, this, &ClipperWidget::selectAllTableData);
-	disconnect(mShowImages, &QCheckBox::clicked, this, &ClipperWidget::dataTypeSelectorClicked);
-	connect(mShowMeshes, &QCheckBox::clicked, this, &ClipperWidget::dataTypeSelectorClicked);
-	connect(mShowMetrics, &QCheckBox::clicked, this, &ClipperWidget::dataTypeSelectorClicked);
-	connect(mShowTrackedStreams, &QCheckBox::clicked, this, &ClipperWidget::dataTypeSelectorClicked);
-	connect(mUseClipperCheckBox, &QCheckBox::toggled, this, &ClipperWidget::enable);
-	connect(mToolSelector.get(), &StringPropertySelectTool::changed, this, &ClipperWidget::onToolChanged);
-
-	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &OptimizedUpdateWidget::setModified);
-}
-
 void ClipperWidget::setupDataStructures()
 {
 	mLayout = new QVBoxLayout(this);
@@ -108,10 +95,6 @@ void ClipperWidget::setupUI()
 	mLayout->addWidget(mUseClipperCheckBox);
 
 	mLayout->addStretch();
-
-	if(mClipper)
-		connect(mUseClipperCheckBox, &QCheckBox::toggled, this, &ClipperWidget::enable);
-
 }
 
 void ClipperWidget::enable(bool checked)

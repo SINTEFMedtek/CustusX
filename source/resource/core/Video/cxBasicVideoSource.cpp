@@ -87,7 +87,7 @@ void BasicVideoSource::timeout()
 
 bool BasicVideoSource::validData() const
 {
-	return this->isConnected() && !mTimeout;
+	return this->isStreaming() && !mTimeout;
 }
 
 double BasicVideoSource::getTimestamp()
@@ -197,7 +197,7 @@ void BasicVideoSource::setInput(ImagePtr input)
 	mRedirecter->SetInputData(mReceivedImage->getBaseVtkImageData());
 	mRedirecter->Update();
 
-	if (mTimeoutTimer)
+	if (mTimeoutTimer && mStreaming && input)
 	{
 		mTimeout = false;
 		mTimeoutTimer->start();
