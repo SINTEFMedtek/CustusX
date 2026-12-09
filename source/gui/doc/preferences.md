@@ -50,6 +50,7 @@ Preferences for aqcuired video (with video grabber or digital interface).
 
 - Choose a prefix for the grabbed video.
 - Save video in either 24 bit color or 8 bit greyscale (Digital video already in 8 bit will not be converted to 24 bit).
+  Video with colors (e.g. Doppler) inside the probe sector when the recording starts, or with Angio data on in the US reconstruction, is saved in color also with 8 bit.
 - Compress stored video.
 
 

@@ -384,6 +384,49 @@ TEST_CASE("ReconstructManager: Preprocessor handles too large clip rect","[integ
 	}
 }
 
+TEST_CASE("ReconstructPreprocessor: frames that the frame selectors leave out are not reconstructed", "[unit][usreconstruction][synthetic]")
+{
+	ReconstructionManagerTestFixture fixture;
+	SyntheticReconstructInputPtr generator(new SyntheticReconstructInput);
+	generator->defineProbe(cx::DummyToolTestUtilities::createProbeDefinitionLinear(100, 100, Eigen::Array2i(50, 50)));
+	generator->setSpherePhantom();
+	cx::USReconstructInputData inputData = generator->generateSynthetic_USReconstructInputData();
+	unsigned frames = inputData.mFrames.size();
+	REQUIRE(frames > 2);
+	std::vector<bool> angioSeen;
+	cx::ReconstructCore::InputParams par;
+
+	SECTION("Every second frame")
+	{
+		par.mFrameSelectors.push_back([&angioSeen](const std::vector<vtkImageDataPtr>& images, vtkImageDataPtr mask, bool angio)
+		{
+			angioSeen.push_back(angio);
+			std::vector<bool> retval;
+			for (unsigned i = 0; i < images.size(); ++i)
+			{
+				retval.push_back(mask && i % 2 == 0);
+			}
+			return retval;
+		});
+		cx::ReconstructPreprocessorPtr preprocessor(new cx::ReconstructPreprocessor(cx::PatientModelService::getNullObject()));
+		preprocessor->initialize(par, inputData);
+		std::vector<cx::ProcessedUSInputDataPtr> processed = preprocessor->createProcessedInput(std::vector<bool>(1, false));
+		REQUIRE(processed.size() == 1);
+		CHECK(unsigned(processed[0]->getDimensions()[2]) == (frames + 1) / 2);
+		CHECK(processed[0]->getFrames().size() == (frames + 1) / 2);
+		CHECK(angioSeen == std::vector<bool>(1, false));
+	}
+	SECTION("None, so all are used")
+	{
+		par.mFrameSelectors.push_back([](const std::vector<vtkImageDataPtr>& images, vtkImageDataPtr, bool) { return std::vector<bool>(images.size(), false); });
+		cx::ReconstructPreprocessorPtr preprocessor(new cx::ReconstructPreprocessor(cx::PatientModelService::getNullObject()));
+		preprocessor->initialize(par, inputData);
+		std::vector<cx::ProcessedUSInputDataPtr> processed = preprocessor->createProcessedInput(std::vector<bool>(1, false));
+		REQUIRE(processed.size() == 1);
+		CHECK(unsigned(processed[0]->getDimensions()[2]) == frames);
+	}
+}
+
 } // namespace cxtest
 
 

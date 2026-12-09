@@ -24,7 +24,7 @@ typedef std::weak_ptr<TreeNode> TreeNodeWeakPtr;
 typedef std::shared_ptr<TreeNode> TreeNodePtr;
 
 
-class TreeNodeImpl : public TreeNode
+class cxGui_EXPORT TreeNodeImpl : public TreeNode
 {
   Q_OBJECT
 public:
@@ -37,6 +37,8 @@ public:
 	virtual QVariant getViewGroupVisibility(int index) const { return QVariant(); }
 	virtual void setViewGroupVisibility(int index, bool value) {}
 	virtual QVariant getColor() const { return QVariant(); }
+	virtual bool isColorEditable() const { return false; }
+	virtual void setColor(QColor) {}
 	virtual bool  useColoredName() const { return false; }
 	virtual QVariant getFont() const { return QVariant(); }
 	virtual std::shared_ptr<QWidget> createPropertiesWidget() const { return std::shared_ptr<QWidget>(); }
@@ -56,6 +58,7 @@ protected:
 	const TreeRepositoryPtr repo() const;
 
 	QIcon addBackgroundColorToIcon(QIcon input, QColor color) const;
+	std::shared_ptr<QWidget> createInfoLabel(QString html) const;
 };
 
 } // namespace cx

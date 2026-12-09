@@ -43,13 +43,20 @@ Transform3D ManualImageTransformRegistrationWidget::getMatrixFromBackend()
 	return mConnectedMovingImage->get_rMd();
 }
 
-void ManualImageTransformRegistrationWidget::setMatrixFromWidget(Transform3D M)
+void ManualImageTransformRegistrationWidget::setMatrixFromWidget(Transform3D M, bool temporary)
 {
 	Transform3D rMd = mConnectedMovingImage->get_rMd();
 	Transform3D rMMd = M;
 
 	Transform3D delta_pre_rMd = rMMd * rMd.inv(); // gives delta on the r (left) side.
-	mServices->registration()->addImage2ImageRegistration(delta_pre_rMd, "Manual Image rMd");
+	if (temporary)
+	{
+		mServices->registration()->updateImage2ImageRegistration(delta_pre_rMd, "Manual Image rMd");
+	}
+	else
+	{
+		mServices->registration()->addImage2ImageRegistration(delta_pre_rMd, "Manual Image rMd");
+	}
 }
 
 } //cx

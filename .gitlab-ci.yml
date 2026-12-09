@@ -46,6 +46,7 @@ variables:
 
 include:
   - local: '.gitlab/ci/test-python.yml'
+  - local: '.gitlab/ci/third-party.yml'
   - local: '.gitlab/ci/external-libs.yml'
   - local: '.gitlab/ci/build.yml'
   - local: '.gitlab/ci/test.yml'

@@ -46,6 +46,10 @@ unsigned ViewService::groupCount() const
 	return count;
 }
 
+void ViewService::setActiveViewGroup(int groupIdx)
+{
+}
+
 void ViewService::deactivateLayout()
 {
 	this->setActiveLayout("", 0);

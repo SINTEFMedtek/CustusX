@@ -16,6 +16,7 @@ if(BUILD_TESTING)
         cxtestOpenIGTLinkIO.cpp
         cxtestProbeDefinitionFromStringMessages.cpp
         cxtestOpenIGTLinkTrackingSystemService.cpp
+        cxtestOpenIGTLinkReceiveRate.cpp
     )
 
     qt5_wrap_cpp(MOC_SOURCE_FILES ${MOC_SOURCE_FILES})

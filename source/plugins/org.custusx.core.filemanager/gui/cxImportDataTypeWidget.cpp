@@ -11,6 +11,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxImportDataTypeWidget.h"
 #include <memory>
+#include <algorithm>
+#include <set>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -317,7 +319,13 @@ std::map<QString, QString> ImportDataTypeWidget::getParentCandidateList()
 	std::map<QString, QString> parentCandidates;
 	for(unsigned i=0; i<mParentCandidates.size(); ++i)
 	{
-		parentCandidates[mParentCandidates[i]->getName()] = mParentCandidates[i]->getUid();
+		// Data can't be its own parent, also not another object with the same uid
+		QString uid = mParentCandidates[i]->getUid();
+		bool isImported = std::any_of(mData.begin(), mData.end(), [uid](DataPtr data) { return data && data->getUid() == uid; });
+		if (!isImported)
+		{
+			parentCandidates[mParentCandidates[i]->getName()] = uid;
+		}
 	}
 
 	return parentCandidates;
@@ -378,12 +386,37 @@ void ImportDataTypeWidget::importAllData()
 		if(mData[i])
 		{
 			QString parentId = (mParentCandidatesCB->itemData(mParentCandidatesCB->currentIndex()).toString());
+			if(this->wouldCreateParentCycle(mData[i], parentId))
+			{
+				CX_LOG_WARNING() << QString("Import: Not setting parent frame of %1, as it would create a cyclic parent graph").arg(mData[i]->getName());
+				parentId = "";
+			}
 			mData[i]->get_rMd_History()->setParentSpace(parentId);
 
 			mServices->patient()->insertData(mData[i]);
 			mServices->view()->autoShowData(mData[i]);
 		}
 	}
+}
+
+bool ImportDataTypeWidget::wouldCreateParentCycle(DataPtr data, QString parentId) const
+{
+	std::map<QString, DataPtr> candidates;
+	for(unsigned i=0; i<mParentCandidates.size(); ++i)
+	{
+		candidates[mParentCandidates[i]->getUid()] = mParentCandidates[i];
+	}
+
+	bool retval = false;
+	std::set<QString> visited;
+	QString current = parentId;
+	while(!retval && !current.isEmpty() && !visited.count(current))
+	{
+		visited.insert(current);
+		retval = (current == data->getUid());
+		current = candidates.count(current) ? candidates[current]->getParentSpace() : QString();
+	}
+	return retval;
 }
 
 void ImportDataTypeWidget::applyParentTransformImport()

@@ -51,6 +51,7 @@ public:
 	virtual CameraControlPtr getCameraControl();
 	virtual QActionGroup* getInteractorStyleActionGroup();
 	virtual void centerToImageCenterInActiveViewGroup();
+	virtual void setActiveViewGroup(int groupIdx);
 	virtual void setCameraStyle(CAMERA_STYLE_TYPE style, int groupIdx);
 	virtual void zoomCamera3D(int viewGroup3DNumber, int zoomFactor);
 	virtual void setCenterToTool2D(bool centerToTool2D);

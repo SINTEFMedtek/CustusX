@@ -65,12 +65,13 @@ private slots:
 protected:
 	void setModality(ImagePtr image, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype = istUNKNOWN);
 	QTableWidgetItem *createCheckbox(QString text);
+	std::map<QString, QString> getParentCandidateList();
+	bool wouldCreateParentCycle(DataPtr data, QString parentId) const;
 
 private:
 	void createDataSpecificGui(int index, IMAGE_MODALITY modalitySuggestion, IMAGE_SUBTYPE subtype);
 	void updateTableWithNumberOfSlices(ImagePtr image);
 	void updateTableWithSliceSpacing(ImagePtr image);
-	std::map<QString, QString> getParentCandidateList();
 
 	void updateSpaceComboBox(QComboBox *box, QString space);
 	void updateParentCandidatesComboBox();

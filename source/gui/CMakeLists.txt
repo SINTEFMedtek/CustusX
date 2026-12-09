@@ -7,16 +7,17 @@ cx_add_class_qt_moc(cxGui_SRCS
 	browser/cxTreeRepository
 	browser/cxTreeItemModel
 	browser/cxDataTreeNode
+	browser/cxDataGroupTreeNode
 	browser/cxSpaceTreeNode
 	browser/cxGroupTreeNode
 	browser/cxTopTreeNode
 	browser/cxToolTreeNode
 	browser/cxTreeNodeImpl
 	browser/cxControllableSplitter
-	browser/cxShowDataTreeNode
 	browser/cxViewServiceTreeNode
 	browser/cxViewGroupTreeNode
 	browser/cxViewGroupPropertiesWidget
+	browser/cxWidgetTreeNode
 		filterWidgets/cxFilterSetupWidget
 		filterWidgets/cxFiltersWidget
 	#----------------------
@@ -26,6 +27,7 @@ cx_add_class_qt_moc(cxGui_SRCS
     #----------------------
     dataWidgets/cxVolumePropertiesWidget
     dataWidgets/cxVolumeInfoWidget
+    dataWidgets/cxDataBasicInfoWidget
     dataWidgets/cxShadingWidget
     dataWidgets/cxCroppingWidget
     dataWidgets/cxClippingWidget
@@ -38,6 +40,7 @@ cx_add_class_qt_moc(cxGui_SRCS
 	dataWidgets/cxMeshPropertiesWidget
 	dataWidgets/cxImportDataDialog
     dataWidgets/cxMeshTextureWidget
+    dataWidgets/cxMeshPartsWidget
     dataWidgets/cxExportDataDialog
     dataWidgets/cxDataViewSelectionWidget
     dataWidgets/cxTransferFunctionWidget
@@ -107,7 +110,8 @@ cx_add_class_qt_moc(cxGui_SRCS
 cx_add_class(cxGui_SRCS
 	${cxGui_SRCS}
 	browser/cxReplacableContentWidget
-	browser/cxViewServicePropertiesWidget
+	browser/cxBrowserShortcuts
+	browser/cxBrowserUndoStack
 	cxMainWindowApplicationComponent.h
 )
 

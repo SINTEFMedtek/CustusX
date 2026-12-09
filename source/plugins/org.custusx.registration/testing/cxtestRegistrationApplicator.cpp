@@ -155,7 +155,17 @@ TEST_CASE("org.custusx.registration: I2I reg, moving and fixed on root", "[unit]
 	fixture.check("M2", "M1", T0);
 }
 
+TEST_CASE("org.custusx.registration: A registration of moving data that isn't found is not applied", "[unit][plugins][org.custusx.registration]")
+{
+	RegistrationApplicatorTestFixture fixture;
+	cx::Transform3D T0 = fixture.translation(0,0,0);
+	cx::DataPtr fixed = fixture.createData("F1", "", T0);
 
+	cx::RegistrationTransform regTrans(fixture.translation(1,0,0), QDateTime::currentDateTime(), "test");
+	regTrans.mFixed = fixed->getUid();
+	regTrans.mMoving = "missing";
+	cx::RegistrationApplicator applicator(fixture.mData);
 
-
-
+	CHECK_FALSE(applicator.updateRegistration(QDateTime(), regTrans));
+	fixture.check("F1", "", T0);
+}

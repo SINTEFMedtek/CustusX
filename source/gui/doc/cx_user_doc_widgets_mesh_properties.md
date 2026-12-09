@@ -58,7 +58,20 @@ Experimentation is needed to fit a texture to a mesh and it might not be possibl
 \addindex select_clippers_for_mesh_widget
 Clippers {#mesh_property_clip}
 -----------------------------------------------------------
-Choose which clippers should be applied to the mesh. Use imvert to clip from the other side.
+Choose which clippers should be applied to the mesh. Use *Invert* to clip from the other side.
+
+\addindex mesh_parts_widget
+Parts {#mesh_property_parts}
+-----------------------------------------------------------
+Keep or remove a connected part of the mesh, e.g. one vessel tree, or a small piece of noise.
+
+Turn on the **Point picker** button and click the part in the 3D view. With the point picker off, the tip
+of the active tool is used, e.g. a tracked pointer. **Keep part** creates a copy of the mesh with
+only that part, and **Remove part** creates a copy without it. The point must be within 10 mm of the
+part. The copy gets the name of the mesh with "part", and the same position and properties as in the Properties tab (texture and
+glyphs are not copied).
+It is shown instead of the mesh in the views, and the mesh is kept. The copy becomes the selected
+mesh, so several parts can be removed one after the other.
 
 \addindex mesh_glyphs_widget
 Glyphs {#mesh_property_glyph}

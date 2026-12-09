@@ -21,7 +21,7 @@ DynamicMainWindowWidgets::DynamicMainWindowWidgets(QMainWindow* mainWindow) :
 	mMainWindow->addToolBar(mFirstDummyToolbar);
 }
 
-QDockWidget* DynamicMainWindowWidgets::addAsDockWidget(QWidget* widget, QString groupname, QObject* owningPlugin)
+QDockWidget* DynamicMainWindowWidgets::addAsDockWidget(QWidget* widget, QString groupname, QObject* owningPlugin, bool shownInMenu)
 {
 	QDockWidget* dockWidget = this->createDockWidget(widget);
 	mMainWindow->addDockWidget(Qt::LeftDockWidgetArea, dockWidget);
@@ -37,6 +37,7 @@ QDockWidget* DynamicMainWindowWidgets::addAsDockWidget(QWidget* widget, QString 
 	mMainWindow->restoreDockWidget(dockWidget); // restore if added after construction
 
 	item.mOwningService = owningPlugin;
+	item.mShownInMenu = shownInMenu;
 
 	connect(dockWidget->toggleViewAction(), &QAction::triggered, this, &DynamicMainWindowWidgets::onWidgetActionTriggered);
 
@@ -280,8 +281,10 @@ QMenu* DynamicMainWindowWidgets::createPopupMenu()
 	for (unsigned i=0; i<mItems.size(); ++i)
 	{
 		QDockWidget* widget = dynamic_cast<QDockWidget*>(mItems[i].mWidget);
-		if (widget)
+		if (widget && mItems[i].mShownInMenu)
+		{
 			this->addToWidgetGroupMap(groups, widget->toggleViewAction(), mItems[i].mGroup);
+		}
 		QToolBar* toolbar = dynamic_cast<QToolBar*>(mItems[i].mWidget);
 		if (toolbar)
 			this->addToWidgetGroupMap(tgroups, toolbar->toggleViewAction(), mItems[i].mGroup);

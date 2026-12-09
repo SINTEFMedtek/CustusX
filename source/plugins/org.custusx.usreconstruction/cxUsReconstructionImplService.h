@@ -102,6 +102,8 @@ private slots:
 	void patientChangedSlot();
 
 private:
+	std::vector<USFrameSelector> getFrameSelectors() const;
+	std::vector<USColorFrameFilter> createColorFrameFilters() const;
 	void startReconstruction(ReconstructCore::InputParams par, bool dualAngio);
 	void clearAll();
 
@@ -123,6 +125,7 @@ private:
 	QString mShaderPath; ///< name of shader folder
 
 	std::shared_ptr<ServiceTrackerListener<ReconstructionMethodService> > mServiceListener;
+	std::shared_ptr<ServiceTrackerListener<class UsReconstructionExtensionService> > mExtensionListener;
 	std::vector<ReconstructionExecuterPtr> mExecuters;
 
 	PatientModelServicePtr mPatientModelService;

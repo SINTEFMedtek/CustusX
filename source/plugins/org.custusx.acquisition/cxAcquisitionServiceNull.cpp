@@ -54,6 +54,12 @@ AcquisitionService::STATE AcquisitionServiceNull::getState() const
 	return AcquisitionService::sNOT_RUNNING;
 }
 
+AcquisitionService::TYPES AcquisitionServiceNull::getCurrentContext() const
+{
+	printWarning();
+	return AcquisitionService::TYPES();
+}
+
 void AcquisitionServiceNull::startRecord(TYPES context, QString category, RecordSessionPtr session)
 {
 	printWarning();

@@ -13,10 +13,13 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXUSACQUSITIONWIDGET_H_
 
 #include "cxBaseWidget.h"
+#include <map>
 #include <memory>
 #include "cxAcquisitionService.h"
 #include "org_custusx_acquisition_Export.h"
 
+
+class ctkPluginContext;
 
 namespace cx
 {
@@ -25,6 +28,8 @@ typedef std::shared_ptr<class ThreadedTimedReconstructer> ThreadedTimedReconstru
 typedef std::shared_ptr<class VisServices> VisServicesPtr;
 typedef std::shared_ptr<class StringPropertyActiveProbeConfiguration> StringPropertyActiveProbeConfigurationPtr;
 class TimedAlgorithmProgressBar;
+class UsReconstructionExtensionService;
+template <class T> class ServiceTrackerListener;
 class DisplayTimerWidget;
 class RecordSessionWidget;
 
@@ -46,7 +51,7 @@ class org_custusx_acquisition_EXPORT USAcqusitionWidget : public BaseWidget
 {
 	Q_OBJECT
 public:
-	USAcqusitionWidget(AcquisitionServicePtr acquisitionService, VisServicesPtr services, UsReconstructionServicePtr usReconstructionService, QWidget* parent);
+	USAcqusitionWidget(AcquisitionServicePtr acquisitionService, VisServicesPtr services, UsReconstructionServicePtr usReconstructionService, QWidget* parent, ctkPluginContext* pluginContext = NULL);
 	virtual ~USAcqusitionWidget();
 
 private slots:
@@ -72,6 +77,11 @@ private:
 	DisplayTimerWidget* mDisplayTimerWidget;
 
 	QWidget* mOptionsWidget;
+	QVBoxLayout* mExtensionsLayout;
+	std::map<UsReconstructionExtensionService*, std::unique_ptr<QWidget> > mExtensionWidgets;
+	std::shared_ptr<ServiceTrackerListener<UsReconstructionExtensionService> > mExtensionListener;
+	void onExtensionAdded(UsReconstructionExtensionService* service);
+	void onExtensionRemoved(UsReconstructionExtensionService* service);
 	QWidget* createOptionsWidget();
 	QWidget* wrapVerticalStretch(QWidget* input);
 	QWidget* wrapGroupBox(QWidget* input, QString name, QString tip);

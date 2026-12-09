@@ -290,7 +290,6 @@ void TransferFunction3DWidget::imageChangedSlot(ImagePtr image)
 //---------------------------------------------------------
 //---------------------------------------------------------
 
-//NB: This widget is not used. The functionality is split into ColorWidget and OverlayWidget
 TransferFunction2DWidget::TransferFunction2DWidget(ActiveDataPtr activeData, QWidget* parent, bool connectToActiveImage) :
 	BaseWidget(parent, "transfer_function_2d_widget", "2D"),
 	mLayout(new QVBoxLayout(this)),
@@ -306,9 +305,12 @@ TransferFunction2DWidget::TransferFunction2DWidget(ActiveDataPtr activeData, QWi
 	mDataAlpha.reset(new DoublePropertyImageTFDataAlpha);
 	mDataLLR.reset(new DoublePropertyImageTFDataLLR);
 
-	mActiveImageProxy = ActiveImageProxy::New(mActiveData);
-	connect(mActiveImageProxy.get(), &ActiveImageProxy::activeImageChanged, this, &TransferFunction2DWidget::activeImageChangedSlot);
-	connect(mActiveImageProxy.get(), &ActiveImageProxy::transferFunctionsChanged, this, &TransferFunction2DWidget::activeImageChangedSlot);
+	if (connectToActiveImage)
+	{
+		mActiveImageProxy = ActiveImageProxy::New(mActiveData);
+		connect(mActiveImageProxy.get(), &ActiveImageProxy::activeImageChanged, this, &TransferFunction2DWidget::activeImageChangedSlot);
+		connect(mActiveImageProxy.get(), &ActiveImageProxy::transferFunctionsChanged, this, &TransferFunction2DWidget::activeImageChangedSlot);
+	}
 
 	mTransferFunctionAlphaWidget->setSizePolicy(QSizePolicy::MinimumExpanding,
 												QSizePolicy::MinimumExpanding);
@@ -326,12 +328,23 @@ TransferFunction2DWidget::TransferFunction2DWidget(ActiveDataPtr activeData, QWi
 	new SliderGroupWidget(this, mDataLLR,    gridLayout, 3);
 
 	this->setLayout(mLayout);
-	this->activeImageChangedSlot();
+	if (connectToActiveImage)
+	{
+		this->activeImageChangedSlot();
+	}
+	else
+	{
+		this->imageChangedSlot(ImagePtr());
+	}
 }
 
 void TransferFunction2DWidget::activeImageChangedSlot()
 {
-	ImagePtr image = mActiveData->getActive<Image>();
+	this->imageChangedSlot(mActiveData->getActive<Image>());
+}
+
+void TransferFunction2DWidget::imageChangedSlot(ImagePtr image)
+{
 	ImageTFDataPtr tf;
 	if (image)
 		tf = image->getLookupTable2D();

@@ -43,14 +43,12 @@ QString ViewGroupTreeNode::getName() const
 
 TreeNodePtr ViewGroupTreeNode::getParent() const
 {
-	if (this->repo()->getMode()=="flat")
-		return this->repo()->getNodeForGroup("view");
-	return TreeNodePtr();
+	return this->repo()->getNodeForGroup("view");
 }
 
 void ViewGroupTreeNode::activate()
 {
-//	this->getServices()->view()->set... need a method for setting active view group
+	this->getServices()->view()->setActiveViewGroup(mGroupIndex);
 }
 
 QString ViewGroupTreeNode::getType() const

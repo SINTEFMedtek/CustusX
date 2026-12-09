@@ -1,0 +1,17 @@
+# Uploads missing pinned third-party files (install/cx/thirdparty) to the package registry; non-blocking.
+
+mirror-third-party:
+  stage: deploy
+  needs: []
+  interruptible: false
+  allow_failure: true
+  resource_group: mirror-third-party
+  rules:
+    - if: $CI_PROJECT_ID != "4624" && $CX_MIRROR_PROJECT == null
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "master"
+    - if: $CI_PIPELINE_SOURCE == "web"
+      when: manual
+    - when: never
+  script:
+    - python3 install/cx/thirdparty/cxMirrorThirdParty.py

@@ -93,14 +93,46 @@ TEST_CASE("FrameForest: Add data", "[unit]")
 	CHECK_FALSE(document.isNull());
 }
 
-//All images with cyclic graps are missing the the forest
+//Parent frames creating a cycle are ignored, keeping all data in the forest
 TEST_CASE("FrameForest: Add cyclic parent graph", "[unit]")
 {
 	std::map<QString, cx::DataPtr> source = getDataMap(true);
 	cx::FrameForest forest(source);
-//	findDataInForest(forest);//Will fail for all data
+	findDataInForest(forest);
 	QDomDocument document = forest.getDocument();
 	CHECK_FALSE(document.isNull());
+}
+
+TEST_CASE("FrameForest: Data with itself as parent keeps its children in the forest", "[unit]")
+{
+	std::map<QString, cx::DataPtr> source = getDataMap(false);
+	source[getUid(2)]->get_rMd_History()->setParentSpace(getUid(2));
+	cx::FrameForest forest(source);
+	findDataInForest(forest);
+
+	QDomNode node0 = forest.getNode(getUid(0));
+	QDomNode node2 = forest.getNode(getUid(2));
+	QDomNode ancestor2 = forest.getOldestAncestor(node2);
+	CHECK(forest.getOldestAncestor(node0) == ancestor2);
+	CHECK(forest.getOldestAncestorNotCommonToRef(node0, forest.getNode(getUid(1))) == ancestor2);
+}
+
+TEST_CASE("FrameForest: Get ancestors for a null node", "[unit]")
+{
+	std::map<QString, cx::DataPtr> source = getDataMap(false);
+	cx::FrameForest forest(source);
+	CHECK(forest.getOldestAncestorNotCommonToRef(QDomNode(), forest.getNode(getUid(0))).isNull());
+	QDomNode node0 = forest.getNode(getUid(0));
+	CHECK(forest.getOldestAncestorNotCommonToRef(node0, QDomNode()) == forest.getOldestAncestor(node0));
+	CHECK(forest.getOldestAncestor(QDomNode()).isNull());
+}
+
+TEST_CASE("FrameForest: Data with itself as parent has no parent space", "[unit]")
+{
+	std::map<QString, cx::DataPtr> source = getDataMap(false);
+	source[getUid(2)]->get_rMd_History()->setParentSpace(getUid(2));
+	CHECK(source[getUid(2)]->getParentSpace() == "");
+	CHECK(source[getUid(0)]->getParentSpace() == getUid(2));
 }
 
 TEST_CASE("FrameForest: Get ancestors", "[unit]")
@@ -123,7 +155,6 @@ TEST_CASE("FrameForest: Get ancestors", "[unit]")
 	CHECK_FALSE(ancestorNode0.isNull());
 }
 
-//All images with cyclic graps are missing the the forest
 TEST_CASE("FrameForest: Get ancestors from cyclic graph", "[unit]")
 {
 	std::map<QString, cx::DataPtr> source = getDataMap(true);
@@ -132,21 +163,13 @@ TEST_CASE("FrameForest: Get ancestors from cyclic graph", "[unit]")
 	QDomNode node0 = forest.getNode(getUid(0));
 	QDomNode node1 = forest.getNode(getUid(1));
 	QDomNode node2 = forest.getNode(getUid(2));
-//	CHECK_FALSE(node0.isNull());
-//	CHECK_FALSE(node1.isNull());
-//	CHECK_FALSE(node2.isNull());
-	QDomNode ancestorNode0 = forest.getOldestAncestor(node0);
-	QDomNode ancestorNode1 = forest.getOldestAncestor(node1);
-//	CHECK_FALSE(ancestorNode0.isNull());
-//	CHECK_FALSE(ancestorNode1.isNull());
+	REQUIRE_FALSE(node0.isNull());
+	REQUIRE_FALSE(node1.isNull());
+	REQUIRE_FALSE(node2.isNull());
+	CHECK(forest.getOldestAncestor(node1) == node2);
 
-//	CX_LOG_DEBUG() << node0.toElement().tagName();
-//	CX_LOG_DEBUG() << node1.toElement().tagName();
-//	CX_LOG_DEBUG() << node2.toElement().tagName();
-	//This is not running the problematic part of FrameForest::isAncestorOf(), since the nodes are empty
-	ancestorNode0 = forest.getOldestAncestorNotCommonToRef(node0, node2);
-//	CHECK_FALSE(ancestorNode0.isNull());
-	CHECK(true);
+	QDomNode ancestorNode0 = forest.getOldestAncestorNotCommonToRef(node0, node2);
+	CHECK(ancestorNode0 == forest.getOldestAncestor(node0));
 }
 
 TEST_CASE("FrameForest: Get decendant lists", "[unit]")
@@ -171,10 +194,6 @@ TEST_CASE("FrameForest: Get decendant lists from cyclic graph", "[unit]")
 
 	std::vector<QDomNode> nodes = forest.getDescendantsAndSelf(node1);
 	std::vector<cx::DataPtr> datas = forest.getDataFromDescendantsAndSelf(node1);
-	//These will fail, but the infinite loops are fixed
-//	CHECK(nodes.size() == 2);
-//	CHECK(datas.size() == 2);
-//	CHECK_FALSE(datas.empty());
-
-	CHECK_FALSE(nodes.empty());
+	CHECK(nodes.size() == 1);
+	CHECK(datas.size() == 1);
 }

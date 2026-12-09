@@ -101,7 +101,13 @@ QString Data::getSpace()
 
 QString Data::getParentSpace()
 {
-	return m_rMd_History->getCurrentParentSpace().mUid;
+	QString retval = m_rMd_History->getCurrentParentSpace().mUid;
+	// Data can't be its own parent
+	if (retval == this->getSpace())
+	{
+		retval = "";
+	}
+	return retval;
 }
 
 std::vector<Vector3D> Data::getPointCloud() const
