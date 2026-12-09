@@ -28,9 +28,12 @@ namespace
 		QString text = dataNode.toElement().attribute(name);
 		bool ok;
 		double val = text.toDouble(&ok);
+		double retval = defVal;
 		if (ok)
-			return val;
-		return defVal;
+		{
+			retval = val;
+		}
+		return retval;
 	}
 }
 
@@ -52,7 +55,9 @@ QString ProbeDefinition::calibrationReferenceToString(CALIBRATION_REFERENCE refe
 {
 	QString retval = "sectorOrigin";
 	if (reference == crARRAY_CENTER)
+	{
 		retval = "arrayCenter";
+	}
 	return retval;
 }
 
@@ -67,7 +72,9 @@ ProbeDefinition::CALIBRATION_REFERENCE ProbeDefinition::calibrationReferenceFrom
 		valid = true;
 	}
 	if (ok)
+	{
 		*ok = valid;
+	}
 	return retval;
 }
 
@@ -85,9 +92,13 @@ void ProbeDefinition::addXml(QDomNode dataNode) const
 	elem.setAttribute("uid", qstring_cast(mUid));
 	// Only when it isn't the default, so that files from older versions and for other scanners don't change
 	if (mCalibrationReference != crSECTOR_ORIGIN)
+	{
 		elem.setAttribute("calibrationReference", calibrationReferenceToString(mCalibrationReference));
+	}
 	if (mArrayRadius > 0)
+	{
 		elem.setAttribute("arrayRadius", qstring_cast(mArrayRadius));
+	}
 
 	QDomElement imageNode = dataNode.ownerDocument().createElement(Image::getTypeName());
 	this->addImageXml(imageNode);
@@ -119,7 +130,9 @@ void ProbeDefinition::addImageXml(QDomNode dataNode) const
 
 	elem.setAttribute("origin_p", qstring_cast(mOrigin_p));
 	if (mHasArrayCenter_p)
+	{
 		elem.setAttribute("arrayCenter_p", qstring_cast(mArrayCenter_p));
+	}
 	elem.setAttribute("spacing", qstring_cast(mSpacing));
 	elem.setAttribute("clipRect_p", qstring_cast(mClipRect_p));
 	elem.setAttribute("width", qstring_cast(mSize.width()));
@@ -272,7 +285,9 @@ Vector3D ProbeDefinition::getCalibrationReference_u() const
 {
 	Vector3D reference_p = mOrigin_p;
 	if (mCalibrationReference == crARRAY_CENTER)
+	{
 		reference_p = this->getArrayCenter_p();
+	}
 	return this->transform_p_to_u(reference_p);
 }
 
@@ -285,7 +300,29 @@ double ProbeDefinition::getCalibrationReferenceDepth() const
 {
 	double retval = 0;
 	if (mCalibrationReference == crARRAY_CENTER && mSpacing[1] > 0)
+	{
 		retval = (this->getArrayCenter_p()[1] - mOrigin_p[1]) * mSpacing[1];
+	}
+	return retval;
+}
+
+double ProbeDefinition::getArrayFaceDepth() const
+{
+	double retval = mDepthStart;
+	if (mHasArrayCenter_p && mSpacing[1] > 0)
+	{
+		retval = (mArrayCenter_p[1] - mOrigin_p[1]) * mSpacing[1];
+	}
+	return retval;
+}
+
+double ProbeDefinition::getArrayFaceOffset() const
+{
+	double retval = this->getArrayFaceDepth();
+	if (mCalibrationReference == crARRAY_CENTER)
+	{
+		retval = 0;
+	}
 	return retval;
 }
 
@@ -302,7 +339,9 @@ Vector3D ProbeDefinition::getArrayCenter_p() const
 		// The top of the sector on its center line, which points down in the image (both probe types)
 		retval = mOrigin_p;
 		if (mSpacing[1] > 0)
+		{
 			retval[1] += mDepthStart / mSpacing[1];
+		}
 	}
 	return retval;
 }
@@ -333,19 +372,18 @@ double ProbeDefinition::getSectorLineStart(double angle) const
 	double retval = mDepthStart;
 	// The face passes through the array center. If the image starts deeper than the face (a start depth on the
 	// scanner), the array center is closer to the origin than depthStart
-	double faceDepth = mDepthStart;
-	if (mHasArrayCenter_p && mSpacing[1] > 0)
-		faceDepth = (mArrayCenter_p[1] - mOrigin_p[1]) * mSpacing[1];
+	double faceDepth = this->getArrayFaceDepth();
 	if (mType == tSECTOR && mArrayRadius > 0 && fabs(mArrayRadius - faceDepth) > 1e-9)
 	{
 		// The face circle has its center radius - faceDepth from the origin along the axis. A line crosses the
-		// face at its far crossing, and starts as far beyond it as the image starts (the same in bkinterface's
-		// sectormask)
+		// face at its far crossing, and starts as far beyond it as the image starts (as the BK streamer's mask)
 		double w = mArrayRadius - faceDepth;
 		double uw = cos(angle) * w;
 		double discriminant = uw * uw - w * w + mArrayRadius * mArrayRadius;
 		if (discriminant >= 0)
+		{
 			retval = -uw + sqrt(discriminant) + mDepthStart - faceDepth;
+		}
 	}
 	return retval;
 }
@@ -359,6 +397,15 @@ void ProbeDefinition::clearArrayCenter_p()
 {
 	mArrayCenter_p = Vector3D(0, 0, 0);
 	mHasArrayCenter_p = false;
+}
+
+void ProbeDefinition::moveOrigin_p(Vector3D origin_p)
+{
+	if (mHasArrayCenter_p)
+	{
+		mArrayCenter_p += origin_p - mOrigin_p;
+	}
+	mOrigin_p = origin_p;
 }
 
 DoubleBoundingBox3D ProbeDefinition::getClipRect_u() const

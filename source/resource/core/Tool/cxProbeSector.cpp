@@ -105,9 +105,13 @@ private:
 				return false;
 			// The lines start at the array face, which isn't an arc around the origin for all probes (CustusX#78)
 			if (d.length() < mData.getSectorLineStart(angle))
+			{
 				return false;
+			}
 			if (d.length() > mData.getSectorLineEnd(angle))
+			{
 				return false;
+			}
 			return true;
 		}
 		else // tLINEAR
@@ -420,9 +424,13 @@ void ProbeSector::updateSector()
 				offset = (mData.getDepthStart()-mData.getCenterOffset()) / sin(theta) - (mData.getDepthStart()-mData.getCenterOffset());
 			}
 			if (mData.getCenterOffset() == 0)
+			{
 				endTheta = c + mData.getSectorLineEnd(theta - M_PI_2) * unitVector(theta);
+			}
 			else
+			{
 				endTheta = c + (mData.getDepthEnd()-mData.getCenterOffset()+offset) * unitVector(theta);
+			}
 			newTCoords->InsertNextTuple(texMl.coord(endTheta).begin());
 			points->InsertNextPoint(uMl.coord(endTheta).begin());
 		}

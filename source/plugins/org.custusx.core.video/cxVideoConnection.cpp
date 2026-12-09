@@ -245,9 +245,13 @@ void VideoConnection::updateStatus(ProbeDefinitionPtr msg)
 	data.setOrigin_p(msg->getOrigin_p());
 	// Not one from an earlier message (CustusX#78)
 	if (msg->hasArrayCenter_p())
+	{
 		data.setArrayCenter_p(msg->getArrayCenter_p());
+	}
 	else
+	{
 		data.clearArrayCenter_p();
+	}
 	data.setArrayRadius(msg->getArrayRadius());
 	data.setSize(msg->getSize());
 	data.setSpacing(msg->getSpacing());

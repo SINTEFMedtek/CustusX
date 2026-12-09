@@ -20,9 +20,9 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxImage.h"
 #include "cxVector3D.h"
 
-// Optional image metadata: the center of the transducer array in pixels, like Origin (bkinterface#37, CustusX#78)
+// Optional image metadata: the center of the transducer array in pixels, like Origin (CustusX#78)
 #define CX_KEY_ARRAY_CENTER "ArrayCenter"
-// Optional image metadata: the radius (mm) of the curved array face of a sector probe (bkinterface#37, CustusX#78)
+// Optional image metadata: the radius (mm) of the curved array face of a sector probe (CustusX#78)
 #define CX_KEY_ARRAY_RADIUS "ArrayRadius"
 
 namespace cx

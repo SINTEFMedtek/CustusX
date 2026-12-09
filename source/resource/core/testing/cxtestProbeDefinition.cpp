@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QSize>
 #include <memory>
 #include "cxProbeDefinition.h"
+#include "cxCreateProbeDefinitionFromConfiguration.h"
 #include "cxProbeSector.h"
 #include "cxTypeConversions.h"
 #include <QDomDocument>
@@ -99,7 +100,7 @@ namespace
 {
 // A BK sector probe: the sector origin is originAbove_mm above the image, and the array center 2.326 mm below
 // its top edge. On the scanner the origin moves when the sector width changes, and the array center stays
-// put (bkinterface#37)
+// put (CustusX#78)
 cx::ProbeDefinition createBKSector(double originAbove_mm, double width_rad)
 {
 	const double spacing = 0.25;
@@ -226,7 +227,7 @@ TEST_CASE("ProbeDefinition: calibration reference names", "[unit][resource][core
 
 namespace
 {
-// The I14C5T at 170% width on the BK scanner (bkinterface#37): steered lines that meet 34.90 mm above the image,
+// The I14C5T at 170% width on the BK scanner (CustusX#78): steered lines that meet 34.90 mm above the image,
 // start at the curved array face (radius 69.63 mm, 4.17 mm below the top of the image in the middle), and are
 // 60.01 mm long. 794 x 596 pixels
 cx::ProbeDefinition createBKSteeredSector()
@@ -323,7 +324,7 @@ TEST_CASE("ProbeDefinition: xml with the array radius", "[unit][resource][core][
 
 TEST_CASE("ProbeDefinition: depths from the origin of t space", "[unit][resource][core][ProbeDefinition]")
 {
-	// The tool tip (the array face) and the sector center are depths from the origin, minus where t space starts
+	// The sector center is a depth from the origin, minus where t space starts
 	cx::ProbeDefinition definition = createBKSector(46.975, 1.0);
 	CHECK(definition.getCalibrationReferenceDepth() == 0);
 	definition.setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);
@@ -331,6 +332,54 @@ TEST_CASE("ProbeDefinition: depths from the origin of t space", "[unit][resource
 	// A received array center
 	definition.setArrayCenter_p(definition.getOrigin_p() + cx::Vector3D(0, 40.0 / definition.getSpacing()[1], 0));
 	CHECK(cx::similar(definition.getCalibrationReferenceDepth(), 40.0));
+}
+
+TEST_CASE("ProbeDefinition: the tool tip is at the array face, also with a start depth", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSector(46.975, 1.0);
+	CHECK(cx::similar(definition.getArrayFaceOffset(), definition.getDepthStart()));
+	definition.setCalibrationReference(cx::ProbeDefinition::crARRAY_CENTER);
+	CHECK(definition.getArrayFaceOffset() == 0);
+
+	// A start depth of 5 mm on the scanner, with a received array center: the image starts 5 mm below the face
+	definition.setArrayCenter_p(definition.getOrigin_p() + cx::Vector3D(0, 40.0 / definition.getSpacing()[1], 0));
+	definition.setSector(45.0, 100.0, definition.getWidth());
+	CHECK(cx::similar(definition.getArrayFaceDepth(), 40.0));
+	CHECK(definition.getArrayFaceOffset() == 0);
+	definition.setCalibrationReference(cx::ProbeDefinition::crSECTOR_ORIGIN);
+	CHECK(cx::similar(definition.getArrayFaceOffset(), 40.0));
+}
+
+TEST_CASE("ProbeDefinition: a probe configuration keeps the array center and radius", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSteeredSector();
+	definition.setArrayCenter_p(definition.getOrigin_p() + cx::Vector3D(1, 80, 0));
+	ProbeXmlConfigParser::Configuration basis;
+	basis.mImageWidth = definition.getSize().width();
+	basis.mImageHeight = definition.getSize().height();
+
+	cx::ProbeDefinition copy = cx::createProbeDefinitionFromConfiguration(cx::createConfigurationFromProbeDefinition(basis, definition));
+	REQUIRE(copy.hasArrayCenter_p());
+	CHECK(cx::similar(copy.getArrayCenter_p(), definition.getArrayCenter_p()));
+	CHECK(copy.getArrayRadius() == Approx(definition.getArrayRadius()));
+
+	definition.clearArrayCenter_p();
+	definition.setArrayRadius(0);
+	copy = cx::createProbeDefinitionFromConfiguration(cx::createConfigurationFromProbeDefinition(basis, definition));
+	CHECK_FALSE(copy.hasArrayCenter_p());
+	CHECK(copy.getArrayRadius() == 0);
+}
+
+TEST_CASE("ProbeDefinition: a received array center moves with the origin", "[unit][resource][core][ProbeDefinition]")
+{
+	cx::ProbeDefinition definition = createBKSector(46.975, 1.0);
+	cx::Vector3D computed = definition.getArrayCenter_p();
+	definition.moveOrigin_p(definition.getOrigin_p() + cx::Vector3D(3, 4, 0));
+	CHECK(cx::similar(definition.getArrayCenter_p(), computed + cx::Vector3D(3, 4, 0)));
+
+	definition.setArrayCenter_p(cx::Vector3D(201, 10, 0));
+	definition.moveOrigin_p(definition.getOrigin_p() + cx::Vector3D(-2, 5, 0));
+	CHECK(cx::similar(definition.getArrayCenter_p(), cx::Vector3D(199, 15, 0)));
 }
 
 TEST_CASE("ProbeDefinition: the lines start as much beyond the array face as the image starts", "[unit][resource][core][ProbeDefinition]")

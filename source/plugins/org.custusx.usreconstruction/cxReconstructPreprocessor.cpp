@@ -212,15 +212,7 @@ void ReconstructPreprocessor::cropInputData()
 	}
 
 	sector.setClipRect_p(clipRect_p);
-	sector.setOrigin_p(origin_p);
-	// A received array center moves with the origin (otherwise it is computed from it)
-	if (sector.hasArrayCenter_p())
-	{
-		Vector3D arrayCenter_p = sector.getArrayCenter_p();
-		for (unsigned i=0; i<3; ++i)
-			arrayCenter_p[i] -= shift[i];
-		sector.setArrayCenter_p(arrayCenter_p);
-	}
+	sector.moveOrigin_p(origin_p); // A received array center moves with it
 	sector.setSize(QSize(size[0], size[1]));
 	mFileData.mProbeDefinition.setData(sector);
 }

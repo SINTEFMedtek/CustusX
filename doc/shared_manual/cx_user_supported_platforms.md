@@ -10,7 +10,7 @@ Ubuntu is the primary development and test platform and is built and tested cont
 
 | Name         | Description
 | ------------ | -----------------------------
-| Ubuntu 20.04 | Installer available again (CustusX#78), for computers that can't be upgraded yet. Built and tested in CI
+| Ubuntu 20.04 | Installer available again (CustusX#78), for computers that can't be upgraded yet. Built and tested in CI. TotalSegmentator needs Python 3.10 or newer, so it can't be installed on 20.04
 | Ubuntu 22.04 | Supported platform
 | Ubuntu 24.04 | Supported platform
 | Windows      | Supported platform — installer available on the releases page

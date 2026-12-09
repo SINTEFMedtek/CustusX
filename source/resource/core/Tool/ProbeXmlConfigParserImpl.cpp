@@ -253,6 +253,7 @@ ProbeXmlConfigParser::Configuration ProbeXmlConfigParserImpl::getConfiguration(Q
 	  QDomElement pixelSizeElement = findElement(configNode, "PixelSize");
 	  readTextNode(&retval.mPixelWidth, pixelSizeElement, "Width");
 	  readTextNode(&retval.mPixelHeight, pixelSizeElement, "Height");
+	  this->readArrayGeometry(&retval, configNode);
   }
 
 //  std::cout << "FERDIG" << std::endl;
@@ -465,5 +466,38 @@ void ProbeXmlConfigParserImpl::saveCurrentConfig(Configuration config)
 	this->addTextElement(pixelSizeNode, "Width", qstring_cast(config.mPixelWidth));
 	this->addTextElement(pixelSizeNode, "Height", qstring_cast(config.mPixelHeight));
 
+	this->saveArrayGeometry(config, configNode);
+
 	mFile.save();
+}
+
+void ProbeXmlConfigParserImpl::readArrayGeometry(Configuration* config, QDomNode configNode)
+{
+	QDomElement arrayCenterElement = configNode.namedItem("ArrayCenter").toElement();
+	if (!arrayCenterElement.isNull())
+	{
+		readTextNode(&config->mArrayCenterCol, arrayCenterElement, "Col");
+		readTextNode(&config->mArrayCenterRow, arrayCenterElement, "Row");
+		config->mHasArrayCenter = true;
+	}
+	if (!configNode.namedItem("ArrayRadius").isNull())
+	{
+		readTextNode(&config->mArrayRadius, configNode, "ArrayRadius");
+	}
+}
+
+void ProbeXmlConfigParserImpl::saveArrayGeometry(const Configuration& config, QDomElement configNode)
+{
+	configNode.removeChild(configNode.namedItem("ArrayCenter"));
+	configNode.removeChild(configNode.namedItem("ArrayRadius"));
+	if (config.mHasArrayCenter)
+	{
+		QDomElement arrayCenterNode = mFile.safeGetElement(configNode, "ArrayCenter");
+		this->addTextElement(arrayCenterNode, "Col", qstring_cast(config.mArrayCenterCol));
+		this->addTextElement(arrayCenterNode, "Row", qstring_cast(config.mArrayCenterRow));
+	}
+	if (config.mArrayRadius > 0)
+	{
+		this->addTextElement(configNode, "ArrayRadius", qstring_cast(config.mArrayRadius));
+	}
 }

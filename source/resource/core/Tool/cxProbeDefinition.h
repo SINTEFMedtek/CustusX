@@ -122,7 +122,7 @@ public:
 	 *  - crSECTOR_ORIGIN: the origin of the sector (origin_p), as before. The default.
 	 *  - crARRAY_CENTER: the center of the transducer array (arrayCenter_p), the top of the sector on its
 	 *    center line. Use it for scanners where the sector origin moves when the sector width changes
-	 *    (e.g. BK, see bkinterface#37), so that the calibration holds for all widths and depths.
+	 *    (e.g. BK), so that the calibration holds for all widths and depths.
 	 */
 	enum CALIBRATION_REFERENCE { crSECTOR_ORIGIN=0, crARRAY_CENTER=1 };
 	static QString calibrationReferenceToString(CALIBRATION_REFERENCE reference);
@@ -156,8 +156,10 @@ public:
 	CALIBRATION_REFERENCE getCalibrationReference() const;
 	/** Distance from the origin to the origin of t space (the calibration reference) along the probe axis: 0 for
 	 *  sectorOrigin, depthStart for arrayCenter. Subtract it from depths, which are from the origin, to get
-	 *  positions along the z axis of t space, e.g. the tool tip (the array face) and the sector center */
+	 *  positions along the z axis of t space, e.g. the sector center */
 	double getCalibrationReferenceDepth() const;
+	double getArrayFaceDepth() const; ///< Distance from the origin to the array face on the center line: from the received array center, else depthStart
+	double getArrayFaceOffset() const; ///< Distance from the origin of t space to the array face along its z axis: the tool tip. 0 for arrayCenter
 	void setCalibrationReference(CALIBRATION_REFERENCE reference);
 	/** The center of the transducer array in pixels (upper-left corner origin), as received (ArrayCenter
 	 *  OpenIGTLink metadata) or recorded. If it isn't set: the top of the sector on its center line, depthStart
@@ -166,12 +168,13 @@ public:
 	bool hasArrayCenter_p() const; ///< Set, not computed from origin_p and depthStart
 	void setArrayCenter_p(Vector3D arrayCenter_p);
 	void clearArrayCenter_p(); ///< Compute it from origin_p and depthStart again
+	void moveOrigin_p(Vector3D origin_p); ///< Set origin_p, and move a received array center by the same amount
 	/** Sector probes: the radius (mm) of the curved array face, which passes through the array center (depthStart
 	 *  from the origin on the center line, unless the image starts deeper). The lines start at the face (as much
 	 *  deeper as depthStart is beyond the array center) and are depthEnd - depthStart long.
 	 *  0 (default) or depthStart: an ordinary sector, where all lines start depthStart from the origin. On the BK
 	 *  scanner above 100% sector width the lines are steered, and meet closer to the array than the center of
-	 *  the face (bkinterface#37, CustusX#78) */
+	 *  the face (CustusX#78) */
 	double getArrayRadius() const;
 	void setArrayRadius(double radius_mm);
 	double getSectorLineStart(double angle) const; ///< Sector probes: distance from the origin to the start of the line at angle (rad) from the probe axis

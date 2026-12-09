@@ -248,7 +248,9 @@ ProbeDefinitionPtr ProbeDefinitionFromStringMessages::createProbeDefintion(QStri
 	probeDefinition->setOrigin_p(origin_p);
 	probeDefinition->setArrayRadius(mSectorInfo->mArrayRadius);
 	if(mSectorInfo->mArrayCenter.size() == 3)
+	{
 		probeDefinition->setArrayCenter_p(Vector3D(mSectorInfo->mArrayCenter[0], mSectorInfo->mArrayCenter[1], mSectorInfo->mArrayCenter[2]));
+	}
 	probeDefinition->setSpacing(spacing);
 	probeDefinition->setClipRect_p(this->getBoundingBox());
 	probeDefinition->setSector(mSectorInfo->mDepths[0], mSectorInfo->mDepths[1], this->getWidth());

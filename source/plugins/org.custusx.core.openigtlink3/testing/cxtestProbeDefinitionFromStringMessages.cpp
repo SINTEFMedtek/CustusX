@@ -175,7 +175,7 @@ TEST_CASE("ProbeDefinitionFromStringMessages reads the optional ArrayCenter", "[
 	ProbeDefinitionFromStringMessagesTestPtr messages(new ProbeDefinitionFromStringMessagesTest);
 	messages->initWithValidParameters();
 	REQUIRE(messages->haveValidValues());
-	// Without it (older bkinterface, PLUS): computed from the origin and depthStart, and origin_p is unchanged
+	// Without it (older BK streamers, PLUS): computed from the origin and depthStart, and origin_p is unchanged
 	cx::ProbeDefinitionPtr definition = messages->createProbeDefintion("probe");
 	REQUIRE(definition);
 	CHECK_FALSE(definition->hasArrayCenter_p());

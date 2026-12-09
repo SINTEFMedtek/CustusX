@@ -85,7 +85,9 @@ Transform3D TrackedStream::get_tMu()
 	// The sector origin, or the array center if the probe is calibrated relative to it (CustusX#78)
 	Vector3D origin_p = probeDefinition.getOrigin_p();
 	if (probeDefinition.getCalibrationReference() == ProbeDefinition::crARRAY_CENTER)
+	{
 		origin_p = probeDefinition.getArrayCenter_p();
+	}
 	Vector3D spacing = probeDefinition.getSpacing();
 	Vector3D origin_u(origin_p[0]*spacing[0], origin_p[1]*spacing[1], origin_p[2]*spacing[2]);
 

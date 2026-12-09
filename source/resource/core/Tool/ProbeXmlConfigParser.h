@@ -57,6 +57,10 @@ public:
     int                     mHorizontalOffset; ///< parameter for the grabber
     QString                 mNotes; ///< useful information
     double                  mTemporalCalibration; ///< delay in timestamping in grabber source relative to master clock.
+    bool                    mHasArrayCenter; ///< ArrayCenter is given, else it is computed (CustusX#78)
+    double                  mArrayCenterCol; ///< ArrayCenter.Col: center of the transducer array, like the origin
+    double                  mArrayCenterRow; ///< ArrayCenter.Row
+    double                  mArrayRadius; ///< ArrayRadius: mm, 0 for an ordinary sector (CustusX#78)
 //    int                     mColumns; ///< X dim
 //    int                     mRows;    ///< Y dim
     
@@ -80,6 +84,10 @@ public:
     	mPixelHeight(0),
     	mHorizontalOffset(0),
     	mTemporalCalibration(0),
+    	mHasArrayCenter(false),
+    	mArrayCenterCol(0),
+    	mArrayCenterRow(0),
+    	mArrayRadius(0),
     	mEmpty(true)
     {};
     bool isEmpty(){return mEmpty;};

@@ -42,7 +42,7 @@ The probe calibration `sMt` is relative to the origin of tool space t, which is 
 \image html cx_coordinate_systems/cx_coords_us_probe_sector_array_center.png "Sector probe calibrated to the array center"
 
 Use `arrayCenter` for scanners where the sector origin moves when the sector width changes, such as BK with
-bkinterface: from 47 mm to 23 mm above the image between 80% and 180% width for the I14C5T, while the array
+its OpenIGTLink streamer: from 47 mm to 23 mm above the image between 80% and 180% width for the I14C5T, while the array
 stays put. A calibration relative to the sector origin then only holds for the width it was made at.
 Set it in the \ref cx_tool_file, next to the calibration file:
 
@@ -54,7 +54,17 @@ Set it in the \ref cx_tool_file, next to the calibration file:
 \endverbatim
 
 The probe definitions in US acquisitions store the point (`calibrationReference` and `arrayCenter_p`), so
-reconstructions use the same one. `origin_p` is always the sector origin.
+reconstructions use the same one. `origin_p` is always the sector origin. CustusX versions from before
+CustusX#78 ignore these attributes: they reconstruct such an acquisition about Depth Start off along the probe
+axis, without an error. Use CustusX#78 or later for acquisitions made with `arrayCenter`.
+
+The tool tip is at the array face: the origin of t space for `arrayCenter`, and Depth Start (or the received
+array center) from it for `sectorOrigin`.
+
+Without an array center from the scanner, the array center is computed as Depth Start below the origin. That
+is right as long as the image starts at the array face, but a start depth set on the scanner then moves the
+image and the tool tip along the probe. CustusX warns once when a probe calibrated to `arrayCenter` gets no
+array center. Video grabber setups can give it in the \ref cx_probe_config_file.
 
 To change an existing calibration from `sectorOrigin` to `arrayCenter`, move it by the Depth Start of the
 sector width it was made at, along the tool z axis (`sMt_new = sMt_old * Translate(0, 0, depthStart)`), or
@@ -66,6 +76,9 @@ Probe Calibration Configuration File {#cx_probe_config_file}
 The probe configurations are stored in the file `config/tool/ProbeCalibConfigs.xml`.
 
 The configurations here are used when no other information is available, i.e. when the connection to the US scanner is through a video grabber with no transfer of probe information. Any probe information received from the scanner will override the file configuration. 
+
+A configuration (`Config`) may also have the array center in pixels, `<ArrayCenter><Col>..</Col><Row>..</Row></ArrayCenter>`,
+and the array radius in mm, `<ArrayRadius>..</ArrayRadius>` (see \ref cx_us_probe_geometry). Both are optional.
 
 ### Connection with Tool File
 
@@ -109,7 +122,7 @@ This table extends the one in \ref coordinate_systems with probe-specific spaces
 
 | Name              |  ID   | Description
 | ----------------- | ----- |-----------------------------
-| tool              |  t    | Space of the physical probe, relates the probe to the [rest of the system](\ref coordinate_systems_specific_spaces). Origin is defined at probe sector apex, see [Probe sector geometry](\ref cx_us_probe_geometry).
+| tool              |  t    | Space of the physical probe, relates the probe to the [rest of the system](\ref coordinate_systems_specific_spaces). Origin is defined at the probe sector apex, or at the center of the transducer array for a probe calibrated to it, see \ref cx_us_probe_calibration_reference.
 | image lower left  |  u    | US video image. Origin lower-left corner, units mm.
 | image upper left  |  v    | US video image. Origin upper-left corner, units mm.
 | image pixel       |  p    | US video image. Origin upper-left corner, logical units (pixels).

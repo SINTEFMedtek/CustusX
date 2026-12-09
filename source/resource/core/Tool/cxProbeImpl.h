@@ -87,6 +87,7 @@ private:
 	ProbeImpl(QString instrumentUid, QString scannerUid);
 	void initProbeXmlConfigParser(ProbeXmlConfigParserPtr xml);
 	void initConfigId();
+	void warnIfArrayCenterIsComputed(const ProbeDefinition& probeDefinition); ///< Once: a start depth moves a computed array center
 	ProbeXmlConfigParser::Configuration getConfiguration(QString uid) const;
 	QString getInstrumentId() const;
 	QString getInstrumentScannerId() const;
@@ -110,6 +111,7 @@ private:
 	bool mOverrideTemporalCalibration;
 	double mTemporalCalibration;
 	ProbeDefinition::CALIBRATION_REFERENCE mCalibrationReference;
+	bool mWarnedArrayCenterIsComputed;
 	std::set<QString> mRecordedUids; ///< Streams with a recorded probe definition, which keep its calibration reference
 
 	ProbeXmlConfigParserPtr mXml; ///< the xml parser for the ultrasoundImageConfigs.xml
