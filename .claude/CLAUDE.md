@@ -193,6 +193,12 @@ Before a branch goes to a merge request, also run a code review of its whole dif
 
 A merge request text must close each issue the MR completes, with a GitLab closing line such as `Closes #70` (an issue in the same project) or `Closes custusx/CustusS#716` (an issue in another project). Mention issues that the MR only partly handles as `Related:`, so they are not closed by mistake. When several MRs in different repos complete one issue, close it from the MR that is merged last.
 
+**Keep the release notes draft up to date**
+
+Each repo has a draft for the next release in `doc/release_notes/release_notes_next.md`: CustusX, CustusS, Fraxinus (public) and FraxinusExcelsior (private). When a change is visible to users (a new feature, a bug fix, a changed workflow or setting, a new known issue), add or update its row in the draft of each app it affects, in the same branch as the change. Write it for users, in the same table format as the released notes (`release_notes_v26.09.md`). A draft may also have a `## Changed` section, for changed or removed behavior that is neither a feature nor a fix, and ends with an empty `Internal changes` block that is filled in when the draft is renamed. A CustusX change usually goes into all four drafts; a change only for developers or CI goes into none.
+
+When the release number is decided, rename each draft to `release_notes_vYY.MM.md` before the first release candidate (`vYY.MM-rc01`) is tagged: the CI deploy job publishes `doc/release_notes/release_notes_vYY.MM.md` for the release candidates too, and falls back to `release_notes_test.md` without it. Check the notes against CustusS's `script/cxGenerateReleaseNotes.py` output for missing issues, resolve the `To check before the release` comments, fill in the `Internal changes` block, and start a new empty draft (CustusX#75).
+
 **Squashing/amending unpushed commits**
 
 If you need to correct or fold together commits you just made, it's fine to squash or amend them as long as none of them have been pushed to the remote yet (check with `git status`/`git log @{u}..HEAD`, or the fact that the branch was just created locally). Never do this to a commit that has already been pushed — that rewrites history other clones, MRs, or CI may already have fetched; add a new commit on top instead.
