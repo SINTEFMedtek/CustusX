@@ -36,7 +36,6 @@ class cxGui_EXPORT ClipperWidget : public BaseWidget
 	void updateCheckBoxFromClipper(QCheckBox *checkbox, DataPtr data);
 public:
 	ClipperWidget(VisServicesPtr services, QWidget *parent);
-	~ClipperWidget();
 	void setClipper(InteractiveClipperPtr clipper);
 protected slots:
 	void setupDataSelectorUI();

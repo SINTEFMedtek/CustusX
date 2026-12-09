@@ -53,6 +53,15 @@ InteractiveClipper::InteractiveClipper(CoreServicesPtr services) :
 	this->changedSlot();
 }
 
+InteractiveClipper::~InteractiveClipper()
+{
+	this->removeAllInterActiveClipPlanes();
+	if (mData)
+	{
+		mData->setInteractiveClipPlane(vtkPlanePtr());
+	}
+}
+
 void InteractiveClipper::addXml(QDomNode& dataNode)
 {
 	QDomElement elem = dataNode.toElement();
@@ -190,6 +199,13 @@ void InteractiveClipper::removeData(DataPtr data)
 		mDatas.erase(iter);
 	}
 	this->updateClipPlanesInData();
+}
+
+void InteractiveClipper::clearData()
+{
+	this->removeAllInterActiveClipPlanes();
+	mDatas.clear();
+	this->setData(DataPtr());
 }
 
 bool InteractiveClipper::exists(DataPtr data)
