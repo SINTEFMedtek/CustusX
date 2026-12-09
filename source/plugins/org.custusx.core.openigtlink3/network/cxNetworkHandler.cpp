@@ -53,8 +53,6 @@ NetworkHandler::NetworkHandler(igtlioLogicPointer logic) :
 
 	this->connectToConnectionEvents();
 	this->connectToDeviceEvents();
-	connect(this, &NetworkHandler::connected, this, &NetworkHandler::clearTimestampSynchronization);
-	connect(this, &NetworkHandler::connected, this, [this]() { mInvalidMetadataReported.clear(); mDroppedImagesReported = false; });
 
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(periodicProcess()));
 	mTimer->start(5);
@@ -100,12 +98,35 @@ void NetworkHandler::acquireConnection(QString user, QString serverHost, int ser
 	mConnectionUsers.insert(user);
 	if (!this->isConnected() && !this->isConnecting(serverHost, serverPort))
 	{
+		this->warnIfReplacingConnection(user, serverHost, serverPort);
 		this->disconnectFromServer(); // stop an earlier attempt to connect to another server
 		CX_LOG_INFO() << QString("NetworkHandler: Connecting to OpenIGTLink server %1:%2 for %3").arg(serverHost).arg(serverPort).arg(user);
 		mServerHost = serverHost;
 		mServerPort = serverPort;
 		// Without waiting: the connector keeps trying in its own thread, and connected() is emitted when it succeeds
 		this->requestConnectToServer(serverHost.toStdString(), serverPort, IGTLIO_ASYNCHRONOUS);
+		int attempt = ++mConnectionAttempt;
+		QTimer::singleShot(mNoServerWarningDelay_ms, this, [this, attempt]() { this->warnIfNoServerAnswers(attempt); });
+	}
+}
+
+void NetworkHandler::warnIfReplacingConnection(QString user, QString serverHost, int serverPort)
+{
+	QSet<QString> otherUsers = mConnectionUsers;
+	otherUsers.remove(user);
+	bool otherServer = (serverHost != mServerHost) || (serverPort != mServerPort);
+	if (mSession && otherServer && !otherUsers.isEmpty())
+	{
+		CX_LOG_WARNING() << QString("NetworkHandler: %1 connects to %2:%3, which replaces the connection to %4:%5 that %6 also uses")
+							.arg(user).arg(serverHost).arg(serverPort).arg(mServerHost).arg(mServerPort).arg(QStringList(otherUsers.values()).join(", "));
+	}
+}
+
+void NetworkHandler::warnIfNoServerAnswers(int attempt)
+{
+	if ((attempt == mConnectionAttempt) && this->isConnecting(mServerHost, mServerPort))
+	{
+		CX_LOG_WARNING() << QString("NetworkHandler: No OpenIGTLink server answers at %1:%2. Still trying.").arg(mServerHost).arg(mServerPort);
 	}
 }
 
@@ -146,6 +167,12 @@ void NetworkHandler::disconnectFromServer()
 		// connector2->Stop();
 		// mLogic->RemoveConnector(connector2);
 	// }
+}
+
+void NetworkHandler::resetConnectionReports()
+{
+	mInvalidMetadataReported.clear();
+	mDroppedImagesReported = false;
 }
 
 void NetworkHandler::clearTimestampSynchronization()
@@ -470,31 +497,74 @@ void NetworkHandler::emitProbeDefinitionIfNeeded(const ThreadResult& result)
 void NetworkHandler::onConnectionEvent(vtkObject* caller, void* connector, unsigned long event , void*)
 {
 	Q_UNUSED(caller);
-	igtlioConnector* added = reinterpret_cast<igtlioConnector*>(connector);
-	if ((event==igtlioLogic::ConnectionAddedEvent) && added)
+	igtlioConnector* changed = reinterpret_cast<igtlioConnector*>(connector);
+	if ((event==igtlioLogic::ConnectionAddedEvent) && changed)
 	{
-		// Emitting connected() here, before the connection exists, let a connect request start a second connector
-		qvtkConnect(added, igtlioConnector::ConnectedEvent, this, SLOT(onConnectorEvent(vtkObject*, void*, unsigned long, void*)));
-		qvtkConnect(added, igtlioConnector::DisconnectedEvent, this, SLOT(onConnectorEvent(vtkObject*, void*, unsigned long, void*)));
+		// connected()/disconnected() follow the connector's own events
+		foreach(int eventId, QList<int>() << igtlioConnector::ConnectedEvent << igtlioConnector::DisconnectedEvent << igtlioConnector::DeactivatedEvent)
+		{
+			qvtkConnect(changed, eventId, this, SLOT(onConnectorEvent(vtkObject*, void*, unsigned long, void*)));
+		}
 	}
-	if (event==igtlioLogic::ConnectionAboutToBeRemovedEvent)
+	if ((event==igtlioLogic::ConnectionAboutToBeRemovedEvent) && changed)
 	{
-		emit disconnected();
+		this->connectorDisconnected(changed, true);
 	}
 }
 
 void NetworkHandler::onConnectorEvent(vtkObject* caller, void* unused, unsigned long event, void*)
 {
-	Q_UNUSED(caller);
 	Q_UNUSED(unused);
 	if (event == igtlioConnector::ConnectedEvent)
 	{
-		emit connected();
+		this->connectorConnected(caller);
 	}
 	else if (event == igtlioConnector::DisconnectedEvent)
 	{
-		emit disconnected();
+		this->connectorDisconnected(caller, false);
 	}
+	else if (event == igtlioConnector::DeactivatedEvent)
+	{
+		this->connectorDisconnected(caller, true);
+	}
+}
+
+void NetworkHandler::connectorConnected(vtkObject* connector)
+{
+	// Before the data of the new connection is used
+	this->clearTimestampSynchronization();
+	this->resetConnectionReports();
+	bool reconnect = mConnectorIsConnected.contains(connector);
+	mConnectorIsConnected[connector] = true;
+	this->emitQueued(reconnect ? &NetworkHandler::reconnected : &NetworkHandler::connected, connector);
+}
+
+void NetworkHandler::connectorDisconnected(vtkObject* connector, bool stopped)
+{
+	if (mConnectorIsConnected.value(connector, false))
+	{
+		this->emitQueued(&NetworkHandler::disconnected);
+	}
+	if (stopped)
+	{
+		mConnectorIsConnected.remove(connector); // a new start is a first connect again
+	}
+	else if (mConnectorIsConnected.contains(connector))
+	{
+		mConnectorIsConnected[connector] = false;
+	}
+}
+
+void NetworkHandler::emitQueued(void (NetworkHandler::*signal)(), vtkObject* connectedConnector)
+{
+	QMetaObject::invokeMethod(this, [this, signal, connectedConnector]()
+	{
+		// A connect is not reported if the connection was lost or released before this is run
+		if (!connectedConnector || mConnectorIsConnected.value(connectedConnector, false))
+		{
+			emit (this->*signal)();
+		}
+	}, Qt::QueuedConnection);
 }
 
 void NetworkHandler::onDeviceAddedOrRemoved(vtkObject* caller, void* void_device, unsigned long event, void* callData)

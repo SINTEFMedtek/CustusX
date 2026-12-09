@@ -24,6 +24,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QElapsedTimer>
 #include <QThread>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include "cxtestReceiver.h"
 
 #include "cxLogger.h"
@@ -350,14 +351,56 @@ TEST_CASE("Connect/disconnect using NetworkHandler, use default network port", "
 
 namespace
 {
-int findFreePort()
+/** A bound socket that doesn't listen: the port stays reserved, and connections to it are refused. */
+class ClosedPort
 {
-	QTcpServer server;
-	server.listen(QHostAddress::LocalHost, 0);
-	return server.serverPort();
-}
+public:
+	ClosedPort() { mSocket.bind(QHostAddress(QHostAddress::LocalHost), 0); }
+	int port() const { return mSocket.localPort(); }
+private:
+	QTcpSocket mSocket;
+};
 
-bool waitFor(std::function<bool()> condition, int timeout_ms)
+/** A plain TCP server that accepts OpenIGTLink clients, and can be stopped and started again on the same port. */
+class TcpServer
+{
+public:
+	TcpServer()
+	{
+		mServer.listen(QHostAddress::LocalHost, 0);
+		mPort = mServer.serverPort();
+	}
+	int port() const { return mPort; }
+	void stop()
+	{
+		this->acceptClients();
+		for (QTcpSocket* client : mClients)
+		{
+			client->abort();
+		}
+		mClients.clear();
+		mServer.close();
+	}
+	bool start() { return mServer.listen(QHostAddress::LocalHost, mPort); }
+	void acceptClients()
+	{
+		while (mServer.hasPendingConnections())
+		{
+			mClients.push_back(mServer.nextPendingConnection());
+		}
+	}
+	bool hasClients()
+	{
+		this->acceptClients();
+		return !mClients.empty();
+	}
+private:
+	QTcpServer mServer;
+	int mPort = 0;
+	std::vector<QTcpSocket*> mClients;
+};
+
+bool processEventsUntil(std::function<bool()> condition, int timeout_ms)
 {
 	QElapsedTimer timer;
 	timer.start();
@@ -368,13 +411,29 @@ bool waitFor(std::function<bool()> condition, int timeout_ms)
 	}
 	return condition();
 }
+
+struct SignalCounts
+{
+	int connected = 0;
+	int reconnected = 0;
+	int disconnected = 0;
+};
+
+void countSignals(cx::NetworkHandlerPtr networkHandler, SignalCounts& counts)
+{
+	QObject::connect(networkHandler.get(), &cx::NetworkHandler::connected, [&counts]() { ++counts.connected; });
+	QObject::connect(networkHandler.get(), &cx::NetworkHandler::reconnected, [&counts]() { ++counts.reconnected; });
+	QObject::connect(networkHandler.get(), &cx::NetworkHandler::disconnected, [&counts]() { ++counts.disconnected; });
+}
 }
 
 TEST_CASE("NetworkHandler: tracking and video share one connection attempt, without waiting for a missing server", "[plugins][org.custusx.core.openigtlink3][integration]")
 {
 	igtlioLogicPointer logic = igtlioLogicPointer::New();
 	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
-	int port = findFreePort();
+	ClosedPort closedPort;
+	int port = closedPort.port();
+	REQUIRE(port > 0);
 
 	QElapsedTimer timer;
 	timer.start();
@@ -396,36 +455,118 @@ TEST_CASE("NetworkHandler: a connection to another server replaces the attempt",
 {
 	igtlioLogicPointer logic = igtlioLogicPointer::New();
 	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
-	int port = findFreePort();
+	ClosedPort closedPort1;
+	ClosedPort closedPort2;
 
-	networkHandler->acquireConnection("tracking", "127.0.0.1", port);
-	networkHandler->acquireConnection("video", "127.0.0.1", port + 1);
+	networkHandler->acquireConnection("tracking", "127.0.0.1", closedPort1.port());
+	networkHandler->acquireConnection("video", "127.0.0.1", closedPort2.port());
 	CHECK(logic->GetNumberOfConnectors() == 1);
-	CHECK(networkHandler->isConnecting("127.0.0.1", port + 1));
+	CHECK(networkHandler->isConnecting("127.0.0.1", closedPort2.port()));
 	networkHandler->releaseConnection("tracking");
 	networkHandler->releaseConnection("video");
 	CHECK(logic->GetNumberOfConnectors() == 0);
 }
 
-TEST_CASE("NetworkHandler: connected() is emitted when the server answers", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+TEST_CASE("NetworkHandler: connected() is emitted when the server answers, after OpenIGTLinkIO has handled its events", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
 {
-	int port = findFreePort();
-	igtlioLogicPointer serverLogic = igtlioLogicPointer::New();
-	igtlioSessionPointer server = serverLogic->StartServer(port, IGTLIO_ASYNCHRONOUS);
-
+	TcpServer server;
 	igtlioLogicPointer logic = igtlioLogicPointer::New();
 	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
-	int connectedCount = 0;
-	QObject::connect(networkHandler.get(), &cx::NetworkHandler::connected, [&connectedCount]() { ++connectedCount; });
+	SignalCounts counts;
+	countSignals(networkHandler, counts);
 
-	networkHandler->acquireConnection("tracking", "127.0.0.1", port);
-	CHECK(connectedCount == 0);
-	CHECK(waitFor([&]() { serverLogic->PeriodicProcess(); return connectedCount > 0; }, 5000));
-	CHECK(networkHandler->isConnected());
-	CHECK_FALSE(networkHandler->isConnecting("127.0.0.1", port));
+	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
+	QElapsedTimer timer;
+	timer.start();
+	while (timer.elapsed() < 1000)
+	{
+		logic->PeriodicProcess(); // imports ConnectedEvent, without Qt events
+		QThread::msleep(10);
+	}
+	REQUIRE(networkHandler->isConnected());
+	CHECK(counts.connected == 0);
+	CHECK(processEventsUntil([&]() { return counts.connected > 0; }, 1000));
+	CHECK_FALSE(networkHandler->isConnecting("127.0.0.1", server.port()));
 
 	networkHandler->releaseConnection("tracking");
-	server->GetConnector()->Stop();
+	processEventsUntil([]() { return false; }, 100);
+	CHECK(counts.connected == 1);
+	CHECK(counts.disconnected == 1);
+}
+
+TEST_CASE("NetworkHandler: a reconnect after the server was restarted emits reconnected(), not connected()", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+{
+	TcpServer server;
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	SignalCounts counts;
+	countSignals(networkHandler, counts);
+
+	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
+	REQUIRE(processEventsUntil([&]() { return server.hasClients() && counts.connected > 0; }, 5000));
+	server.stop();
+	REQUIRE(processEventsUntil([&]() { return counts.disconnected > 0; }, 5000));
+	REQUIRE(server.start());
+	CHECK(processEventsUntil([&]() { server.acceptClients(); return counts.reconnected > 0; }, 5000));
+	CHECK(counts.connected == 1);
+	CHECK(counts.disconnected == 1);
+
+	networkHandler->releaseConnection("tracking");
+}
+
+TEST_CASE("NetworkHandler: a connect is not reported when the connection is released before the signal is delivered", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+{
+	TcpServer server;
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	SignalCounts counts;
+	countSignals(networkHandler, counts);
+
+	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
+	QElapsedTimer timer;
+	timer.start();
+	while (timer.elapsed() < 1000)
+	{
+		logic->PeriodicProcess();
+		QThread::msleep(10);
+	}
+	REQUIRE(networkHandler->isConnected());
+	networkHandler->releaseConnection("tracking");
+	processEventsUntil([]() { return false; }, 100);
+	CHECK(counts.connected == 0);
+}
+
+TEST_CASE("NetworkHandler: disconnected() is emitted once when the connector is stopped elsewhere, and connected() when started again", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+{
+	TcpServer server;
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	SignalCounts counts;
+	countSignals(networkHandler, counts);
+
+	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
+	REQUIRE(processEventsUntil([&]() { server.acceptClients(); return counts.connected > 0; }, 5000));
+	logic->GetConnector(0)->Stop();
+	CHECK(processEventsUntil([&]() { return counts.disconnected > 0; }, 5000));
+	logic->GetConnector(0)->Start();
+	CHECK(processEventsUntil([&]() { server.acceptClients(); return counts.connected > 1; }, 5000));
+	CHECK(counts.reconnected == 0);
+
+	networkHandler->releaseConnection("tracking");
+	processEventsUntil([]() { return false; }, 100);
+	CHECK(counts.disconnected == 2);
+}
+
+TEST_CASE("NetworkHandler: a slot of connected() can release the connection", "[plugins][org.custusx.core.openigtlink3][integration][not_win64]")
+{
+	TcpServer server;
+	igtlioLogicPointer logic = igtlioLogicPointer::New();
+	cx::NetworkHandlerPtr networkHandler(new cx::NetworkHandler(logic));
+	cx::NetworkHandler* handler = networkHandler.get();
+	QObject::connect(handler, &cx::NetworkHandler::connected, [handler]() { handler->releaseConnection("tracking"); });
+
+	networkHandler->acquireConnection("tracking", "127.0.0.1", server.port());
+	CHECK(processEventsUntil([&]() { server.acceptClients(); return logic->GetNumberOfConnectors() == 0; }, 5000));
 }
 
 // Reused code from cxtestVideoGraphics

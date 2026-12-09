@@ -51,7 +51,8 @@ OpenIGTLinkTrackingSystemService::OpenIGTLinkTrackingSystemService(NetworkHandle
 		return;
 
 	connect(mNetworkHandler.get(), &NetworkHandler::connected,this, &OpenIGTLinkTrackingSystemService::serverIsConnected);
-	connect(mNetworkHandler.get(), &NetworkHandler::disconnected, this, &OpenIGTLinkTrackingSystemService::serverIsDisconnected);
+	connect(mNetworkHandler.get(), &NetworkHandler::disconnected, this, &OpenIGTLinkTrackingSystemService::serverConnectionChanged);
+	connect(mNetworkHandler.get(), &NetworkHandler::reconnected, this, &OpenIGTLinkTrackingSystemService::serverConnectionChanged);
 	connect(mNetworkHandler.get(), &NetworkHandler::transformWithStatus, this, &OpenIGTLinkTrackingSystemService::receiveTransformWithStatus);
 	//connect(mNetworkHandler.get(), &NetworkHandler::calibration, this, &OpenIGTLinkTrackingSystemService::receiveCalibration);
 	connect(mNetworkHandler.get(), &NetworkHandler::probedefinition, this, &OpenIGTLinkTrackingSystemService::receiveProbedefinition);
@@ -280,7 +281,7 @@ void OpenIGTLinkTrackingSystemService::serverIsConnected()
 	this->updateState();
 }
 
-void OpenIGTLinkTrackingSystemService::serverIsDisconnected()
+void OpenIGTLinkTrackingSystemService::serverConnectionChanged()
 {
 	this->updateState();
 }

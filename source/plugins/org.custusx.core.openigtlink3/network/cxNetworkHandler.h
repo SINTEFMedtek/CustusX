@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "org_custusx_core_openigtlink3_Export.h"
 #include <memory>
+#include <QMap>
 #include <QSet>
 #include "qfuturewatcher.h"
 #include "igtlioLogic.h"
@@ -86,7 +87,8 @@ public:
 	void releaseConnection(QString user);
 
 signals:
-	void connected();
+	void connected(); ///< The first connect of a connector
+	void reconnected(); ///< The same connector connected again, e.g. after the server was restarted
 	void disconnected();
 
 	void transformWithStatus(QString devicename, Transform3D transform, double timestamp, TransformStatus status);
@@ -118,6 +120,12 @@ protected:
 	bool createMask(ThreadResult &result);
 	double synchronizedTimestamp(QString clockId, double sentTimestampSec, double received_ms); ///< The sender's timestamp converted to the system clock, with an offset estimated per clockId
 	void clearTimestampSynchronization(); ///< A new connection may have another sender clock
+	void resetConnectionReports();
+	void emitQueued(void (NetworkHandler::*signal)(), vtkObject* connectedConnector = NULL); ///< Not while OpenIGTLinkIO invokes its events, as a slot may stop the connector
+	void connectorConnected(vtkObject* connector);
+	void connectorDisconnected(vtkObject* connector, bool stopped);
+	void warnIfReplacingConnection(QString user, QString serverHost, int serverPort);
+	void warnIfNoServerAnswers(int attempt);
 	void saveThreadResult(ThreadResult &threadResult);
 	void reportDroppedImage(const QString& deviceName); ///< Once per connection
 	void updateProbeSector(ThreadResult& result);
@@ -129,6 +137,9 @@ protected:
 	QSet<QString> mConnectionUsers;
 	QString mServerHost;
 	int mServerPort = -1;
+	int mConnectionAttempt = 0;
+	const int mNoServerWarningDelay_ms = 5000;
+	QMap<vtkObject*, bool> mConnectorIsConnected; ///< The connectors that have connected since they were started
 	QTimer *mTimer;
 
 	std::map<QString, SenderClockSynchronizer> mClockSynchronizers; ///< Per message type and device, as they may use different clocks
