@@ -357,6 +357,7 @@ TEST_CASE("ProbeDefinition: a probe configuration keeps the array center and rad
 	ProbeXmlConfigParser::Configuration basis;
 	basis.mImageWidth = definition.getSize().width();
 	basis.mImageHeight = definition.getSize().height();
+	basis.mEmpty = false;
 
 	cx::ProbeDefinition copy = cx::createProbeDefinitionFromConfiguration(cx::createConfigurationFromProbeDefinition(basis, definition));
 	REQUIRE(copy.hasArrayCenter_p());

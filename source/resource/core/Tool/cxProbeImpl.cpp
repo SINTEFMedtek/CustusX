@@ -224,7 +224,6 @@ void ProbeImpl::setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE r
 		if (!mRecordedUids.count(iter->first))
 		{
 			iter->second.setCalibrationReference(mCalibrationReference);
-			this->warnIfArrayCenterIsComputed(iter->second);
 		}
 	}
 	emit sectorChanged();

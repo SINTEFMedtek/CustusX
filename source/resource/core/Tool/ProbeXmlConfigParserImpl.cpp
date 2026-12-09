@@ -253,8 +253,8 @@ ProbeXmlConfigParser::Configuration ProbeXmlConfigParserImpl::getConfiguration(Q
 	  QDomElement pixelSizeElement = findElement(configNode, "PixelSize");
 	  readTextNode(&retval.mPixelWidth, pixelSizeElement, "Width");
 	  readTextNode(&retval.mPixelHeight, pixelSizeElement, "Height");
-	  this->readArrayGeometry(&retval, configNode);
   }
+  this->readArrayGeometry(&retval, configNode);
 
 //  std::cout << "FERDIG" << std::endl;
   retval.mEmpty = false;
@@ -476,9 +476,9 @@ void ProbeXmlConfigParserImpl::readArrayGeometry(Configuration* config, QDomNode
 	QDomElement arrayCenterElement = configNode.namedItem("ArrayCenter").toElement();
 	if (!arrayCenterElement.isNull())
 	{
-		readTextNode(&config->mArrayCenterCol, arrayCenterElement, "Col");
-		readTextNode(&config->mArrayCenterRow, arrayCenterElement, "Row");
-		config->mHasArrayCenter = true;
+		bool hasCol = readTextNode(&config->mArrayCenterCol, arrayCenterElement, "Col");
+		bool hasRow = readTextNode(&config->mArrayCenterRow, arrayCenterElement, "Row");
+		config->mHasArrayCenter = hasCol && hasRow;
 	}
 	if (!configNode.namedItem("ArrayRadius").isNull())
 	{
