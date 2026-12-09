@@ -60,6 +60,13 @@ public:
 				  DataPtr moving,
 				  QString outdir,
 				  QStringList parameterfiles);
+	void setMasks(QString fixedMask, QString movingMask); ///< Mask image files for the next registrations, or empty for no mask
+	QString getLastOutdir() const { return mLastOutdir; }
+	QString getTransformixApplication() const; ///< Next to the Elastix executable of the last registration
+	void setProcessEnvironment(QProcess *process); ///< Lets the Elastix and Transformix executables find their libraries
+	void setStartFromCenters(bool on); ///< Start by moving the volume centers together (default), or from the current positions
+	void setStartFromLungs(bool on); ///< Start with the lungs of two chest CTs matched, when they are found in both. Else as set by setStartFromCenters
+	bool getStartedFromLungs() const { return mStartedFromLungs; } ///< Whether the last registration started with the lungs matched
 	bool runTransformix(ImagePtr deformImage);
 	virtual void execute();
 	virtual bool isFinished() const;
@@ -92,7 +99,7 @@ private:
 	 *  highest i. All other transform files can be found from
 	 *  this one.
 	 */
-	Transform3D centerToCenterTranslation(bool printDebug = false);
+	Transform3D findStartTranslation(); ///< The translation in r from the fixed to the moving volume to start from
 	QString findMostRecentTransformOutputFile() const;
 	/** Return the result of the latest registration as a linear transform mMf.
 	 *
@@ -121,7 +128,6 @@ private:
 	 */
 	Transform3D getFileTransform_ddMd(DataPtr volume);
 
-	void setProcessEnvironment(QProcess *process);
 	QString createTransformixCommandLine(QString elastixApplication, QString outdir, QStringList parameterfiles);
 	void updateProcessName(bool transformix = false);
 //	QString changeInitialTransformsFromParametersFile(QString transformParametersFile, QString initTransformFilename);
@@ -137,6 +143,12 @@ private:
 	QString mOutdir;
 	QStringList mParameterfiles;
 	QString mElastiXApplication;
+	QString mFixedMask;
+	QString mMovingMask;
+	bool mStartFromCenters = true;
+	bool mStartFromLungs = false;
+	bool mStartedFromLungs = false;
+	Transform3D mStart_r = Transform3D::Identity();
 };
 
 /**Reader class for an Elastix-style parameter file.

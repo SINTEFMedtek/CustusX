@@ -43,6 +43,7 @@ Q_OBJECT
 
 public:
 	ClippingWidget(VisServicesPtr services, QWidget* parent);
+	virtual ~ClippingWidget();
 
 private:
 	InteractiveClipperPtr mInteractiveClipper;
@@ -58,6 +59,9 @@ private slots:
 	void clearButtonClickedSlot();
 	void saveButtonClickedSlot();
 	void imageChangedSlot();
+	void activeImageChangedSlot(); ///< The volume selected in the Browser or elsewhere is the one to clip
+	void useClipperToggled(bool on); ///< Turned off, the tab follows the active volume again
+	void dataAddedOrRemovedSlot(); ///< A removed volume, e.g. of the previous patient, is no longer clipped
 };
 
 /**

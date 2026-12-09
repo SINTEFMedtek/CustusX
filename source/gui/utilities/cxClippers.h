@@ -44,6 +44,9 @@ public:
 signals:
 	void changed();
 
+private slots:
+	void removeMissingData(); ///< Data removed from the patient, e.g. when it is closed, is no longer clipped
+
 protected:
 	VisServicesPtr mServices;
 //	PatientStorage mStorage;

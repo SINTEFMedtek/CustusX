@@ -6,6 +6,7 @@
 #include "cxFrame3D.h"
 #include "cxTransformFile.h"
 #include "cxEnumConversion.h"
+#include "cxProbeDefinition.h"
 
 namespace cx {
 
@@ -121,6 +122,15 @@ bool ToolFileParser::ToolInternalStructure::verify()
 					+ "]. Valid path: relative path to existing calibration file.");
 		retval = false;
 	}
+	bool validProbeReference = true;
+	ProbeDefinition::calibrationReferenceFromString(mProbeCalibrationReference, &validProbeReference);
+	if (!validProbeReference)
+	{
+		reportError(
+					verificationError + " Tag <calibration>::<probe_reference> is invalid ["
+					+ mProbeCalibrationReference + "]. Valid values: [sectorOrigin, arrayCenter]");
+		retval = false;
+	}
 	if (!mTransformSaveFileName.isEmpty() && !dir.exists(mTransformSaveFileName))
 	{
 		reportError(verificationError + " Logging folder is invalid. Contact programmer! :)");
@@ -147,7 +157,7 @@ ToolFileParser::ToolFileParser(QString absoluteToolFilePath, QString loggingFold
 	mToolSensorPortnumberTag("portnumber"), mToolSensorChannelnumberTag("channelnumber"),
 	mToolSensorReferencePointTag("reference_point"), mToolSensorManufacturerTag("manufacturer"),
 	mToolSensorDescriptionTag("description"), mToolSensorRomFileTag("rom_file"), mToolCalibrationTag("calibration"),
-	mToolCalibrationFileTag("cal_file"),
+	mToolCalibrationFileTag("cal_file"), mToolCalibrationProbeReferenceTag("probe_reference"),
 	mToolOpenigtlinkImageIdTag("openigtlinkimageid"), mToolOpenigtlinkTransformIdTag("openigtlinktransformid")
 {
 }
@@ -315,6 +325,8 @@ ToolFileParser::ToolInternalStructurePtr ToolFileParser::getTool()
 		toolCalibrationFileText = toolFolderAbsolutePath + toolCalibrationFileText;
 	internalStructure->mCalibrationFilename = toolCalibrationFileText;
 	internalStructure->mCalibration = this->readCalibrationFile(internalStructure->mCalibrationFilename);
+	// Optional, for probes: <probe_reference>arrayCenter</probe_reference> (CustusX#78)
+	internalStructure->mProbeCalibrationReference = toolCalibrationElement.firstChildElement(mToolCalibrationProbeReferenceTag).text().trimmed();
 
 	internalStructure->mTransformSaveFileName = mLoggingFolder;
 	internalStructure->mLoggingFolderName = mLoggingFolder;

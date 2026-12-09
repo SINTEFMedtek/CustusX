@@ -328,6 +328,7 @@ QWidget* ReconstructionWidget::createOptionsWidget(QWidget* parent)
 	sscCreateDataWidget(retval, mReconstructer->getParam("Orientation"), layout, line++);
 	sscCreateDataWidget(retval, mReconstructer->getParam("Flip images"), layout, line++);
 	sscCreateDataWidget(retval, mReconstructer->getParam("Angio mesh threshold"), layout, line++);
+	sscCreateDataWidget(retval, mReconstructer->getParam("Angio color difference"), layout, line++);
 	layout->addWidget(this->createHorizontalLine(), line++, 0, 1, 2);
 
 	sscCreateDataWidget(retval, mReconstructer->getParam("Align timestamps"), layout, line++);

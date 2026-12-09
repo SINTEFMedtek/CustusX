@@ -146,6 +146,10 @@ This lookup needs `$CX_SOURCE_PATH/install/cx/build/cxLibVersionHash.py` to even
 
 `BASE_DIR` differs per app/variant and is *not* namespaced by public-vs-private the way it once was: e.g. FraxinusExcelsior's IGSTK ubuntu20 build job uses `BASE_DIR=/builds/Ubuntu2004igstk`, the same path shape CX/CX's own igstk variant uses (not a `FraxinusPrivate`-prefixed path) — check the actual `variables:` block in the relevant `.gitlab/ci/build.yml` rather than assuming a naming convention.
 
+Third-party file mirror (CustusS#715):
+
+Prebuilt third-party files that CustusX, CustusS, Fraxinus or other SINTEF projects download (e.g. ONNX Runtime's NuGet packages) are listed with their SHA-256 in `install/cx/thirdparty/cxThirdPartyFiles.json`. CX's `mirror-third-party` CI job (on develop/master) uploads any missing one to CX's public package registry (`https://gitlab.sintef.no/api/v4/projects/4624/packages/generic/<package>/<version>/<file>`, using the numeric project id so the URL survives a project rename), and the users download from there first, with the upstream URL as fallback, always checking the SHA-256. Upstream files can disappear: Microsoft removed ONNX Runtime's GitHub releases in November 2026. When starting to use a new third-party file, or a new version, add it to the list while it is still available upstream.
+
 The private plugin (`org.custusx.fraxinus.private`) follows the standard CTK plugin structure and requires `manifest_headers.cmake` like all other plugins. A missing `manifest_headers.cmake` or a stale `.so` from a renamed plugin causes a "Skipping N plugins not in build manifest" warning at startup; fix by adding the file and doing a clean rebuild.
 
 **Git remotes get rewritten by the open-source build/install scripts**
@@ -188,6 +192,12 @@ Before a branch goes to a merge request, also run a code review of its whole dif
 **Merge request texts close their issues**
 
 A merge request text must close each issue the MR completes, with a GitLab closing line such as `Closes #70` (an issue in the same project) or `Closes custusx/CustusS#716` (an issue in another project). Mention issues that the MR only partly handles as `Related:`, so they are not closed by mistake. When several MRs in different repos complete one issue, close it from the MR that is merged last.
+
+**Keep the release notes draft up to date**
+
+Each repo has a draft for the next release in `doc/release_notes/release_notes_next.md`: CustusX, CustusS, Fraxinus (public) and FraxinusExcelsior (private). When a change is visible to users (a new feature, a bug fix, a changed workflow or setting, a new known issue), add or update its row in the draft of each app it affects, in the same branch as the change. Write it for users, in the same table format as the released notes (`release_notes_v26.09.md`). A draft may also have a `## Changed` section, for changed or removed behavior that is neither a feature nor a fix, and ends with an empty `Internal changes` block that is filled in when the draft is renamed. A CustusX change usually goes into all four drafts; a change only for developers or CI goes into none.
+
+When the release number is decided, rename each draft to `release_notes_vYY.MM.md` before the first release candidate (`vYY.MM-rc01`) is tagged: the CI deploy job publishes `doc/release_notes/release_notes_vYY.MM.md` for the release candidates too, and falls back to `release_notes_test.md` without it. Check the notes against CustusS's `script/cxGenerateReleaseNotes.py` output for missing issues, resolve the `To check before the release` comments, fill in the `Internal changes` block, and start a new empty draft (CustusX#75).
 
 **Squashing/amending unpushed commits**
 
@@ -394,7 +404,7 @@ cx_add_non_source_file("doc/org.custusx.filter.name.md")
 
 ## Qt Version Compatibility
 
-The oldest Qt in CustusX CI is 5.15 (Ubuntu 22.04). The Ubuntu 20.04 (Qt 5.12) jobs are disabled, not removed (CustusX#51), and may be enabled again, so keep the code compatible with Qt 5.12 for now. Several Qt APIs changed between these versions:
+The oldest Qt in CustusX CI is 5.12 (Ubuntu 20.04). The Ubuntu 20.04 jobs were disabled in CustusX#51 and are enabled again (CustusX#78), so keep the code compatible with Qt 5.12. On Ubuntu 20.04 CustusS is built without the ultrasound inference plugin and ONNX Runtime (`INFERENCE_COMPONENTS` in CustusS's `.gitlab/ci/build.yml`), as CUDA 13 doesn't support it. Several Qt APIs changed between these versions:
 
 | Avoid | Use instead | Reason |
 |-------|-------------|--------|

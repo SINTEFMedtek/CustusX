@@ -7,6 +7,7 @@ if(BUILD_TESTING)
     set(RESOURCE_TEST_CATCH_SOURCE_FILES
         cxtestXmlOptionFile.cpp
         cxtestProfile.cpp
+        cxtestBackgroundTasks.cpp
         cxtestCatchStringHelpers.cpp
         cxtestCatchSliceComputer.cpp
         cxtestCatchBoundingBox3D.cpp
@@ -19,6 +20,7 @@ if(BUILD_TESTING)
         cxtestImageParameters.cpp
         cxtestCatchImageAlgorithms.cpp
         cxtestBinaryThinning3D.cpp
+        cxtestMeshParts.cpp
         cxtestCatchProcessWrapper.cpp
         cxtestProcessWrapperFixture.h
         cxtestProcessWrapperFixture.cpp
@@ -40,6 +42,7 @@ if(BUILD_TESTING)
         cxtestVisServices.h
         cxtestVisServices.cpp
         cxtestActiveData.cpp
+        cxtestTrackedStream.cpp
         cxtestAcquisitionTimestamps.cpp
         cxtestSlicedImageProxy.cpp
         cxtestToolPositionRecorder.cpp

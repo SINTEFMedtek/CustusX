@@ -25,6 +25,12 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QElapsedTimer>
 #include <QThread>
 #include "igtlioTransformDevice.h"
+#include "igtlioImageDevice.h"
+#include "igtlioConnector.h"
+#include <vtkFieldData.h>
+#include <vtkImageData.h>
+#include <vtkStringArray.h>
+#include "cxBasicVideoSource.h"
 
 namespace {
 typedef std::shared_ptr<class TestNetworkHandler> cxtestNetworkHandlerPtr;
@@ -55,6 +61,8 @@ public:
 		return mDevices[deviceName].sentNumProbeDefinitions;
 	}
 	using cx::NetworkHandler::readTransformStatus;
+	using cx::NetworkHandler::addMetaData;
+	using cx::NetworkHandler::onConnectorEvent;
 };
 
 /** Pretends to connect to a server, which answers if mServerAvailable */
@@ -431,16 +439,21 @@ TEST_CASE("NetworkHandler: Each device has its own timestamp offset", "[plugins]
 
 TEST_CASE("NetworkHandler: A new connection resets the timestamp synchronization", "[plugins][org.custusx.core.openigtlink3][unit]")
 {
-	FakeServerNetworkHandlerPtr server(new FakeServerNetworkHandler());
+	cxtestNetworkHandlerPtr networkHandler(new TestNetworkHandler());
+	vtkSmartPointer<vtkObject> connector = vtkSmartPointer<vtkObject>::New();
 	double received_ms = 5000000;
-	server->synchronizedTimestamp(1000, received_ms);
-	CHECK(cx::similar(server->getTimestampOffset(), received_ms - 1000000, 0.001));
+	networkHandler->synchronizedTimestamp(1000, received_ms);
+	CHECK(cx::similar(networkHandler->getTimestampOffset(), received_ms - 1000000, 0.001));
 
-	server->acquireConnection("tracking", "127.0.0.1", 18944);
-	CHECK(cx::similar(server->getTimestampOffset(), 0, 0.001));
+	networkHandler->onConnectorEvent(connector, NULL, igtlioConnector::ConnectedEvent, NULL);
+	CHECK(cx::similar(networkHandler->getTimestampOffset(), 0, 0.001));
 
-	server->synchronizedTimestamp(3000, received_ms);
-	CHECK(cx::similar(server->getTimestampOffset(), received_ms - 3000000, 0.001));
+	networkHandler->synchronizedTimestamp(3000, received_ms);
+	CHECK(cx::similar(networkHandler->getTimestampOffset(), received_ms - 3000000, 0.001));
+
+	networkHandler->onConnectorEvent(connector, NULL, igtlioConnector::DisconnectedEvent, NULL);
+	networkHandler->onConnectorEvent(connector, NULL, igtlioConnector::ConnectedEvent, NULL);
+	CHECK(cx::similar(networkHandler->getTimestampOffset(), 0, 0.001));
 }
 
 TEST_CASE("OpenIGTLinkTrackingSystemService: receiveTransform print openigtlinktransformid warning", "[plugins][org.custusx.core.openigtlink3][unit]")
@@ -951,3 +964,27 @@ TEST_CASE("OpenIGTLinkTrackingSystemService: a tool without transform status is 
 }
 
 }//cxtest
+
+TEST_CASE("NetworkHandler: the metadata of an image message is kept in the field data of the image, also in the video source", "[plugins][org.custusx.core.openigtlink3][unit]")
+{
+	igtlioImageDevicePointer device = igtlioImageDevicePointer::New();
+	device->SetMetaDataElement("LabelName", IANA_TYPE_US_ASCII, "Portal vein");
+	device->SetMetaDataElement("LabelColor", IANA_TYPE_US_ASCII, "0,255,0");
+	vtkImageDataPtr image = vtkImageDataPtr::New();
+	image->SetDimensions(2, 2, 1);
+	image->AllocateScalars(VTK_UNSIGNED_CHAR, 1);
+	TestNetworkHandler::addMetaData(image, device);
+
+	cx::BasicVideoSource video("probability1");
+	video.setInput(cx::ImagePtr(new cx::Image("probability1", image)));
+	vtkImageDataPtr frame = video.getVtkImageData();
+	vtkStringArray* name = vtkStringArray::SafeDownCast(frame->GetFieldData()->GetAbstractArray("LabelName"));
+	vtkStringArray* color = vtkStringArray::SafeDownCast(frame->GetFieldData()->GetAbstractArray("LabelColor"));
+	REQUIRE(name);
+	REQUIRE(color);
+	CHECK(name->GetValue(0) == "Portal vein");
+	CHECK(color->GetValue(0) == "0,255,0");
+
+	TestNetworkHandler::addMetaData(image, igtlioImageDevicePointer::New());
+	CHECK_FALSE(image->GetFieldData()->GetAbstractArray("LabelName"));
+}

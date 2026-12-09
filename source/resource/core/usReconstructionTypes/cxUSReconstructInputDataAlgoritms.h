@@ -62,6 +62,9 @@ struct cxResource_EXPORT USReconstructInputDataAlgorithm
      */
     Transform3D interpolate(const Transform3D& a, const Transform3D& b, double t);
 
+	static vtkImageDataPtr flipImageLaterally(vtkImageDataPtr image); ///< A copy of the image, mirrored left to right, or null for null. The input is not changed
+	static void flipProbeDefinitionLaterally(USReconstructInputData* data); ///< Mirror the probe origin and clip rect (pixels), to match images flipped by flipImageLaterally()
+
 };
 
 

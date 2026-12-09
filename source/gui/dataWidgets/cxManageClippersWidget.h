@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXMANAGECLIPPERSWIDGET_H
 
 #include "cxGuiExport.h"
+#include <map>
 
 #include "cxBaseWidget.h"
 #include "cxForwardDeclarations.h"
@@ -64,6 +65,10 @@ protected:
 	void initClipperSelector();
 	QString getNameBaseOfCurrentClipper();
 	ClippersPtr getClippers();
+	void selectClipperInUse(); ///< Unless the selected clipper is in use
+	static bool isInUse(InteractiveClipperPtr clipper); ///< Enabled, with data to clip
+	std::map<QString, QString> mDisplayNames;
+	bool mAnyInUse = false;
 protected slots:
 	void newClipperButtonClicked();
 	void clipperChanged();

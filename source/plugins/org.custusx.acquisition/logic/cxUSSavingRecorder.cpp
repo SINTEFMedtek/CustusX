@@ -10,6 +10,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxUSSavingRecorder.h"
+#include "cxBackgroundTasks.h"
 
 #include <QtConcurrentRun>
 #include <iostream>
@@ -24,6 +25,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxLogger.h"
 #include "cxDataLocations.h"
 #include "cxSavingVideoRecorder.h"
+#include "cxProbe.h"
+#include "cxProbeSector.h"
 #include "cxImageDataContainer.h"
 #include "cxRecordSession.h"
 #include "cxUsReconstructionFileMaker.h"
@@ -34,7 +37,7 @@ namespace cx
 {
 
 
-USSavingRecorder::USSavingRecorder() : mDoWriteColor(true), m_rMpr(Transform3D::Identity())
+USSavingRecorder::USSavingRecorder() : mDoWriteColor(true), mMinColorDifference(cDefaultMinColorDifference), m_rMpr(Transform3D::Identity())
 {
 
 }
@@ -53,12 +56,26 @@ void USSavingRecorder::setWriteColor(bool on)
 	mDoWriteColor = on;
 }
 
+void USSavingRecorder::setMinColorDifference(double ratio)
+{
+	mMinColorDifference = ratio;
+}
+
+vtkImageDataPtr USSavingRecorder::getSectorMask(ToolPtr tool, VideoSourcePtr video)
+{
+	ProbePtr probe = tool ? tool->getProbe() : ProbePtr();
+	ProbeSectorPtr sector = probe && video ? probe->getSector(video->getUid()) : ProbeSectorPtr();
+	bool defined = sector && sector->mData.getType() != ProbeDefinition::tNONE;
+	return defined ? sector->getMask() : vtkImageDataPtr();
+}
+
 void USSavingRecorder::set_rMpr(Transform3D rMpr)
 {
 	m_rMpr = rMpr;
 }
 
-void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolPtr reference, std::vector<VideoSourcePtr> video, FileManagerServicePtr filemanager)
+void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolPtr reference, std::vector<VideoSourcePtr> video, FileManagerServicePtr filemanager,
+								   std::vector<vtkImageDataPtr> sectorMasks)
 {
 	this->clearRecording(); // clear previous data if any
 
@@ -78,7 +95,9 @@ void USSavingRecorder::startRecord(RecordSessionPtr session, ToolPtr tool, ToolP
 								 QString("%1_%2").arg(session->getDescription()).arg(video[i]->getUid()),
 								 false, // no compression when saving to cache
 								 mDoWriteColor,
-								filemanager
+								filemanager,
+								mMinColorDifference,
+								i < sectorMasks.size() ? sectorMasks[i] : getSectorMask(tool, video[i])
 								));
 		videoRecorder->startRecord();
 		mVideoRecorder.push_back(videoRecorder);
@@ -185,13 +204,11 @@ void USSavingRecorder::saveStreamSession(USReconstructInputData reconstructData,
 	fileMaker->setReconstructData(reconstructData);
 
 	// now start saving of data to the patient folder, compressed version:
-	QFuture<QString> fileMakerFuture =
-			QtConcurrent::run(boost::bind(
-								  &UsReconstructionFileMaker::writeToNewFolder,
-								  fileMaker,
-								  saveFolder,
-								  compress
-								  ));
+	QFuture<QString> fileMakerFuture = QtConcurrent::run([fileMaker, saveFolder, compress, streamSessionName]()
+	{
+		BackgroundTask task("Saving " + streamSessionName);
+		return fileMaker->writeToNewFolder(saveFolder, compress);
+	});
 	QFutureWatcher<QString>* fileMakerFutureWatcher = new QFutureWatcher<QString>();
     connect(fileMakerFutureWatcher, SIGNAL(finished()), this, SLOT(fileMakerWriteFinished()));
 	fileMakerFutureWatcher->setFuture(fileMakerFuture);

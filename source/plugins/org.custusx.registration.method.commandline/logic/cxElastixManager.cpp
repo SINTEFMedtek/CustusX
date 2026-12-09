@@ -33,10 +33,14 @@ namespace cx
 {
 
 ElastixManager::ElastixManager(RegServicesPtr services) :
+	ElastixManager(services, profile()->getXmlSettings().descend(ElastixParameters::getConfigUid()))
+{
+}
+
+ElastixManager::ElastixManager(RegServicesPtr services, XmlOptionFile options) :
+	mOptions(options),
 	mServices(services)
 {
-	mOptions = profile()->getXmlSettings().descend(ElastixParameters::getConfigUid());
-
 	mParameters.reset(new ElastixParameters(mOptions));
 	connect(mParameters.get(), SIGNAL(elastixParametersChanged()), this, SIGNAL(elastixChanged()));
 
@@ -167,6 +171,28 @@ void ElastixManager::setParent(ImagePtr image, QString parentSpace)
 	regHistory->setParentSpace(parentSpace);
 }
 
+bool ElastixManager::isDescendant(DataPtr data, DataPtr ancestor)
+{
+	std::map<QString, DataPtr> all = mServices->patient()->getDatas();
+	std::map<QString, QString> parents;
+	for (std::map<QString, DataPtr>::iterator iter = all.begin(); iter != all.end(); ++iter)
+	{
+		parents[iter->first] = iter->second->getParentSpace();
+	}
+	return isDescendant(parents, data ? data->getUid() : QString(), ancestor ? ancestor->getUid() : QString());
+}
+
+bool ElastixManager::isDescendant(const std::map<QString, QString>& parents, QString uid, QString ancestor)
+{
+	bool retval = false;
+	for (unsigned step = 0; !ancestor.isEmpty() && (step <= parents.size()) && parents.count(uid) && !retval; ++step)
+	{
+		retval = (uid == ancestor);
+		uid = parents.at(uid);
+	}
+	return retval;
+}
+
 //Move deformImage last, after transformix is finihed
 void ElastixManager::postponedRegistration()
 {
@@ -182,8 +208,11 @@ void ElastixManager::postponedRegistration()
 
 	DataPtr movingData = mServices->registration()->getMovingData();
 
-	//Need to temporarily remove parents from deformImage, and the nonlinear copy of deformImage to prevent parents and children to be moved
-	QString parentSpace = removeParent(deformImage);
+	//Put deformImage temporarily under the fixed data, and remove the parent of its nonlinear copy, so only deformImage is moved and no new frame is made
+	QString parentSpace = deformImage->getParentSpace();
+	DataPtr fixedData = mServices->registration()->getFixedData();
+	bool fixedBelowDeformImage = this->isDescendant(fixedData, deformImage);
+	setParent(deformImage, (fixedData && !fixedBelowDeformImage) ? fixedData->getUid() : QString());
 	QString parentSpaceNl = removeParent(mLastNonLonearImage);
 
 	mServices->registration()->setMovingData(deformImage);
@@ -204,10 +233,10 @@ void ElastixManager::addNonlinearData()
 	bool ok = true;
 	QString nonlinearVolumeFilename = mExecuter->getNonlinearResultVolume(&ok, mRunningTransformix);
 
-	if (!ok)
+	ImagePtr baseImage = ok ? getNonLinearBaseImage() : ImagePtr();
+	if (!baseImage)
 		return;
 
-	ImagePtr baseImage = getNonLinearBaseImage();
 	ImagePtr raw = std::dynamic_pointer_cast<Image>(mServices->file()->load(nonlinearVolumeFilename, nonlinearVolumeFilename));
 
 	if (!raw)
@@ -256,11 +285,11 @@ void ElastixManager::deformAdditionalImage()
 		mRunningTransformix = false;
 		return;
 	}
-	mRunningTransformix = true;
-	ImagePtr deformImage = getNonLinearBaseImage();
+	ImagePtr deformImage = mServices->patient()->getData<Image>(mParameters->getDeformImage());
 	if(!deformImage)
 		return;
 
+	mRunningTransformix = true;
 	mExecuter->runTransformix(deformImage);
 
 }

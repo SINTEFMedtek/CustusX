@@ -11,6 +11,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "catch.hpp"
 #include "cxUSReconstructInputDataAlgoritms.h"
+#include <vtkImageData.h>
 
 namespace cxtest
 {
@@ -70,6 +71,69 @@ TEST_CASE("Slerp Interpolation", "[usreconstruction][unit]")
 	REQUIRE(cx::similar(norm, 1.0));
 	norm = goal.matrix().block<3, 1>(0, 2).norm();
 	REQUIRE(cx::similar(norm, 1.0));
+}
+
+TEST_CASE("USReconstructInputDataAlgorithm: flipImageLaterally mirrors each row and keeps the input", "[usreconstruction][unit]")
+{
+	vtkImageDataPtr image = vtkImageDataPtr::New();
+	image->SetDimensions(3, 2, 1);
+	image->AllocateScalars(VTK_UNSIGNED_CHAR, 3);
+	unsigned char* pixels = static_cast<unsigned char*>(image->GetScalarPointer());
+	for (int i = 0; i < 3*2*3; ++i)
+	{
+		pixels[i] = static_cast<unsigned char>(i);
+	}
+
+	vtkImageDataPtr flipped = cx::USReconstructInputDataAlgorithm::flipImageLaterally(image);
+
+	const unsigned char* result = static_cast<const unsigned char*>(flipped->GetScalarPointer());
+	for (int y = 0; y < 2; ++y)
+	{
+		for (int x = 0; x < 3; ++x)
+		{
+			for (int c = 0; c < 3; ++c)
+			{
+				CHECK(int(result[(y*3 + x)*3 + c]) == (y*3 + 2 - x)*3 + c);
+				CHECK(int(pixels[(y*3 + x)*3 + c]) == (y*3 + x)*3 + c);
+			}
+		}
+	}
+	CHECK_FALSE(cx::USReconstructInputDataAlgorithm::flipImageLaterally(vtkImageDataPtr()));
+}
+
+TEST_CASE("USReconstructInputDataAlgorithm: flipProbeDefinitionLaterally mirrors the origin and the clip rect", "[usreconstruction][unit]")
+{
+	cx::ProbeDefinition probe(cx::ProbeDefinition::tSECTOR);
+	probe.setSize(QSize(101, 50));
+	probe.setOrigin_p(cx::Vector3D(30, 5, 0));
+	probe.setClipRect_p(cx::DoubleBoundingBox3D(10, 60, 0, 49, 0, 0));
+	cx::USReconstructInputData data;
+	data.mProbeDefinition.setData(probe);
+
+	cx::USReconstructInputDataAlgorithm::flipProbeDefinitionLaterally(&data);
+
+	cx::ProbeDefinition flipped = data.mProbeDefinition.mData;
+	CHECK(flipped.getOrigin_p().isApprox(cx::Vector3D(70, 5, 0)));
+	CHECK(flipped.getClipRect_p()[0] == Approx(40));
+	CHECK(flipped.getClipRect_p()[1] == Approx(90));
+	CHECK(flipped.getClipRect_p()[2] == Approx(0));
+	CHECK(flipped.getClipRect_p()[3] == Approx(49));
+}
+
+TEST_CASE("USReconstructInputDataAlgorithm: flipProbeDefinitionLaterally mirrors a received array center", "[usreconstruction][unit]")
+{
+	cx::ProbeDefinition probe(cx::ProbeDefinition::tSECTOR);
+	probe.setSize(QSize(101, 50));
+	probe.setOrigin_p(cx::Vector3D(30, 5, 0));
+	probe.setArrayCenter_p(cx::Vector3D(32, 20, 0));
+	cx::USReconstructInputData data;
+	data.mProbeDefinition.setData(probe);
+
+	cx::USReconstructInputDataAlgorithm::flipProbeDefinitionLaterally(&data);
+
+	cx::ProbeDefinition flipped = data.mProbeDefinition.mData;
+	REQUIRE(flipped.hasArrayCenter_p());
+	CHECK(flipped.getArrayCenter_p().isApprox(cx::Vector3D(68, 20, 0)));
 }
 
 } // namespace cxtest

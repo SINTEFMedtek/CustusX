@@ -52,6 +52,9 @@ public:
 	virtual void setTemporalCalibration(double val) = 0;
 	virtual void setSoundSpeedCompensationFactor(double val) = 0;
 	virtual void setProbeDefinition(ProbeDefinition probeDefinition) = 0;
+	/** A probe definition from a recording, which keeps its calibration reference (CustusX#78): the recorded
+	 *  positions are relative to it, also if the tool has been calibrated to another point since */
+	virtual void setRecordedProbeDefinition(ProbeDefinition probeDefinition) { this->setProbeDefinition(probeDefinition); }
 	virtual void setRTSource(VideoSourcePtr source) = 0;
 	virtual void removeRTSource(VideoSourcePtr source) = 0;
 

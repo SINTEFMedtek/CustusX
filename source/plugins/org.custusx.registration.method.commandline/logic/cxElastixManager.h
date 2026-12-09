@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include <QObject>
 #include <memory>
+#include <map>
 #include "cxForwardDeclarations.h"
 #include "cxXmlOptionItem.h"
 #include "cxBoolProperty.h"
@@ -42,7 +43,8 @@ class org_custusx_registration_method_commandline_EXPORT ElastixManager : public
 {
 	Q_OBJECT
 public:
-	ElastixManager(RegServicesPtr services);
+	ElastixManager(RegServicesPtr services); ///< With the Elastix settings of the profile
+	ElastixManager(RegServicesPtr services, XmlOptionFile options); ///< With other settings, e.g. a private run that doesn't change the profile
 	virtual ~ElastixManager();
 
 	BoolPropertyPtr getDisplayProcessMessages() { return mDisplayProcessMessages; }
@@ -51,6 +53,8 @@ public:
 	ElastixParametersPtr getParameters() { return mParameters; }
 
 	void execute();
+	static bool isDescendant(const std::map<QString, QString>& parents, QString uid, QString ancestor); ///< uid is ancestor or below it. parents: uid to parent
+	ImagePtr getLastNonlinearImage() const { return mLastNonLonearImage; }
 signals:
 	void elastixChanged();
 
@@ -64,6 +68,7 @@ private:
 	void deformAdditionalImage();
 	ImagePtr getNonLinearBaseImage();
 	QString removeParent(ImagePtr image);
+	bool isDescendant(DataPtr data, DataPtr ancestor); ///< True if data is ancestor or below it
 	void setParent(ImagePtr image, QString parentSpace);
 	void doRegistration(Transform3D delta_pre_rMd, QString desc);
 

@@ -51,7 +51,8 @@ OpenIGTLinkTrackingSystemService::OpenIGTLinkTrackingSystemService(NetworkHandle
 		return;
 
 	connect(mNetworkHandler.get(), &NetworkHandler::connected,this, &OpenIGTLinkTrackingSystemService::serverIsConnected);
-	connect(mNetworkHandler.get(), &NetworkHandler::disconnected, this, &OpenIGTLinkTrackingSystemService::serverIsDisconnected);
+	connect(mNetworkHandler.get(), &NetworkHandler::disconnected, this, &OpenIGTLinkTrackingSystemService::serverConnectionChanged);
+	connect(mNetworkHandler.get(), &NetworkHandler::reconnected, this, &OpenIGTLinkTrackingSystemService::serverConnectionChanged);
 	connect(mNetworkHandler.get(), &NetworkHandler::transformWithStatus, this, &OpenIGTLinkTrackingSystemService::receiveTransformWithStatus);
 	//connect(mNetworkHandler.get(), &NetworkHandler::calibration, this, &OpenIGTLinkTrackingSystemService::receiveCalibration);
 	connect(mNetworkHandler.get(), &NetworkHandler::probedefinition, this, &OpenIGTLinkTrackingSystemService::receiveProbedefinition);
@@ -136,7 +137,7 @@ void OpenIGTLinkTrackingSystemService::connectToServer()
 {
 	if (mNetworkHandler)
 	{
-		// Also when already acquired: connects again if the last attempt failed
+		// Also when already acquired: connects again if no attempt is running
 		QDomElement options = profile()->getXmlSettings().descend("video").getElement("video");
 		QString host = XmlOptionItem(OPENIGTLINK3_STREAMER_IP, options).readNonEmptyValue("127.0.0.1");
 		int port = XmlOptionItem(OPENIGTLINK3_STREAMER_PORT, options).readNonEmptyValue("18944").toInt();
@@ -280,7 +281,7 @@ void OpenIGTLinkTrackingSystemService::serverIsConnected()
 	this->updateState();
 }
 
-void OpenIGTLinkTrackingSystemService::serverIsDisconnected()
+void OpenIGTLinkTrackingSystemService::serverConnectionChanged()
 {
 	this->updateState();
 }

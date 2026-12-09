@@ -113,6 +113,11 @@ AcquisitionService::STATE AcquisitionServiceProxy::getState() const
 	return mAcquisitionService->getState();
 }
 
+AcquisitionService::TYPES AcquisitionServiceProxy::getCurrentContext() const
+{
+	return mAcquisitionService->getCurrentContext();
+}
+
 void AcquisitionServiceProxy::startRecord(TYPES context, QString category, RecordSessionPtr session)
 {
 	mAcquisitionService->startRecord(context, category, session);

@@ -11,6 +11,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxUSReconstructInputDataAlgoritms.h"
 #include <vtkPolyData.h>
+#include <vtkImageData.h>
+#include <cstring>
 
 namespace cx
 {
@@ -104,5 +106,57 @@ Transform3D USReconstructInputDataAlgorithm::interpolate(const Transform3D& a, c
     return c;
 }
 
+
+/** The input image is not changed, as it may be kept for reuse. */
+vtkImageDataPtr USReconstructInputDataAlgorithm::flipImageLaterally(vtkImageDataPtr image)
+{
+	vtkImageDataPtr retval;
+	if (image)
+	{
+		retval = vtkImageDataPtr::New();
+		retval->DeepCopy(image);
+		int dims[3];
+		image->GetDimensions(dims);
+		size_t pixelSize = size_t(image->GetScalarSize()) * size_t(image->GetNumberOfScalarComponents());
+		const unsigned char* source = static_cast<const unsigned char*>(image->GetScalarPointer());
+		unsigned char* target = static_cast<unsigned char*>(retval->GetScalarPointer());
+		for (int row = 0; row < dims[1]*dims[2]; ++row) //All rows (lines of constant y and z)
+		{
+			size_t rowStart = size_t(row) * size_t(dims[0]);
+			for (int x = 0; x < dims[0]; ++x)
+			{
+				std::memcpy(target + (rowStart + x)*pixelSize, source + (rowStart + dims[0] - 1 - x)*pixelSize, pixelSize);
+			}
+		}
+		retval->Modified();
+	}
+	return retval;
+}
+
+/** The sector (or linear) shape is symmetric about the origin, so the mask is mirrored too. Uses the size of the probe definition, i.e. of the images. */
+void USReconstructInputDataAlgorithm::flipProbeDefinitionLaterally(USReconstructInputData* data)
+{
+	ProbeDefinition sector = data->mProbeDefinition.mData;
+	double lastColumn = sector.getSize().width() - 1;
+
+	Vector3D origin_p = sector.getOrigin_p();
+	origin_p[0] = lastColumn - origin_p[0];
+
+	DoubleBoundingBox3D clipRect_p = sector.getClipRect_p();
+	double xMin = clipRect_p[0];
+	double xMax = clipRect_p[1];
+	clipRect_p[0] = lastColumn - xMax;
+	clipRect_p[1] = lastColumn - xMin;
+
+	sector.setOrigin_p(origin_p);
+	sector.setClipRect_p(clipRect_p);
+	if (sector.hasArrayCenter_p())
+	{
+		Vector3D arrayCenter_p = sector.getArrayCenter_p();
+		arrayCenter_p[0] = lastColumn - arrayCenter_p[0];
+		sector.setArrayCenter_p(arrayCenter_p);
+	}
+	data->mProbeDefinition.setData(sector);
+}
 
 } // namespace cx

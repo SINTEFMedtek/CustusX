@@ -1080,3 +1080,10 @@ TEST_CASE("GenericScriptFilter: Create environment", "[not_win32][not_win64][hid
 	cx::LogicManager::shutdown();
 }
 #endif
+
+TEST_CASE("GenericScriptFilter: the last lines of the error output", "[unit]")
+{
+	CHECK(cx::GenericScriptFilter::getLastLines("a\nb\nc\nd\n", 2) == "c\nd");
+	CHECK(cx::GenericScriptFilter::getLastLines("a\nb", 5) == "a\nb");
+	CHECK(cx::GenericScriptFilter::getLastLines("", 3).isEmpty());
+}

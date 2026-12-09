@@ -27,6 +27,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxCustomMetaImage.h"
 #include "cxPatientModelService.h"
 #include "cxStringHelpers.h"
+#include "cxLungAlignment.h"
 
 namespace cx
 {
@@ -88,6 +89,7 @@ bool ElastixExecuter::setInput(QString application,
 	// create output dir (required by ElastiX)
 	QDir().mkpath(outdir);
 
+	mStart_r = this->findStartTranslation();
 	QString initFilename = this->writeInitTransformToElastixfile(fixed, moving, outdir);
 	this->writeInitTransformToCalfile(fixed, moving, outdir);
 
@@ -101,6 +103,14 @@ bool ElastixExecuter::setInput(QString application,
 	cmd << "-t0" << wrapStringInQuotes(initFilename);
 	for (int i=0; i<parameterfiles.size(); ++i)
 		cmd << "-p" << wrapStringInQuotes(parameterfiles[i]);
+	if (!mFixedMask.isEmpty())
+	{
+		cmd << "-fMask" << wrapStringInQuotes(mFixedMask);
+	}
+	if (!mMovingMask.isEmpty())
+	{
+		cmd << "-mMask" << wrapStringInQuotes(mMovingMask);
+	}
 
 	QString commandLine = cmd.join(" ");
 	report(QString("Executing registration with command line: [%1]").arg(commandLine));
@@ -109,6 +119,22 @@ bool ElastixExecuter::setInput(QString application,
 	this->setProcessEnvironment(mProcess);
 	mProcess->start(commandLine);
 	return true;
+}
+
+void ElastixExecuter::setMasks(QString fixedMask, QString movingMask)
+{
+	mFixedMask = fixedMask;
+	mMovingMask = movingMask;
+}
+
+void ElastixExecuter::setStartFromCenters(bool on)
+{
+	mStartFromCenters = on;
+}
+
+void ElastixExecuter::setStartFromLungs(bool on)
+{
+	mStartFromLungs = on;
 }
 
 void ElastixExecuter::updateProcessName(bool transformix)
@@ -135,6 +161,15 @@ bool ElastixExecuter::runTransformix(ImagePtr deformImage)
 	this->setProcessEnvironment(mTransformixProcess);
 	mTransformixProcess->start(commandLine);
 	return true;
+}
+
+QString ElastixExecuter::getTransformixApplication() const
+{
+	QString retval = QFileInfo(mElastiXApplication).absolutePath() + "/transformix";
+#ifdef WIN32
+	retval += ".exe";
+#endif
+	return retval;
 }
 
 void ElastixExecuter::setProcessEnvironment(QProcess* process)
@@ -285,7 +320,7 @@ QString ElastixExecuter::writeInitTransformToElastixfile(
 	Transform3D rMm = moving->get_rMd();
 	Transform3D ffMf = this->getFileTransform_ddMd(fixed);
 	Transform3D mmMm = this->getFileTransform_ddMd(moving);
-	Transform3D mCenterMfCenter_r = centerToCenterTranslation(true);
+	Transform3D mCenterMfCenter_r = mStart_r;
 
 //	Transform3D mMf = rMm.inv() * rMf;
 	// -->
@@ -327,7 +362,7 @@ QString ElastixExecuter::writeInitTransformToCalfile(
 	DataPtr moving,
 	QString outdir)
 {
-	Transform3D mCenterMfCenter_r = centerToCenterTranslation();
+	Transform3D mCenterMfCenter_r = mStart_r;
 	Transform3D mMf = moving->get_rMd().inv() * mCenterMfCenter_r * fixed->get_rMd();
 
 	TransformFile file(outdir+"/moving_M_fixed_initial.cal");
@@ -336,16 +371,38 @@ QString ElastixExecuter::writeInitTransformToCalfile(
 	return file.fileName();
 }
 
-Transform3D ElastixExecuter::centerToCenterTranslation(bool printDebug)
+Transform3D ElastixExecuter::findStartTranslation()
 {
+	LungAlignment::Match lungs;
+	if (mStartFromLungs)
+	{
+		lungs = LungAlignment::match(std::dynamic_pointer_cast<Image>(mFixed), std::dynamic_pointer_cast<Image>(mMoving));
+	}
+	mStartedFromLungs = lungs.found;
 	Vector3D fCenter_r = mFixed->get_rMd().coord(mFixed->boundingBox().center());
 	Vector3D mCenter_r = mMoving->get_rMd().coord(mMoving->boundingBox().center());
-	Transform3D mCenterMfCenter_r = createTransformTranslate(mCenter_r - fCenter_r);//center to center translation in r
-	if(printDebug)
+	Vector3D centers_r = mStartFromCenters ? Vector3D(mCenter_r - fCenter_r) : Vector3D(0, 0, 0);
+	Vector3D start_r = lungs.found ? lungs.moving_minus_fixed_r : centers_r;
+	if (lungs.found)
 	{
-		CX_LOG_DEBUG() << "ElastixExecuter: Applying transform to move center to center:\n" << mCenterMfCenter_r;
+		QString vector = QString("x %1, y %2, z %3").arg(start_r[0], 0, 'f', 0).arg(start_r[1], 0, 'f', 0).arg(start_r[2], 0, 'f', 0);
+		report(QString("Elastix starts with the lungs of %1 and %2 matched, a translation of %3 mm (%4 in r), correlation %5, %6% of the lungs matched")
+			   .arg(mMoving->getName(), mFixed->getName()).arg(start_r.norm(), 0, 'f', 0).arg(vector).arg(lungs.score, 0, 'f', 2).arg(100 * lungs.matchedShare, 0, 'f', 0));
 	}
-	return mCenterMfCenter_r;
+	else if (mStartFromLungs)
+	{
+		QString message = QString("Elastix: the lungs of %1 and %2 were not matched, as %3. It starts with %4")
+				.arg(mMoving->getName(), mFixed->getName(), lungs.problem, mStartFromCenters ? "the volume centers matched" : "their current positions");
+		if (lungs.lungsInBoth)
+		{
+			reportWarning(message);
+		}
+		else
+		{
+			report(message);
+		}
+	}
+	return createTransformTranslate(start_r);
 }
 
 void ElastixExecuter::processReadyRead()
@@ -504,7 +561,7 @@ Transform3D ElastixExecuter::getAffineResult_mmMff(bool* ok)
 			filename = file.readParameterString("InitialTransformParameterFileName"); // Elastix 5.3.0
 		if (filename.isEmpty() || filename == "NoInitialTransform")
 		{
-			if(validTransformType)
+			if(!validTransformType)
 				reportWarning(QString("TransformType [%1] is not supported by CustusX. Registration result from %2 ignored.").arg(transformType).arg(filename));
 			break;
 		}

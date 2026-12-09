@@ -20,6 +20,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxStringProperty.h"
 #include "cxXmlOptionItem.h"
 #include "cxXMLNodeWrapper.h"
+#include "cxPatientModelService.h"
 
 
 namespace cx
@@ -30,6 +31,7 @@ Clippers::Clippers(VisServicesPtr services) :
 //	mStorage(services->session(), "Clippers")
 {
 	this->createDefaultClippers();
+	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &Clippers::removeMissingData);
 //	mStorage.storeVariable("clipperList", boost::bind(&Clippers::exportList, this), boost::bind(&Clippers::importList, this, boost::placeholders::_1));
 
 //	XmlOptionFile mOptions = profile()->getXmlSettings().descend("clippers");
@@ -150,6 +152,7 @@ void Clippers::remove(QString clipperName)
 	{
 		InteractiveClipperPtr clipper = mClippers[clipperName];
 		disconnect(clipper.get(), &InteractiveClipper::changed, this, &Clippers::changed);
+		clipper->clearData();
 	}
 
 	mClippers.erase(clipperName);
@@ -157,6 +160,21 @@ void Clippers::remove(QString clipperName)
 	if(index >= 0)
 		mClipperList.removeAt(index);
 	emit changed();
+}
+
+void Clippers::removeMissingData()
+{
+	for (std::map<QString, InteractiveClipperPtr>::iterator iter = mClippers.begin(); iter != mClippers.end(); ++iter)
+	{
+		std::map<QString, DataPtr> datas = iter->second->getDatas();
+		for (std::map<QString, DataPtr>::iterator data = datas.begin(); data != datas.end(); ++data)
+		{
+			if (!mServices->patient()->getData(data->first))
+			{
+				iter->second->removeData(data->second);
+			}
+		}
+	}
 }
 
 bool Clippers::exists(QString clipperName)

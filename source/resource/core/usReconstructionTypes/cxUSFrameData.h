@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXUSFRAMEDATA_H_
 
 #include "cxResourceExport.h"
+#include <functional>
 #include <memory>
 #include <map>
 
@@ -132,13 +133,15 @@ public:
 	void setCropBox(IntBoundingBox3D mCropbox);
 	void fillImageImport(vtkImageImportPtr import, int index); ///< fill import with a single frame
 	void setPurgeInputDataAfterInitialize(bool value);
+	void setMinColorDifference(double ratio); ///< Angio pixels have color channels that differ by more than this share (0-1) of the 0-255 range
+	typedef std::function<vtkImageDataPtr(vtkImageDataPtr colorFrame)> ColorFrameFilter;
 	void setKeepGrayscaleFrames(bool keep); ///< Keep the grayscale frames made by initializeFrames(), so that the next call reuses them instead of loading and converting again
 
 	/** Use the input raw data and control parameters to generate filtered frames.
 	  * The input angio controls how many output objects that will be created, and if each
 	  * of them should be angio or grayscale.
 	  */
-	std::vector<std::vector<vtkImageDataPtr> > initializeFrames(std::vector<bool> angio);
+	std::vector<std::vector<vtkImageDataPtr> > initializeFrames(std::vector<bool> angio, ColorFrameFilter colorFilter = ColorFrameFilter()); ///< colorFilter is applied to each cropped color frame, in time order, before the angio frame is made from it. A result of another size or type is not used
 
 	virtual USFrameDataPtr copy();
 	void purgeAll();
@@ -148,6 +151,7 @@ public:
 
 protected:
 	USFrameData();
+	static vtkImageDataPtr filterColorFrame(vtkImageDataPtr frame, ColorFrameFilter filter);
 	vtkImageDataPtr useAngio(vtkImageDataPtr inData, vtkImageDataPtr grayFrame, int frameNum) const;/// Use only US angio data as input. Removes grayscale from the US data and converts the remaining color to grayscale
 
 	vtkImageDataPtr cropImageExtent(vtkImageDataPtr input, IntBoundingBox3D cropbox) const;
@@ -160,6 +164,7 @@ protected:
 	cx::ImageDataContainerPtr mImageContainer;
 	bool mPurgeInput;
 	bool mKeepGrayscaleFrames;
+	double mMinColorDifference;
 	std::map<int, vtkImageDataPtr> mGrayscaleFrames; ///< grayscale frames kept from initializeFrames(), indexed by the full volume
 private:
 	vtkImageDataPtr convertTo8bit(vtkImageDataPtr input) const;

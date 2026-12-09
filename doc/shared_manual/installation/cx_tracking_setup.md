@@ -59,6 +59,7 @@ Important content:
 
   <calibration>
     <cal_file>smt.cal</cal_file>
+    <probe_reference>arrayCenter</probe_reference>
   </calibration>
 </tool>
 \endverbatim
@@ -67,7 +68,8 @@ Important content:
 - **id**: A unique id used throughout the application.
 - **geo_file**: The file `visual_representation.stl` contains a 3D graphical representation of the tool, that will be shown in the 3D scene. The drawing is done in the Tool (t) [space](\ref coordinate_systems).
 - **rom_file**: The NDI ROM file for the tool.
-- **cal_file**: The file `smt.cal` contains the tool calibration [sMt](\ref coordinate_systems). The `smt.cal` file must contain 16 numbers representing the 4x4 affine matrix [sMt](\ref coordinate_systems). If no file is present, an identity matrix is assumed. 
+- **cal_file**: The file `smt.cal` contains the tool calibration [sMt](\ref coordinate_systems). The `smt.cal` file must contain 16 numbers representing the 4x4 affine matrix [sMt](\ref coordinate_systems). If no file is present, an identity matrix is assumed.
+- **probe_reference**: Optional, for US probes: the point in the US image that the calibration is relative to, `sectorOrigin` (default) or `arrayCenter`. See \ref cx_us_probe_calibration_reference. CustusX versions from before CustusX#78 ignore it. 
 
 
 Troubleshooting {#cx_tracking_setup_troubleshooting}

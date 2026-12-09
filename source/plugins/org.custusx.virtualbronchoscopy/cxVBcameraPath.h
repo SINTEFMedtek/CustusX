@@ -25,6 +25,8 @@ typedef vtkSmartPointer<class vtkParametricSpline> vtkParametricSplinePtr;
 
 namespace cx {
 
+class ProbeDefinition;
+
 /**
  * Class for storing and processing the virtual
  * endoscope camera path when performing
@@ -76,6 +78,8 @@ private:
 	void writePositionToFile(Transform3D prMt);
 
 public:
+	/** Move the probe along its z axis so that its array face is radius (mm) from where it is now, at the airway wall */
+	static Transform3D moveProbeFaceToAirwayWall(Transform3D prMt, double radius, const ProbeDefinition& probeDefinition);
 	CXVBcameraPath(TrackingServicePtr tracker, PatientModelServicePtr patientModel, ViewServicePtr visualization);
 
 	void setRoutePositions(std::vector< Eigen::Vector3d > routePositions);

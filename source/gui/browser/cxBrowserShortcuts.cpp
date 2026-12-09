@@ -9,6 +9,8 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxBrowserShortcuts.h"
+#include <cmath>
+#include <algorithm>
 #include <QVariant>
 #include <QSize>
 #include <QColor>
@@ -111,6 +113,31 @@ bool BrowserShortcuts::isInSubtree(QString uid, QString root, const std::map<QSt
 		retval = (current == root);
 		std::map<QString, QString>::const_iterator iter = parentOf.find(current);
 		current = (iter != parentOf.end()) ? iter->second : QString();
+	}
+	return retval;
+}
+
+double BrowserShortcuts::getLuminance(QColor color)
+{
+	double channels[3] = {color.redF(), color.greenF(), color.blueF()};
+	for (double& channel : channels)
+	{
+		channel = (channel <= 0.03928) ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+	}
+	return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+QColor BrowserShortcuts::readableOnWhite(QColor color)
+{
+	double maxLuminance = 0.18;
+	double h = color.hsvHueF();
+	double s = color.hsvSaturationF();
+	double v = color.valueF();
+	QColor retval = color;
+	for (int step = 0; (step < 20) && (getLuminance(retval) > maxLuminance); ++step)
+	{
+		v *= 0.9;
+		retval = QColor::fromHsvF(std::max(h, 0.0), s, v);
 	}
 	return retval;
 }

@@ -57,6 +57,26 @@ void ManageClippersWidget::initClipperSelector()
 	this->clippersChanged();
 }
 
+void ManageClippersWidget::selectClipperInUse()
+{
+	QStringList names = getClippers()->getClipperNames();
+	QString current = mClipperSelector->getValue();
+	bool currentInUse = !current.isEmpty() && isInUse(getClippers()->getClipper(current));
+	for (int i = 0; (i < names.size()) && !currentInUse; ++i)
+	{
+		currentInUse = isInUse(getClippers()->getClipper(names[i]));
+		if (currentInUse)
+		{
+			mClipperSelector->setValue(names[i]);
+		}
+	}
+}
+
+bool ManageClippersWidget::isInUse(InteractiveClipperPtr clipper)
+{
+	return clipper && clipper->getUseClipper() && !clipper->getDatas().empty();
+}
+
 void ManageClippersWidget::setupUI()
 {
 	initClipperSelector();
@@ -80,8 +100,21 @@ void ManageClippersWidget::setupUI()
 
 void ManageClippersWidget::clippersChanged()
 {
-	mClipperSelector->setValueRange(getClippers()->getClipperNames());
-
+	QStringList names = getClippers()->getClipperNames();
+	std::map<QString, QString> displayNames;
+	bool anyInUse = false;
+	for (const QString& name : names)
+	{
+		const bool inUse = isInUse(getClippers()->getClipper(name));
+		displayNames[name] = inUse ? QString("%1 (in use)").arg(name) : name;
+		anyInUse = anyInUse || inUse;
+	}
+	mClipperSelector->setValueRange(names);
+	if (displayNames != mDisplayNames)
+	{
+		mDisplayNames = displayNames;
+		mClipperSelector->setDisplayNames(displayNames);
+	}
 	QStringList range = mClipperSelector->getValueRange();
 	if(!range.contains(mClipperSelector->getValue()))
 	{
@@ -90,16 +123,23 @@ void ManageClippersWidget::clippersChanged()
 		else
 			mClipperSelector->setValue(range.first());
 	}
+	if (anyInUse && !mAnyInUse)
+	{
+		this->selectClipperInUse();
+	}
+	mAnyInUse = anyInUse;
+	this->clipperChanged();
 }
 
 void ManageClippersWidget::clipperChanged()
 {
 	QString clipperName = mClipperSelector->getValue();
-	if(clipperName.isEmpty())
-		return;
-
-	mCurrentClipper = getClippers()->getClipper(clipperName);
-	mClipperWidget->setClipper(mCurrentClipper);
+	InteractiveClipperPtr clipper = getClippers()->exists(clipperName) ? getClippers()->getClipper(clipperName) : InteractiveClipperPtr();
+	if (clipper != mCurrentClipper)
+	{
+		mCurrentClipper = clipper;
+		mClipperWidget->setClipper(mCurrentClipper);
+	}
 }
 
 void ManageClippersWidget::newClipperButtonClicked()

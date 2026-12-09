@@ -291,7 +291,7 @@ void ProbeConfigWidget::guiOriginSettingsChanged()
 		data.setClipRect_p(transform(createTransformTranslate(shift), data.getClipRect_p()));
 	}
 
-	data.setOrigin_p(mOrigin->getValue());
+	data.moveOrigin_p(mOrigin->getValue());
 
 	probe->setProbeDefinition(data);
 }

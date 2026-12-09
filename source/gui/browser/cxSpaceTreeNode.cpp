@@ -9,6 +9,7 @@ CustusX is released under a BSD 3-Clause license.
 See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt) for details.
 =========================================================================*/
 #include "cxSpaceTreeNode.h"
+#include <QRegularExpression>
 #include "cxLogger.h"
 #include "cxTreeRepository.h"
 #include <QIcon>
@@ -35,7 +36,7 @@ QString SpaceTreeNode::getUid() const
 
 QString SpaceTreeNode::getName() const
 {
-	QString retval = QString("Missing parent: %1").arg(mSpace.mRefObject);
+	QString retval = this->isRegistrationFrame() ? QString("Registered together (%1)").arg(mSpace.mRefObject) : QString("Missing parent: %1").arg(mSpace.mRefObject);
 	if (mSpace.mId == csREF)
 	{
 		retval = "Reference space";
@@ -106,6 +107,12 @@ std::shared_ptr<QWidget> SpaceTreeNode::createPropertiesWidget() const
 	return this->createInfoLabel(this->getDescription() + this->getDataInSpace());
 }
 
+bool SpaceTreeNode::isRegistrationFrame() const
+{
+	static const QRegularExpression frame("^frame_\\d+$");
+	return (mSpace.mId == csDATA) && frame.match(mSpace.mRefObject).hasMatch();
+}
+
 QString SpaceTreeNode::getDescription() const
 {
 	QString retval;
@@ -120,6 +127,11 @@ QString SpaceTreeNode::getDescription() const
 		QString toolName = reference ? reference->getName() : QString("none");
 		retval = QString("<b>Patient reference</b><p>Follows the reference tool, so tools are tracked "
 						 "relative to the patient. Reference tool: %1.</p>").arg(toolName.toHtmlEscaped());
+	}
+	else if (this->isRegistrationFrame())
+	{
+		retval = QString("<b>Registered together</b><p>A registration placed these data in a common frame, <i>%1</i>, "
+						 "so they move together in later registrations.</p>").arg(mSpace.mRefObject.toHtmlEscaped());
 	}
 	else
 	{

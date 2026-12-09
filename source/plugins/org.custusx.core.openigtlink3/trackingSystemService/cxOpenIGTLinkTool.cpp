@@ -46,7 +46,9 @@ OpenIGTLinkTool::OpenIGTLinkTool(ConfigurationFileParser::ToolStructure configFi
 		// See ProbeCalibsConfigs.xml
 		// PlusDeviceSet_OpenIGTLinkCommandsTest - needs to be the same as <USScanner><Name>
 		// ProbeToReference - needs to be the same as <USProbe><Name>
-		mProbe = ProbeImpl::New("ProbeToReference", "PlusDeviceSet_OpenIGTLinkCommandsTest");
+		ProbeImplPtr probe = ProbeImpl::New("ProbeToReference", "PlusDeviceSet_OpenIGTLinkCommandsTest");
+		probe->setCalibrationReference(ProbeDefinition::calibrationReferenceFromString(toolFileToolStructure->mProbeCalibrationReference));
+		mProbe = probe;
 		connect(mProbe.get(), SIGNAL(sectorChanged()), this, SIGNAL(toolProbeSector()));
 	}
 
@@ -142,9 +144,12 @@ QString OpenIGTLinkTool::getName() const
 
 double OpenIGTLinkTool::getTooltipOffset() const
 {
-	if(this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
-		return this->getProbe()->getProbeDefinition().getDepthStart();
-	return ToolImpl::getTooltipOffset();
+	double retval = ToolImpl::getTooltipOffset();
+	if (this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
+	{
+		retval = this->getProbe()->getProbeDefinition().getArrayFaceOffset();
+	}
+	return retval;
 }
 
 void OpenIGTLinkTool::setTooltipOffset(double val)

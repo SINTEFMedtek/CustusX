@@ -15,6 +15,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDoubleProperty.h"
 #include "cxBoolProperty.h"
 #include "cxTransferFunctions3DPresets.h"
+#include "cxColorPixels.h"
 #include "cxDoubleRange.h"
 #include "cxPatientModelService.h"
 #include "cxLogger.h"
@@ -195,6 +196,14 @@ void ReconstructParams::createParameters()
 		DoubleRange(1, 255, 1), 0,
 		mSettings.getElement());
 	this->add(angioMeshThreshold);
+
+	DoublePropertyPtr angioColorDifference = DoubleProperty::initialize("Angio color difference", "",
+		"Pixels whose color channels differ by more than this share of the 0-255 range are angio (e.g. Doppler). "
+		"Raise it if gray values with a tint are taken as angio, lower it to keep faint colors", cDefaultMinColorDifference,
+		DoubleRange(0, 1, 0.01), 2,
+		mSettings.getElement());
+	connect(angioColorDifference.get(), SIGNAL(valueWasSet()), this, SIGNAL(changedInputSettings()));
+	this->add(angioColorDifference);
 
 	mAlgorithmAdapter = StringProperty::initialize("Algorithm", "", "Choose algorithm to use for reconstruction",
 			QString(), QStringList(), mSettings.getElement());

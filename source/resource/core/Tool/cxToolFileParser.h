@@ -73,6 +73,7 @@ public:
 		//TODO use Transform3D instead
 		Transform3D mCalibration; ///< transform read from mCalibrationFilename
 		QString mCalibrationFilename; ///< path to the tools calibration file
+		QString mProbeCalibrationReference; ///< probes: the point the calibration is relative to, sectorOrigin (default) or arrayCenter. See ProbeDefinition::CALIBRATION_REFERENCE
 		QString mGraphicsFileName; ///< path to this tools graphics file
 		QString mPictureFileName; ///< path to picture of the tool
 		QString mTransformSaveFileName; ///< path to where transforms should be saved
@@ -123,7 +124,7 @@ protected:
 	mToolSensorTag, mToolSensorTypeTag, mToolSensorIdTag, mToolSensorNameTag, mToolSensorWirelessTag,
 	mToolSensorDOFTag, mToolSensorPortnumberTag, mToolSensorChannelnumberTag,
 	mToolSensorReferencePointTag, mToolSensorManufacturerTag, mToolSensorDescriptionTag,
-	mToolSensorRomFileTag, mToolCalibrationTag, mToolCalibrationFileTag,
+	mToolSensorRomFileTag, mToolCalibrationTag, mToolCalibrationFileTag, mToolCalibrationProbeReferenceTag,
 	mToolOpenigtlinkImageIdTag, mToolOpenigtlinkTransformIdTag;
 	///< names of necessary tags in the tool file
 

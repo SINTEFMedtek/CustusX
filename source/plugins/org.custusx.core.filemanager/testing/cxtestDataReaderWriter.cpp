@@ -35,6 +35,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <ctkDICOMDatabase.h>
 #include <ctkDICOMIndexer.h>
 #include <QDir>
+#include <vtkImageData.h>
 #include "cxDicomConverter.h"
 #include "cxLogicManager.h"
 #include "cxDICOMReader.h"
@@ -52,8 +53,8 @@ namespace
 class DICOMReaderTest : public cx::DICOMReader
 {
 public:
-	DICOMReaderTest() :
-		DICOMReader(cx::PatientModelService::getNullObject())
+	explicit DICOMReaderTest(bool deleteLeftoverDatabases = true) :
+		DICOMReader(cx::PatientModelService::getNullObject(), deleteLeftoverDatabases)
 	{
 //		cx::PatientModelServicePtr patientModelService = cx::PatientModelService::getNullObject();
 	}
@@ -66,7 +67,7 @@ public:
 	{
 		return cx::DICOMReader::setupDatabaseDirectory();
 	}
-	void deleteDatabase(ctkDICOMDatabasePtr database)
+	bool deleteDatabase(ctkDICOMDatabasePtr database)
 	{
 		return cx::DICOMReader::deleteDatabase(database);
 	}
@@ -180,6 +181,90 @@ TEST_CASE("DICOMReader: Import Kaisa", "[integration]")
 	database->closeDatabase();
 	reader.deleteDatabase(database);
 	CHECK(dir.isEmpty());
+}
+
+TEST_CASE("DICOMReader: Imported series keep the DICOM frame of reference", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	DICOMReaderTest reader;
+
+	std::vector<cx::DataPtr> datas = reader.read(inputDicomDataDirectory);
+	REQUIRE(datas.size() == 1);
+	cx::ImagePtr image = std::dynamic_pointer_cast<cx::Image>(datas[0]);
+	REQUIRE(image);
+	CHECK(image->getBaseVtkImageData()->GetDimensions()[2] == 20);
+	CHECK_FALSE(image->getDicomFrameOfReferenceUid().isEmpty());
+}
+
+TEST_CASE("DICOMReader: Series read one at a time, and the temporary database is deleted", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	QString databaseDir;
+	{
+		DICOMReaderTest reader;
+		databaseDir = reader.getDICOMDatabaseDirectory();
+		QStringList series = reader.startReadingSeries(inputDicomDataDirectory);
+		REQUIRE(series.size() == 1);
+		CHECK(QDir(databaseDir).exists());
+
+		int files = 0;
+		cx::ImagePtr image = reader.readSeries(series[0], [&files]() { ++files; });
+		REQUIRE(image);
+		CHECK(files == 20);
+
+		reader.finishReadingSeries();
+		CHECK_FALSE(QDir(databaseDir).exists());
+
+		reader.startReadingSeries(inputDicomDataDirectory);
+		CHECK(QDir(databaseDir).exists());
+	}
+	CHECK_FALSE(QDir(databaseDir).exists());
+}
+
+TEST_CASE("DICOMReader: Two readers don't delete each other's database", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	DICOMReaderTest first;
+	QStringList series = first.startReadingSeries(inputDicomDataDirectory);
+	REQUIRE(series.size() == 1);
+
+	DICOMReaderTest second(false);
+	second.startReadingSeries(inputDicomDataDirectory);
+	second.finishReadingSeries();
+
+	CHECK(first.readSeries(series[0]));
+	first.finishReadingSeries();
+	CHECK_FALSE(QDir(first.getDICOMDatabaseDirectory()).exists());
+}
+
+TEST_CASE("DICOMReader: A reader that starts while another reads doesn't delete its database", "[integration]")
+{
+	QString inputDicomDataDirectory = cx::DataLocations::getTestDataPath()+"/testing/Dicom_series_import";
+	DICOMReaderTest first;
+	QStringList series = first.startReadingSeries(inputDicomDataDirectory);
+	REQUIRE(series.size() == 1);
+
+	DICOMReaderTest starting(true);
+
+	CHECK(first.readSeries(series[0]));
+	first.finishReadingSeries();
+	CHECK_FALSE(QDir(first.getDICOMDatabaseDirectory()).exists());
+}
+
+TEST_CASE("DICOMReader: A database left behind by a crash is deleted", "[unit]")
+{
+	QString databaseDir;
+	{
+		DICOMReaderTest reader;
+		databaseDir = reader.getDICOMDatabaseDirectory();
+	}
+	QDir().mkpath(databaseDir);
+	QFile leftOver(databaseDir + "/ctkDICOM.sql");
+	REQUIRE(leftOver.open(QIODevice::WriteOnly));
+	leftOver.close();
+
+	DICOMReaderTest reader;
+	CHECK_FALSE(QDir(databaseDir).exists());
 }
 
 TEST_CASE("DICOMReader: Create and delete database files", "[unit]")

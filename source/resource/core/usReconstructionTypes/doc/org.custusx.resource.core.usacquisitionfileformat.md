@@ -46,6 +46,16 @@ Profile Definition {filebase}.probedata.xml {#us_acq_file_format_file_probedata}
 This file contains the [probe definition](#cx_us_probe_definition) in the
 `configuration` element. Replaces \ref us_acq_file_format_file_xml .
 
+The `configuration` element has a `calibrationReference` attribute (`arrayCenter`) when the probe was
+calibrated relative to the center of the transducer array, and its `image` element then may have the array
+center in pixels, `arrayCenter_p`, if the scanner sent it (see \ref cx_us_probe_calibration_reference).
+`origin_p` is always the sector origin. The `configuration` element may also have `arrayRadius`, the radius
+(mm) of the curved array face of a sector probe whose lines start at the face (see \ref cx_us_probe_geometry).
+These attributes were added in CustusX#78: without them, the origin of the probe tool space t is `origin_p`,
+and the sector is the usual one, as before.
+Older readers ignore them, and reconstruct an `arrayCenter` acquisition about the depth start off along the
+probe axis.
+
 It also contains the tools used in the recording:
 - `tool`: the probe tool. `toolID` is the tool uid, and `openigtlinktransformid`
   and `openigtlinkimageid` are its OpenIGTLink device names (empty if none).

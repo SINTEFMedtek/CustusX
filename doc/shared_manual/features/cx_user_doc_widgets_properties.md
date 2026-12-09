@@ -13,10 +13,18 @@ Volume Clipping {#property_widgets_volume_clipping}
 *Functionality for clipping a volume.*
 
 Define clip planes in a volume. The interactive clipper is attached
-to the active tool, and clips the active volume according to a slice 
-definition. 
+to the active tool, and clips the selected volume according to a slice
+definition.
 
-The current clip can also be saved along with the volume. 
+- The volume is not clipped until **Use Clipper** is checked.
+- While Use Clipper is off, the tab follows the active volume, e.g. the
+  volume selected in the Browser. While it is on, the tab keeps clipping
+  the same volume, also when another volume is selected.
+- Closing the tab stops the clipping.
+- In the Clippers widget, **Edit clippers** marks the clippers that clip
+  data as "(in use)", and selects a clipper when it is taken into use.
+
+The current clip can also be saved along with the volume.
 This can be done several times.
 
 

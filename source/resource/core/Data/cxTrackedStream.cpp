@@ -48,6 +48,7 @@ TrackedStream::~TrackedStream()
 	{
 		disconnect(mVideoSource.get(), &VideoSource::newFrame, this, &TrackedStream::newFrameSlot);
 		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::streaming);
+		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::updateLive);
 	}
 }
 
@@ -81,7 +82,12 @@ Transform3D TrackedStream::get_tMu()
 	//Made tMu by copying and modifying code from ProbeSector::get_tMu()
 	QString streamUid = mVideoSource->getUid();
 	ProbeDefinition probeDefinition = mProbeTool->getProbe()->getProbeDefinition(streamUid);
+	// The sector origin, or the array center if the probe is calibrated relative to it (CustusX#78)
 	Vector3D origin_p = probeDefinition.getOrigin_p();
+	if (probeDefinition.getCalibrationReference() == ProbeDefinition::crARRAY_CENTER)
+	{
+		origin_p = probeDefinition.getArrayCenter_p();
+	}
 	Vector3D spacing = probeDefinition.getSpacing();
 	Vector3D origin_u(origin_p[0]*spacing[0], origin_p[1]*spacing[1], origin_p[2]*spacing[2]);
 
@@ -105,6 +111,7 @@ void TrackedStream::setVideoSource(const VideoSourcePtr &videoSource)
 	{
 		disconnect(mVideoSource.get(), &VideoSource::newFrame, this, &TrackedStream::newFrameSlot);
 		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::streaming);
+		disconnect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::updateLive);
 	}
 
 	if (videoSource != mVideoSource && mImage)
@@ -121,11 +128,14 @@ void TrackedStream::setVideoSource(const VideoSourcePtr &videoSource)
 	{
 		connect(mVideoSource.get(), &VideoSource::newFrame, this, &TrackedStream::newFrameSlot);
 		connect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::streaming);
+		connect(mVideoSource.get(), &VideoSource::streaming, this, &TrackedStream::updateLive);
 	}
+	this->updateLive();
 }
 
 void TrackedStream::newFrameSlot()
 {
+	this->updateLive();
 	if (mImage && mVideoSource && mVideoSource->isStreaming())
 	{
 		mImage->setVtkImageData(mVideoSource->getVtkImageData(), false);
@@ -146,7 +156,7 @@ void TrackedStream::setSpaceProvider(SpaceProviderPtr spaceProvider)
 QIcon TrackedStream::getIcon()
 {
 	QIcon retval(":/icons/streaming_red.png");
-	if (this->isStreaming())
+	if (this->isLive())
 	{
 		retval = QIcon(":/icons/streaming_green.png");
 	}
@@ -243,6 +253,21 @@ bool TrackedStream::isStreaming() const
 	if (this->hasVideo())
 		return mVideoSource->isStreaming();
 	return false;
+}
+
+bool TrackedStream::isLive() const
+{
+	return this->isStreaming() && mVideoSource->validData();
+}
+
+void TrackedStream::updateLive()
+{
+	const bool live = this->isLive();
+	if (live != mLive)
+	{
+		mLive = live;
+		emit liveChanged(mLive);
+	}
 }
 
 } //cx

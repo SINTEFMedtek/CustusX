@@ -26,6 +26,7 @@ class QLabel;
 class QPixmap;
 class QAction;
 class QToolButton;
+class QProgressBar;
 
 namespace cx
 {
@@ -89,6 +90,7 @@ private slots:
   void updateToolButtons();
   void resetToolManagerConnection();
   void onRecordFullscreenChanged();
+  void updateBackgroundTasks();
 
 private:
   void fixFlickeringBar();
@@ -98,6 +100,8 @@ private:
   QLabel* mGrabbingInfoLabel; ///< Label for showing info about the grabber
   QLabel* mRecordFullscreenLabel; ///< record screen status
   QLabel* mTpsLabel; ///< Label for showing TPS
+  QLabel* mBackgroundLabel; ///< The tasks running in the background
+  QProgressBar* mBackgroundProgress; ///< Busy while tasks run in the background
 //  QLabel* mMessageLevelLabel;
   QToolButton* mMessageLevelLabel;
   ActiveToolProxyPtr mActiveTool;
