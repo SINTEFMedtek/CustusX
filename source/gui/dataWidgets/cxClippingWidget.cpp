@@ -19,6 +19,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxInteractiveClipper.h"
 #include "cxSelectDataStringProperty.h"
 #include "cxImage.h"
+#include "cxActiveData.h"
 #include "cxPatientModelService.h"
 #include "cxViewService.h"
 #include "cxVisServices.h"
@@ -38,6 +39,14 @@ ClippingWidget::ClippingWidget(VisServicesPtr services, QWidget* parent) :
 	this->setupUI();
 }
 
+ClippingWidget::~ClippingWidget()
+{
+	if (mInteractiveClipper)
+	{
+		mInteractiveClipper->setData(DataPtr());
+	}
+}
+
 void ClippingWidget::setupUI()
 {
 	if (mInteractiveClipper)
@@ -48,11 +57,14 @@ void ClippingWidget::setupUI()
 	if (!mInteractiveClipper)
 		return;
 
+	mInteractiveClipper->useClipper(false);
 	connect(mInteractiveClipper.get(), SIGNAL(changed()), this, SLOT(clipperChangedSlot()));
 
 	mDataAdapter = StringPropertySelectData::New(mServices->patient());
 	LabeledComboBoxWidget* imageCombo = new LabeledComboBoxWidget(this, mDataAdapter);
 	connect(mDataAdapter.get(), SIGNAL(changed()), this, SLOT(imageChangedSlot()));
+	connect(mServices->patient()->getActiveData().get(), &ActiveData::activeImageChanged, this, &ClippingWidget::activeImageChangedSlot);
+	connect(mServices->patient().get(), &PatientModelService::dataAddedOrRemoved, this, &ClippingWidget::dataAddedOrRemovedSlot);
 
 	this->setToolTip("Interactive volume clipping");
 
@@ -68,7 +80,7 @@ void ClippingWidget::setupUI()
 
 	mUseClipperCheckBox = new QCheckBox("Use Clipper");
 	mUseClipperCheckBox->setToolTip("Turn on interactive clipping for the selected volume.");
-	connect(mUseClipperCheckBox, SIGNAL(toggled(bool)), mInteractiveClipper.get(), SLOT(useClipper(bool)));
+	connect(mUseClipperCheckBox, &QCheckBox::toggled, this, &ClippingWidget::useClipperToggled);
 	activeClipLayout->addWidget(mUseClipperCheckBox);
 	activeClipLayout->addWidget(imageCombo);
 	activeClipLayout->addWidget(combo);
@@ -91,6 +103,7 @@ void ClippingWidget::setupUI()
 	layout->addStretch();
 
 	this->clipperChangedSlot();
+	this->activeImageChangedSlot();
 }
 
 void ClippingWidget::clipperChangedSlot()
@@ -99,6 +112,35 @@ void ClippingWidget::clipperChangedSlot()
 	mInvertPlaneCheckBox->setChecked(mInteractiveClipper->getInvertPlane());
 	if (mInteractiveClipper->getData())
 		mDataAdapter->setValue(mInteractiveClipper->getData()->getUid());
+}
+
+void ClippingWidget::activeImageChangedSlot()
+{
+	ImagePtr image = mServices->patient()->getActiveData()->getActive<Image>();
+	if (image && !mInteractiveClipper->getUseClipper())
+	{
+		mDataAdapter->setValue(image->getUid());
+	}
+}
+
+void ClippingWidget::useClipperToggled(bool on)
+{
+	mInteractiveClipper->useClipper(on);
+	if (!on)
+	{
+		this->activeImageChangedSlot();
+	}
+}
+
+void ClippingWidget::dataAddedOrRemovedSlot()
+{
+	DataPtr data = mInteractiveClipper->getData();
+	if (!data || !mServices->patient()->getData(data->getUid()))
+	{
+		mInteractiveClipper->setData(DataPtr());
+		mUseClipperCheckBox->setChecked(false);
+		this->activeImageChangedSlot();
+	}
 }
 
 void ClippingWidget::imageChangedSlot()

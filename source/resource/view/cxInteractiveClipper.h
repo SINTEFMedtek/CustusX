@@ -43,6 +43,7 @@ class cxResourceVisualization_EXPORT InteractiveClipper: public QObject
 	void setDataUids(QString uids);
 public:
 	InteractiveClipper(CoreServicesPtr services);
+	~InteractiveClipper(); ///< Removes its planes from the data it clips
 
 	void setSlicePlane(PLANE_TYPE plane);
 	void saveClipPlaneToVolume(); ///< save the current clip to image
@@ -57,6 +58,7 @@ public:
 	void addData(DataPtr data);
 	void removeData(DataPtr data);
 	bool exists(DataPtr data);
+	void clearData(); ///< Stops clipping all data, e.g. when the patient is closed
 	std::map<QString, DataPtr> getDatas();
 	void setTool(ToolPtr tool);
 	void useActiveTool(bool on);

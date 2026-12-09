@@ -53,7 +53,7 @@ DataTreeNode::DataTreeNode(TreeRepositoryWeakPtr repo, DataPtr data) :
 	TrackedStreamPtr stream = std::dynamic_pointer_cast<TrackedStream>(mData);
 	if (stream)
 	{
-		connect(stream.get(), &TrackedStream::streaming, this, &TreeNode::changed);
+		connect(stream.get(), &TrackedStream::liveChanged, this, &TreeNode::changed);
 		connect(stream.get(), &TrackedStream::newTool, this, &DataTreeNode::onStreamToolChanged);
 	}
 }
