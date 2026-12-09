@@ -103,10 +103,15 @@ private:
 
 			if (fabs(angle) > mData.getWidth() / 2.0)
 				return false;
-			if (d.length() < mData.getDepthStart())
+			// The lines start at the array face, which isn't an arc around the origin for all probes (CustusX#78)
+			if (d.length() < mData.getSectorLineStart(angle))
+			{
 				return false;
-			if (d.length() > mData.getDepthEnd())
+			}
+			if (d.length() > mData.getSectorLineEnd(angle))
+			{
 				return false;
+			}
 			return true;
 		}
 		else // tLINEAR
@@ -182,7 +187,8 @@ Transform3D ProbeSector::get_tMu() const
 	Transform3D Rx = createTransformRotateX(-M_PI / 2.0);
 	Transform3D Rz = createTransformRotateY(M_PI / 2.0);
 	Transform3D R = (Rx * Rz);
-	Transform3D T = createTransformTranslate(-mData.getOrigin_u());
+	// The sector origin, or the array center if the probe is calibrated relative to it (CustusX#78)
+	Transform3D T = createTransformTranslate(-mData.getCalibrationReference_u());
 
 	Transform3D tMu = R * T;
 	return tMu;
@@ -292,7 +298,7 @@ vtkPolyDataPtr ProbeSector::getOriginPolyData()
 	{ 1, 0, 2, 3 };
 	sides->InsertNextCell(4, cells);
 
-	Vector3D o_u = mData.getOrigin_u();
+	Vector3D o_u = mData.getCalibrationReference_u(); // The origin of t space (CustusX#78)
 	double length = (mData.getDepthStart() - mData.getDepthEnd())/15;
 	length = constrainValue(length, 2.0, 10.0);
 	Vector3D tip = o_u + Vector3D(0, -length, 0);
@@ -347,12 +353,16 @@ void ProbeSector::updateSector()
 
 	DoubleBoundingBox3D bb_u;
 
+	// The sector origin in the local space. The origin of t space, unless the probe is calibrated to the array
+	// center (CustusX#78)
+	Vector3D o = uMl.inv().coord(mData.getOrigin_u());
+
 	if (mData.getType() == ProbeDefinition::tLINEAR)
 	{
-		Vector3D cr = mData.getDepthStart() * e_y + mData.getWidth() / 2 * e_x;
-		Vector3D cl = mData.getDepthStart() * e_y - mData.getWidth() / 2 * e_x;
-		Vector3D pr = mData.getDepthEnd() * e_y + mData.getWidth() / 2 * e_x;
-		Vector3D pl = mData.getDepthEnd() * e_y - mData.getWidth() / 2 * e_x;
+		Vector3D cr = o + mData.getDepthStart() * e_y + mData.getWidth() / 2 * e_x;
+		Vector3D cl = o + mData.getDepthStart() * e_y - mData.getWidth() / 2 * e_x;
+		Vector3D pr = o + mData.getDepthEnd() * e_y + mData.getWidth() / 2 * e_x;
+		Vector3D pl = o + mData.getDepthEnd() * e_y - mData.getWidth() / 2 * e_x;
 
 		points->Allocate(4);
 		points->InsertNextPoint(uMl.coord(cl).begin());
@@ -374,7 +384,7 @@ void ProbeSector::updateSector()
 	}
 	else if (mData.getType() == ProbeDefinition::tSECTOR)
 	{
-		Vector3D c(0, 0, 0); // arc center point
+		Vector3D c = o; // arc center point
 		c += mData.getCenterOffset() * e_y;  // arc center point
 
 		int arcRes = 20;//Number of points in arc
@@ -392,7 +402,8 @@ void ProbeSector::updateSector()
 			Vector3D startTheta;
 			if (mData.getCenterOffset() == 0)
 			{
-				startTheta = c + (mData.getDepthStart()-mData.getCenterOffset()) * unitVector(theta);
+				// At the array face (CustusX#78): depthStart, unless the face isn't an arc around the origin
+				startTheta = c + mData.getSectorLineStart(theta - M_PI_2) * unitVector(theta);
 			}
 			else
 			{
@@ -412,7 +423,14 @@ void ProbeSector::updateSector()
 			{
 				offset = (mData.getDepthStart()-mData.getCenterOffset()) / sin(theta) - (mData.getDepthStart()-mData.getCenterOffset());
 			}
-			endTheta = c + (mData.getDepthEnd()-mData.getCenterOffset()+offset) * unitVector(theta);
+			if (mData.getCenterOffset() == 0)
+			{
+				endTheta = c + mData.getSectorLineEnd(theta - M_PI_2) * unitVector(theta);
+			}
+			else
+			{
+				endTheta = c + (mData.getDepthEnd()-mData.getCenterOffset()+offset) * unitVector(theta);
+			}
 			newTCoords->InsertNextTuple(texMl.coord(endTheta).begin());
 			points->InsertNextPoint(uMl.coord(endTheta).begin());
 		}

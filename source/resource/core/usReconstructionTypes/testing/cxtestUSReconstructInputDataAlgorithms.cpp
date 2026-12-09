@@ -120,6 +120,22 @@ TEST_CASE("USReconstructInputDataAlgorithm: flipProbeDefinitionLaterally mirrors
 	CHECK(flipped.getClipRect_p()[3] == Approx(49));
 }
 
+TEST_CASE("USReconstructInputDataAlgorithm: flipProbeDefinitionLaterally mirrors a received array center", "[usreconstruction][unit]")
+{
+	cx::ProbeDefinition probe(cx::ProbeDefinition::tSECTOR);
+	probe.setSize(QSize(101, 50));
+	probe.setOrigin_p(cx::Vector3D(30, 5, 0));
+	probe.setArrayCenter_p(cx::Vector3D(32, 20, 0));
+	cx::USReconstructInputData data;
+	data.mProbeDefinition.setData(probe);
+
+	cx::USReconstructInputDataAlgorithm::flipProbeDefinitionLaterally(&data);
+
+	cx::ProbeDefinition flipped = data.mProbeDefinition.mData;
+	REQUIRE(flipped.hasArrayCenter_p());
+	CHECK(flipped.getArrayCenter_p().isApprox(cx::Vector3D(68, 20, 0)));
+}
+
 } // namespace cxtest
 
 

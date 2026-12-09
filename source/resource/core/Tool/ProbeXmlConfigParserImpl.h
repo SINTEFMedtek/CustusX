@@ -46,6 +46,8 @@ protected:
 	QList<QDomNode> getConfigNodes(QString scanner, QString probe, QString rtsource, QString config="ALL"); ///< get a list of ALL confignodes for that scanner/probe/rtsource combo, or just the one you are looking for
 	QList<QDomNode> nodeListToListOfNodes(QDomNodeList list); ///< converts a QDomNodeList to a QList<QDomNode>
 	void addTextElement(QDomElement parent, QString element, QString text);
+	void readArrayGeometry(Configuration* config, QDomNode configNode);
+	void saveArrayGeometry(const Configuration& config, QDomElement configNode);
 
 	cx::XmlOptionFile mFile;
 };

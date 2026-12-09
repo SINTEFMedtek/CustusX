@@ -212,7 +212,7 @@ void ReconstructPreprocessor::cropInputData()
 	}
 
 	sector.setClipRect_p(clipRect_p);
-	sector.setOrigin_p(origin_p);
+	sector.moveOrigin_p(origin_p); // A received array center moves with it
 	sector.setSize(QSize(size[0], size[1]));
 	mFileData.mProbeDefinition.setData(sector);
 }

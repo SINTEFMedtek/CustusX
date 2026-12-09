@@ -404,7 +404,7 @@ cx_add_non_source_file("doc/org.custusx.filter.name.md")
 
 ## Qt Version Compatibility
 
-The oldest Qt in CustusX CI is 5.15 (Ubuntu 22.04). The Ubuntu 20.04 (Qt 5.12) jobs are disabled, not removed (CustusX#51), and may be enabled again, so keep the code compatible with Qt 5.12 for now. Several Qt APIs changed between these versions:
+The oldest Qt in CustusX CI is 5.12 (Ubuntu 20.04). The Ubuntu 20.04 jobs were disabled in CustusX#51 and are enabled again (CustusX#78), so keep the code compatible with Qt 5.12. On Ubuntu 20.04 CustusS is built without the ultrasound inference plugin and ONNX Runtime (`INFERENCE_COMPONENTS` in CustusS's `.gitlab/ci/build.yml`), as CUDA 13 doesn't support it. Several Qt APIs changed between these versions:
 
 | Avoid | Use instead | Reason |
 |-------|-------------|--------|

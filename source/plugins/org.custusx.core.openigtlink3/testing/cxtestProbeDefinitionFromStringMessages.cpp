@@ -170,4 +170,41 @@ TEST_CASE("ProbeDefinitionFromStringMessages require valid parameters", "[plugin
 		}
 }
 
+TEST_CASE("ProbeDefinitionFromStringMessages reads the optional ArrayCenter", "[plugins][org.custusx.core.openigtlink3][unit]")
+{
+	ProbeDefinitionFromStringMessagesTestPtr messages(new ProbeDefinitionFromStringMessagesTest);
+	messages->initWithValidParameters();
+	REQUIRE(messages->haveValidValues());
+	// Without it (older BK streamers, PLUS): computed from the origin and depthStart, and origin_p is unchanged
+	cx::ProbeDefinitionPtr definition = messages->createProbeDefintion("probe");
+	REQUIRE(definition);
+	CHECK_FALSE(definition->hasArrayCenter_p());
+	CHECK(cx::similar(definition->getOrigin_p(), cx::Vector3D(0, 0, 0)));
+	CHECK(cx::similar(definition->getArrayCenter_p(), cx::Vector3D(0, 20, 0)));
+
+	messages->parseValue(CX_KEY_ARRAY_CENTER, "3 4.5 0");
+	CHECK(messages->haveChanged());
+	definition = messages->createProbeDefintion("probe");
+	REQUIRE(definition);
+	CHECK(definition->hasArrayCenter_p());
+	CHECK(cx::similar(definition->getArrayCenter_p(), cx::Vector3D(3, 4.5, 0)));
+	CHECK(cx::similar(definition->getOrigin_p(), cx::Vector3D(0, 0, 0)));
+	CHECK(definition->getArrayRadius() == 0);
+
+	messages->parseValue(CX_KEY_ARRAY_RADIUS, "69.63");
+	CHECK(messages->haveChanged());
+	definition = messages->createProbeDefintion("probe");
+	REQUIRE(definition);
+	CHECK(definition->getArrayRadius() == Approx(69.63));
+
+	// An image without them (another streamer with the same device name) clears them
+	messages->parseValue(CX_KEY_ARRAY_CENTER, "");
+	messages->parseValue(CX_KEY_ARRAY_RADIUS, "0");
+	CHECK(messages->haveChanged());
+	definition = messages->createProbeDefintion("probe");
+	REQUIRE(definition);
+	CHECK_FALSE(definition->hasArrayCenter_p());
+	CHECK(definition->getArrayRadius() == 0);
+}
+
 }//cxtest

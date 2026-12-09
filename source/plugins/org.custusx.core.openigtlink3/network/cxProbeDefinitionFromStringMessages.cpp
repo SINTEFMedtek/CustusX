@@ -101,6 +101,24 @@ void ProbeDefinitionFromStringMessages::parseValue(QString name, QString value)
 			mSectorInfo->mOrigin = doubleVector;
 		}
 	}
+	else if (name == CX_KEY_ARRAY_CENTER)
+	{
+		// Empty when not received
+		std::vector<double> arrayCenter = value.trimmed().isEmpty() ? std::vector<double>() : doubleVector;
+		if(mSectorInfo->mArrayCenter != arrayCenter)
+		{
+			mSectorInfo->mHaveChanged  = true;
+			mSectorInfo->mArrayCenter = arrayCenter;
+		}
+	}
+	else if (name == CX_KEY_ARRAY_RADIUS)
+	{
+		if(mSectorInfo->mArrayRadius != doubleValue)
+		{
+			mSectorInfo->mHaveChanged  = true;
+			mSectorInfo->mArrayRadius = doubleValue;
+		}
+	}
 	else if (name == IGTLIO_KEY_ANGLES)
 	{
 		if(mSectorInfo->mAngles != doubleVector)
@@ -228,6 +246,11 @@ ProbeDefinitionPtr ProbeDefinitionFromStringMessages::createProbeDefintion(QStri
 	ProbeDefinitionPtr probeDefinition = this->initProbeDefinition();
 	probeDefinition->setUid(uid);
 	probeDefinition->setOrigin_p(origin_p);
+	probeDefinition->setArrayRadius(mSectorInfo->mArrayRadius);
+	if(mSectorInfo->mArrayCenter.size() == 3)
+	{
+		probeDefinition->setArrayCenter_p(Vector3D(mSectorInfo->mArrayCenter[0], mSectorInfo->mArrayCenter[1], mSectorInfo->mArrayCenter[2]));
+	}
 	probeDefinition->setSpacing(spacing);
 	probeDefinition->setClipRect_p(this->getBoundingBox());
 	probeDefinition->setSector(mSectorInfo->mDepths[0], mSectorInfo->mDepths[1], this->getWidth());

@@ -177,20 +177,21 @@ void CXVBcameraPath::updateManualToolPosition()
 
 Transform3D CXVBcameraPath::moveToolPositionToAirwayWall(Transform3D prMt)
 {
-	if( !(mRoutePositions.size() > 0 && mRoutePositions.size() == mRadius.size()) )
-		return prMt;
-
+	Transform3D retval = prMt;
 	ProbePtr USprobe = mManualTool->getProbe();
-	if(!USprobe)
-		return prMt;
+	if (USprobe && !mRoutePositions.empty() && mRoutePositions.size() == mRadius.size())
+	{
+		int index = (int) (mPositionPercentage * (mRoutePositions.size() - 1));
+		retval = moveProbeFaceToAirwayWall(prMt, mRadius[index], USprobe->getProbeDefinition());
+	}
+	return retval;
+}
 
-	ProbeDefinition probeDefinition = USprobe->getProbeDefinition();
-	int index = (int) (mPositionPercentage * (mRoutePositions.size() - 1));
-	double probeOffset = probeDefinition.getDepthStart();
-	int distanceToWall = mRadius[index] - probeOffset;
+Transform3D CXVBcameraPath::moveProbeFaceToAirwayWall(Transform3D prMt, double radius, const ProbeDefinition& probeDefinition)
+{
+	double distanceToWall = radius - probeDefinition.getArrayFaceOffset();
 	Transform3D tMw = Transform3D::Identity();
 	tMw.matrix().col(3).head(3) = Vector3D(0, 0, 1) * distanceToWall;
-
 	return prMt * tMw;
 }
 

@@ -49,8 +49,10 @@ ToolUsingNDI::ToolUsingNDI(NdiToolPtr ndiTool) :
 
 	if (getToolFileToolStructure()->mIsProbe)
 	{
-		mProbe = ProbeImpl::New(getToolFileToolStructure()->mInstrumentId,
+		ProbeImplPtr probe = ProbeImpl::New(getToolFileToolStructure()->mInstrumentId,
 								getToolFileToolStructure()->mInstrumentScannerId);
+		probe->setCalibrationReference(ProbeDefinition::calibrationReferenceFromString(getToolFileToolStructure()->mProbeCalibrationReference));
+		mProbe = probe;
 		connect(mProbe.get(), SIGNAL(sectorChanged()), this, SIGNAL(toolProbeSector()));
 	}
 }
@@ -86,11 +88,12 @@ QString ToolUsingNDI::getName() const
 
 double ToolUsingNDI::getTooltipOffset() const
 {
+	double retval = ToolImpl::getTooltipOffset();
 	if (this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
 	{
-		return this->getProbe()->getProbeDefinition().getDepthStart();
+		retval = this->getProbe()->getProbeDefinition().getArrayFaceOffset();
 	}
-	return ToolImpl::getTooltipOffset();
+	return retval;
 }
 
 void ToolUsingNDI::setTooltipOffset(double val)

@@ -35,6 +35,11 @@ ProbeXmlConfigParser::Configuration createConfigurationFromProbeDefinition(Probe
 	config.mOriginCol = data.getOrigin_p()[0];
 	config.mOriginRow = data.getOrigin_p()[1];
 
+	config.mHasArrayCenter = data.hasArrayCenter_p();
+	config.mArrayCenterCol = data.getArrayCenter_p()[0];
+	config.mArrayCenterRow = data.getArrayCenter_p()[1];
+	config.mArrayRadius = data.getArrayRadius();
+
 	config.mPixelWidth = data.getSpacing()[0];
 	config.mPixelHeight = data.getSpacing()[1];
 
@@ -93,6 +98,11 @@ ProbeDefinition createProbeDefinitionFromConfiguration(ProbeXmlConfigParser::Con
 	probeDefinition.setOrigin_p(Vector3D(config.mOriginCol, config.mOriginRow, 0));
 	probeDefinition.setClipRect_p(DoubleBoundingBox3D(config.mLeftEdge,config.mRightEdge,config.mTopEdge,config.mBottomEdge,0,0));
 	probeDefinition.setTemporalCalibration(config.mTemporalCalibration);
+	if (config.mHasArrayCenter)
+	{
+		probeDefinition.setArrayCenter_p(Vector3D(config.mArrayCenterCol, config.mArrayCenterRow, 0));
+	}
+	probeDefinition.setArrayRadius(config.mArrayRadius);
 
 	return probeDefinition;
 }

@@ -21,6 +21,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXPROBEIMPL_H_
 
 #include "cxResourceExport.h"
+#include <set>
 #include <memory>
 
 #include "cxProbe.h"
@@ -65,6 +66,11 @@ public:
 	virtual void setTemporalCalibration(double val);
 	virtual void setSoundSpeedCompensationFactor(double val);
 	virtual void setProbeDefinition(ProbeDefinition probeDefinition);
+	virtual void setRecordedProbeDefinition(ProbeDefinition probeDefinition);
+	/** The point the probe calibration is relative to, from the tool file (<calibration><probe_reference>).
+	 *  Applied to all the probe definitions of this probe, also those received later (CustusX#78) */
+	void setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE reference);
+	ProbeDefinition::CALIBRATION_REFERENCE getCalibrationReference() const;
 	virtual void setRTSource(VideoSourcePtr source);
 	virtual void removeRTSource(VideoSourcePtr source);
 
@@ -81,6 +87,7 @@ private:
 	ProbeImpl(QString instrumentUid, QString scannerUid);
 	void initProbeXmlConfigParser(ProbeXmlConfigParserPtr xml);
 	void initConfigId();
+	void warnIfArrayCenterIsComputed(const ProbeDefinition& probeDefinition); ///< Once: a start depth moves a computed array center
 	ProbeXmlConfigParser::Configuration getConfiguration(QString uid) const;
 	QString getInstrumentId() const;
 	QString getInstrumentScannerId() const;
@@ -103,6 +110,9 @@ private:
 	double mSoundSpeedCompensationFactor;
 	bool mOverrideTemporalCalibration;
 	double mTemporalCalibration;
+	ProbeDefinition::CALIBRATION_REFERENCE mCalibrationReference;
+	bool mWarnedArrayCenterIsComputed;
+	std::set<QString> mRecordedUids; ///< Streams with a recorded probe definition, which keep its calibration reference
 
 	ProbeXmlConfigParserPtr mXml; ///< the xml parser for the ultrasoundImageConfigs.xml
 	QString mConfigurationId; ///< The probe sector configuration matching the config id in ultrasoundImageConfigs.xml

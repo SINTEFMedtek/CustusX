@@ -46,8 +46,10 @@ ToolUsingIGSTK::ToolUsingIGSTK(IgstkToolPtr igstkTool) :
 
 	if (getToolFileToolStructure()->mIsProbe)
 	{
-		mProbe = ProbeImpl::New(getToolFileToolStructure()->mInstrumentId,
+		ProbeImplPtr probe = ProbeImpl::New(getToolFileToolStructure()->mInstrumentId,
 						getToolFileToolStructure()->mInstrumentScannerId);
+		probe->setCalibrationReference(ProbeDefinition::calibrationReferenceFromString(getToolFileToolStructure()->mProbeCalibrationReference));
+		mProbe = probe;
 		connect(mProbe.get(), SIGNAL(sectorChanged()), this, SIGNAL(toolProbeSector()));
 	}
 }
@@ -83,9 +85,12 @@ QString ToolUsingIGSTK::getName() const
 
 double ToolUsingIGSTK::getTooltipOffset() const
 {
-	if(this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
-		return this->getProbe()->getProbeDefinition().getDepthStart();
-	return ToolImpl::getTooltipOffset();
+	double retval = ToolImpl::getTooltipOffset();
+	if (this->getProbe() && !this->hasType(Tool::TOOL_SCOPE))
+	{
+		retval = this->getProbe()->getProbeDefinition().getArrayFaceOffset();
+	}
+	return retval;
 }
 
 void ToolUsingIGSTK::setTooltipOffset(double val)

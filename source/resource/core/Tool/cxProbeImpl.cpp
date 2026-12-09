@@ -175,9 +175,63 @@ void ProbeImpl::setProbeDefinition(ProbeDefinition probeDefinition)
 {
 	if (probeDefinition.getUid().isEmpty())
 		probeDefinition.setUid(mActiveUid);
+	// A recorded stream keeps the calibration reference of the recording, also when its definition is changed
+	// later (resampled, or in the probe config widget)
+	if (!mRecordedUids.count(probeDefinition.getUid()) || !mProbeDefinition.count(probeDefinition.getUid()))
+	{
+		probeDefinition.setCalibrationReference(mCalibrationReference);
+		this->warnIfArrayCenterIsComputed(probeDefinition);
+	}
+	else
+	{
+		probeDefinition.setCalibrationReference(mProbeDefinition[probeDefinition.getUid()].getCalibrationReference());
+	}
 
 	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;
 	emit sectorChanged();
+}
+
+void ProbeImpl::warnIfArrayCenterIsComputed(const ProbeDefinition& probeDefinition)
+{
+	bool computed = probeDefinition.getCalibrationReference() == ProbeDefinition::crARRAY_CENTER
+			&& probeDefinition.getType() != ProbeDefinition::tNONE && !probeDefinition.hasArrayCenter_p();
+	if (computed && !mWarnedArrayCenterIsComputed)
+	{
+		reportWarning(QString("Probe %1 is calibrated to the array center, but neither the scanner nor the probe "
+							  "configuration gives it. It is computed from the start of the sector, so a start depth set on the scanner "
+							  "moves the image and the tool tip along the probe.").arg(mInstrumentUid));
+		mWarnedArrayCenterIsComputed = true;
+	}
+}
+
+void ProbeImpl::setRecordedProbeDefinition(ProbeDefinition probeDefinition)
+{
+	if (probeDefinition.getUid().isEmpty())
+	{
+		probeDefinition.setUid(mActiveUid);
+	}
+	// Not this probe's calibration reference: the one the recording was made with
+	mRecordedUids.insert(probeDefinition.getUid());
+	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;
+	emit sectorChanged();
+}
+
+void ProbeImpl::setCalibrationReference(ProbeDefinition::CALIBRATION_REFERENCE reference)
+{
+	mCalibrationReference = reference;
+	for (std::map<QString, ProbeDefinition>::iterator iter=mProbeDefinition.begin(); iter!=mProbeDefinition.end(); ++iter)
+	{
+		if (!mRecordedUids.count(iter->first))
+		{
+			iter->second.setCalibrationReference(mCalibrationReference);
+		}
+	}
+	emit sectorChanged();
+}
+
+ProbeDefinition::CALIBRATION_REFERENCE ProbeImpl::getCalibrationReference() const
+{
+	return mCalibrationReference;
 }
 
 void ProbeImpl::setRTSource(VideoSourcePtr source)
@@ -298,7 +352,9 @@ ProbeImpl::ProbeImpl(QString instrumentUid, QString scannerUid) :
 		mScannerUid(scannerUid),
 		mSoundSpeedCompensationFactor(1.0),
 		mOverrideTemporalCalibration(false),
-		mTemporalCalibration(0.0)
+		mTemporalCalibration(0.0),
+		mCalibrationReference(ProbeDefinition::crSECTOR_ORIGIN),
+		mWarnedArrayCenterIsComputed(false)
 {
 	ProbeDefinition probeDefinition;
 	mProbeDefinition[probeDefinition.getUid()] = probeDefinition;

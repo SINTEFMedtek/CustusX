@@ -191,7 +191,7 @@ void USAcquisitionVideoPlayback::usDataLoadFinishedSlot()
 	{
 		ProbePtr probe = tool->getProbe();
 		if (probe && probe->isValid())
-			probe->setProbeDefinition(mCurrentData.mProbeDefinition.mData);
+			probe->setRecordedProbeDefinition(mCurrentData.mProbeDefinition.mData);// Keeps the recorded calibration reference
 	}
 
 	// create a vector to allow for quick search
