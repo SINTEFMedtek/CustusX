@@ -26,11 +26,15 @@ set(PLUGIN_SRCS
     gui/cxExportDataTypeWidget.cpp
     gui/cxImportDataTypeWidget.h
     gui/cxImportDataTypeWidget.cpp
+    gui/cxImportPreview.h
+    gui/cxImportPreview.cpp
 
     dicom/cxDicomConverter.h
     dicom/cxDicomConverter.cpp
     dicom/cxDicomImageReader.h
     dicom/cxDicomImageReader.cpp
+    dicom/cxImportSeriesSelection.h
+    dicom/cxImportSeriesSelection.cpp
 
     filereaderwriters/cxMetaImageReader.h
     filereaderwriters/cxMetaImageReader.cpp
@@ -57,6 +61,7 @@ set(PLUGIN_MOC_SRCS
     gui/cxExportWidget.h
     gui/cxExportDataTypeWidget.h
     gui/cxImportWidget.h
+    gui/cxImportPreview.h
     gui/cxImportDataTypeWidget.h
 )
 

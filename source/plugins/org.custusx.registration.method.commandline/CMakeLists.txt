@@ -12,6 +12,8 @@ set(PLUGIN_SRCS
     logic/cxElastixExecuter.cpp
     logic/cxElastixParameters.h
     logic/cxElastixParameters.cpp
+    logic/cxLungAlignment.h
+    logic/cxLungAlignment.cpp
     gui/cxElastixWidget.h
     gui/cxElastixWidget.cpp
     gui/cxElastixSyntaxHighlighter.h

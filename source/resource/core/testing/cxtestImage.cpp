@@ -354,4 +354,11 @@ TEST_CASE("Data: guessOrganType", "[unit][resource][core]")
 	}
 }
 
+TEST_CASE("Image: a new image has an empty image type and no DICOM details", "[unit][resource][core]")
+{
+	cx::ImagePtr image(new cx::Image("uid", vtkImageDataPtr()));
+	CHECK(image->getImageType() == cx::istEMPTY);
+	CHECK(image->getDicomImageInfo().isEmpty());
+}
+
 } // namespace cxtest

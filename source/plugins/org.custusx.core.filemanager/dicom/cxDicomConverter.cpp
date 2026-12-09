@@ -34,7 +34,19 @@ typedef vtkSmartPointer<vtkImageAppend> vtkImageAppendPtr;
 namespace cx
 {
 
-DicomConverter::DicomConverter()
+namespace
+{
+QString noImagesReason()
+{
+	return "no readable images";
+}
+}
+
+
+DicomConverter::DicomConverter() :
+	mDatabase(NULL),
+	mSkippedSeriesCount(0),
+	mLocalizerCount(0)
 {
 }
 
@@ -45,6 +57,30 @@ DicomConverter::~DicomConverter()
 void DicomConverter::setDicomDatabase(ctkDICOMDatabase* database)
 {
 	mDatabase = database;
+}
+
+void DicomConverter::setFileCallback(std::function<void()> callback)
+{
+	mFileCallback = callback;
+}
+
+int DicomConverter::getSkippedSeriesCount() const
+{
+	return mSkippedSeriesCount;
+}
+
+DicomConverter::SummaryLevel DicomConverter::getSummaryLevel(bool imported, QString failureReason, bool hasWarnings)
+{
+	SummaryLevel retval = slWARNING;
+	if (imported && !hasWarnings)
+	{
+		retval = slNONE;
+	}
+	else if (!imported && !hasWarnings && (failureReason == noImagesReason()))
+	{
+		retval = slSKIPPED;
+	}
+	return retval;
 }
 
 QString DicomConverter::generateUid(DicomImageReaderPtr reader)
@@ -96,19 +132,24 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	DicomImageReaderPtr reader = DicomImageReader::createFromFile(filename);
 	if (!reader)
 	{
-		reportWarning(QString("File not found: %1").arg(filename));
+		this->countIssue(mWarningCounts, "file could not be read");
 		return ImagePtr();
+	}
+
+	if (mSeriesLabel.isEmpty())
+	{
+		mSeriesLabel = QString("DICOM series %1 \"%2\"").arg(this->getSeriesNumber(reader)).arg(this->generateName(reader));
 	}
 
 	if(ignoreLocalizerImages && reader->isLocalizerImage())
 	{
-		reportWarning(QString("Localizer image removed from series: %1").arg(filename));
+		++mLocalizerCount;
 		return ImagePtr();
 	}
 
 	if (reader->getNumberOfFrames()==0)
 	{
-		reportWarning(QString("Found no images in %1, skipping.").arg(filename));
+		this->countIssue(mNoteCounts, "no image frames, file skipped");
 		return ImagePtr();
 	}
 
@@ -116,11 +157,13 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	QString name = this->generateName(reader);
 	cx::ImagePtr image = cx::Image::create(uid, name);
 	image->setDicomSeriesNumber(this->getSeriesNumber(reader));
+	image->setDicomFrameOfReferenceUid(reader->getFrameOfReferenceUid());
 
 	vtkImageDataPtr imageData = reader->createVtkImageData();
 	if (!imageData)
 	{
-		reportWarning(QString("Failed to create image for %1.").arg(filename));
+		this->countIssues(mWarningCounts, reader->getWarnings());
+		this->countIssues(mNoteCounts, reader->getNotes());
 		return ImagePtr();
 	}
 	image->setVtkImageData(imageData);
@@ -128,7 +171,9 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	QString modalityString = reader->item()->GetElementAsString(DCM_Modality);
 	image->setModality(convertToModality(modalityString));
 
-	image->setImageType(istEMPTY);//Setting image subtype to empty for now. DCM_ImageType (value 3, and 4) may possibly be used. Also series name often got this kind of information.
+	DicomImageInfo info = reader->getDicomImageInfo();
+	image->setDicomImageInfo(info);
+	image->setImageType(DicomConverter::getImageSubtype(image->getModality(), info));
 
 	DicomImageReader::WindowLevel windowLevel = reader->getWindowLevel();
 	image->setInitialWindowLevel(windowLevel.width, windowLevel.center);
@@ -136,8 +181,97 @@ ImagePtr DicomConverter::createCxImageFromDicomFile(QString filename, bool ignor
 	Transform3D M = reader->getImageTransformPatient();
 	image->get_rMd_History()->setRegistration(M);
 
-//	reportDebug(QString("Image created from %1").arg(filename));
+	this->countIssues(mWarningCounts, reader->getWarnings());
+	this->countIssues(mNoteCounts, reader->getNotes());
 	return image;
+}
+
+IMAGE_SUBTYPE DicomConverter::getImageSubtype(IMAGE_MODALITY modality, DicomImageInfo info)
+{
+	IMAGE_SUBTYPE retval = istEMPTY;
+	if (modality == imPET)
+	{
+		retval = istPET;
+	}
+	else if (modality == imMR)
+	{
+		retval = info.guessMRSubtype();
+	}
+	return retval;
+}
+
+void DicomConverter::countIssue(std::map<QString, int>& counts, QString issue)
+{
+	counts[issue] += 1;
+}
+
+void DicomConverter::countIssues(std::map<QString, int>& counts, QStringList issues)
+{
+	for (const QString& issue : issues)
+	{
+		this->countIssue(counts, issue);
+	}
+}
+
+QString DicomConverter::formatIssues(const std::map<QString, int>& counts)
+{
+	QStringList parts;
+	for (std::map<QString, int>::const_iterator iter = counts.begin(); iter != counts.end(); ++iter)
+	{
+		parts << QString("%1 (%2 files)").arg(iter->first).arg(iter->second);
+	}
+	return parts.join(", ");
+}
+
+QString DicomConverter::formatSeriesSummary(QString label, bool imported, QString failureReason, int localizerCount,
+											std::map<QString, int> warningCounts, std::map<QString, int> noteCounts)
+{
+	QStringList parts;
+	if (!imported)
+	{
+		parts << QString("not imported: %1").arg(failureReason);
+	}
+	if (localizerCount > 0)
+	{
+		parts << QString("%1 localizer images ignored").arg(localizerCount);
+	}
+	if (!warningCounts.empty())
+	{
+		parts << formatIssues(warningCounts);
+	}
+	if (!noteCounts.empty())
+	{
+		parts << formatIssues(noteCounts);
+	}
+	QString retval = label;
+	if (!parts.empty())
+	{
+		retval += ": " + parts.join("; ");
+	}
+	return retval;
+}
+
+void DicomConverter::reportSeriesSummary(bool imported)
+{
+	QString label = mSeriesLabel.isEmpty() ? QString("DICOM series") : mSeriesLabel;
+	SummaryLevel level = getSummaryLevel(imported, mFailureReason, !mWarningCounts.empty());
+	if (level == slWARNING)
+	{
+		reportWarning(formatSeriesSummary(label, imported, mFailureReason, mLocalizerCount, mWarningCounts, mNoteCounts));
+	}
+	else if (level == slSKIPPED)
+	{
+		++mSkippedSeriesCount;
+	}
+}
+
+void DicomConverter::resetSeriesSummary()
+{
+	mSeriesLabel = "";
+	mFailureReason = "";
+	mLocalizerCount = 0;
+	mWarningCounts.clear();
+	mNoteCounts.clear();
 }
 
 std::vector<ImagePtr> DicomConverter::createImages(QStringList files)
@@ -149,6 +283,10 @@ std::vector<ImagePtr> DicomConverter::createImages(QStringList files)
 		ImagePtr image = this->createCxImageFromDicomFile(files[i], ignoreSpesialImages);
 		if (image)
 			retval.push_back(image);
+		if (mFileCallback)
+		{
+			mFileCallback();
+		}
 	}
 	return retval;
 }
@@ -166,7 +304,7 @@ std::map<double, ImagePtr> DicomConverter::sortImagesAlongDirection(std::vector<
 	return sorted;
 }
 
-bool DicomConverter::slicesFormRegularGrid(std::map<double, ImagePtr> sorted, Vector3D e_sort) const
+bool DicomConverter::slicesFormRegularGrid(std::map<double, ImagePtr> sorted, Vector3D e_sort)
 {
 	std::vector<Vector3D> positions;
 	std::vector<double> distances;
@@ -188,7 +326,7 @@ bool DicomConverter::slicesFormRegularGrid(std::map<double, ImagePtr> sorted, Ve
 			double sliceGantryTiltTolerance = 0.01;
 			if (!similar(tilt.length(), 0.0, sliceGantryTiltTolerance))
 			{
-				reportError(QString("Dicom convert: found gantry tilt: %1, cannot create image.").arg(tilt.length()));
+				mFailureReason = QString("gantry tilt %1").arg(tilt.length());
 				return false;
 			}
 		}
@@ -200,7 +338,7 @@ bool DicomConverter::slicesFormRegularGrid(std::map<double, ImagePtr> sorted, Ve
 			double sliceSpacingTolerance = 0.01;
 			if (!similar(d0, d1, sliceSpacingTolerance))
 			{
-				reportError(QString("Dicom convert: found uneven slice spacing: %1 != %2, cannot create image.").arg(d0).arg(d1));
+				mFailureReason = QString("uneven slice spacing, %1 mm and %2 mm").arg(d0).arg(d1);
 				return false;
 			}
 		}
@@ -269,26 +407,30 @@ ImagePtr DicomConverter::mergeSlices(std::map<double, ImagePtr> sorted) const
 
 ImagePtr DicomConverter::convertToImage(QString series)
 {
+	this->resetSeriesSummary();
 	QStringList files = mDatabase->filesForSeries(series);
-
 	std::vector<ImagePtr> images = this->createImages(files);
 
+	ImagePtr retval;
 	if (images.empty())
-		return ImagePtr();
-
-	if (images.size()==1)
 	{
-		return images.front();
+		mFailureReason = noImagesReason();
+	}
+	else if (images.size()==1)
+	{
+		retval = images.front();
+	}
+	else
+	{
+		Vector3D e_sort = images.front()->get_rMd().vector(Vector3D(0,0,1));
+		std::map<double, ImagePtr> sorted = this->sortImagesAlongDirection(images, e_sort);
+		if (this->slicesFormRegularGrid(sorted, e_sort))
+		{
+			retval = this->mergeSlices(sorted);
+		}
 	}
 
-	Vector3D e_sort = images.front()->get_rMd().vector(Vector3D(0,0,1));
-
-	std::map<double, ImagePtr> sorted = this->sortImagesAlongDirection(images, e_sort);
-
-	if (!this->slicesFormRegularGrid(sorted, e_sort))
-		return ImagePtr();
-
-	ImagePtr retval = this->mergeSlices(sorted);
+	this->reportSeriesSummary(retval != ImagePtr());
 	return retval;
 }
 

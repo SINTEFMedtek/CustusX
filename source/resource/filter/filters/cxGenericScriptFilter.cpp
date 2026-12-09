@@ -10,6 +10,8 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 =========================================================================*/
 
 #include "cxGenericScriptFilter.h"
+
+#include <algorithm>
 #include <memory>
 #include <QTimer>
 #include <QFileInfo>
@@ -239,8 +241,27 @@ void GenericScriptFilter::flushLineBuffer()
 
 void GenericScriptFilter::reportLine(const QString& line)
 {
-	CX_LOG_CHANNEL_INFO(mOutputChannelName) << line;
+	if (mScriptOutputAsDebug)
+	{
+		CX_LOG_CHANNEL_DEBUG(mOutputChannelName) << line;
+	}
+	else
+	{
+		CX_LOG_CHANNEL_INFO(mOutputChannelName) << line;
+	}
 	emit scriptOutput(line);
+}
+
+void GenericScriptFilter::setScriptOutputAsDebug(bool debug)
+{
+	mScriptOutputAsDebug = debug;
+}
+
+QString GenericScriptFilter::getLastLines(QString text, int count)
+{
+	QStringList lines = text.split('\n');
+	lines.removeAll(QString());
+	return lines.mid(std::max(0, lines.size() - count)).join("\n");
 }
 
 void GenericScriptFilter::processReadyReadError()
@@ -250,7 +271,17 @@ void GenericScriptFilter::processReadyReadError()
 		return;
 
 	QProcess* process = commandLine->getProcess();
-	CX_LOG_CHANNEL_ERROR(mOutputChannelName) << QString(process->readAllStandardError());
+	QString errorOutput = QString(process->readAllStandardError());
+	int keep = 4000;
+	mErrorOutput = (mErrorOutput + errorOutput).right(keep);
+	if (mScriptOutputAsDebug)
+	{
+		CX_LOG_CHANNEL_DEBUG(mOutputChannelName) << errorOutput;
+	}
+	else
+	{
+		CX_LOG_CHANNEL_ERROR(mOutputChannelName) << errorOutput;
+	}
 }
 
 QString GenericScriptFilter::getName() const
@@ -793,6 +824,7 @@ bool GenericScriptFilter::execute()
 
 	// A fresh run: any stop requested against a previous run no longer applies.
 	mStopRequested.storeRelease(0);
+	mErrorOutput.clear();
 
 	// Parse .ini file, create command string to run. Done before createProcess(),
 	// as creating a missing virtual environment runs (and deletes) its own process.
@@ -834,10 +866,12 @@ bool GenericScriptFilter::execute()
 		// exceeding the memory limit, see _process_utils.py) otherwise
 		// passes through silently, with no output files for
 		// readGeneratedSegmentationFiles() to find.
+		QString lastErrors = mScriptOutputAsDebug ? getLastLines(mErrorOutput, 10) : QString();
 		reportError(QString("Script exited with an error (code %1) - see the log for the script's own output. "
 		                     "This can happen if it was killed for exceeding the memory limit; try Fast mode, "
-		                     "raising the memory limit in advanced options, or closing other applications.")
-		            .arg(commandLine->getProcess()->exitCode()));
+		                     "raising the memory limit in advanced options, or closing other applications.%2")
+		            .arg(commandLine->getProcess()->exitCode())
+		            .arg(lastErrors.isEmpty() ? QString() : "\nThe end of the script's error output:\n" + lastErrors));
 		retval = false;
 	}
 	retval = retval & deleteProcess();

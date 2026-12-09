@@ -13,12 +13,15 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "org_custusx_core_filemanager_Export.h"
 #include <memory>
+#include <QStringList>
+#include <QVector>
 
 #include "ctkDICOMDatabase.h"
 #include "cxTypeConversions.h"
 #include "cxTime.h"
 #include "vtkImageData.h"
 #include "cxRegistrationTransform.h"
+#include "cxDicomImageInfo.h"
 #include <vtkImageAppend.h>
 
 
@@ -60,26 +63,34 @@ public:
 	int getNumberOfFrames() const;
 	QString getPatientName() const;
 	bool isLocalizerImage() const;
+	QString getFrameOfReferenceUid() const;
+	DicomImageInfo getDicomImageInfo() const; ///< Fields that don't identify the patient
+	QStringList getWarnings() const; ///< problems that may give a wrong image
+	QStringList getNotes() const; ///< harmless problems, like a missing window level
+	static double distanceBetweenFrames(const QVector<double>& xPos, const QVector<double>& yPos, const QVector<double>& zPos, int frameIndex);
 
 private:
 	DcmFileFormat mFileFormat;
 	DcmDataset *mDataset;
 	QString mFilename;
+	mutable QStringList mWarnings;
+	mutable QStringList mNotes;
 
 	DicomImageReader();
 	bool loadFile(QString filename);
 	Eigen::Array3d getSpacing() const;
 	Eigen::Array3i getDim(const DicomImage& dicomImage) const;
-	void error(QString message) const;
+	void addWarning(QString issue) const;
+	void addNote(QString issue) const;
 	double getDouble(const DcmTagKey& tag, const unsigned long pos=0, const OFBool searchIntoSub = OFFalse) const;
-//	double getDouble(DcmObject *dcmObject, const DcmTagKey &tag, const unsigned long pos, const bool searchIntoSub) const;
+	QString getOptionalString(const DcmTagKey& tag) const; ///< All values, separated by backslashes. Empty if missing, without a warning
+	double getOptionalDouble(const DcmTagKey& tag) const; ///< 0 if missing, without a warning
 	QString formatPatientName(QString rawName) const;
 
 	ctkDICOMItemPtr wrapInCTK(DcmItem* item) const;
 	double getSliceSpacing() const;
 	QVector<double> getPositions(int cIndex) const;
 	bool isMultiFrameImage() const;
-	double calculateMultiFrameSpacing(int frameIndex) const;
 };
 
 

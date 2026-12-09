@@ -18,6 +18,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "vesselReg/SeansVesselReg.hxx"
 #include "cxRegistrationTransform.h"
 #include "cxTypeConversions.h"
+#include "cxElastixManager.h"
 #include <QFileInfo>
 #include <QDir>
 #include "cxXmlOptionItem.h"
@@ -169,3 +170,15 @@ TEST_CASE("ElastiX should register kaisa to a translated+resampled version of sa
 } // namespace cxtest
 
 
+
+TEST_CASE("ElastixManager: a volume is below another through its parents, also with a parent cycle", "[unit][org.custusx.registration.method.commandline]")
+{
+	std::map<QString, QString> parents = {{"ct", ""}, {"crop", "ct"}, {"pet", "crop"}, {"other", "frame_1"}, {"a", "b"}, {"b", "a"}};
+	CHECK(cx::ElastixManager::isDescendant(parents, "pet", "ct"));
+	CHECK(cx::ElastixManager::isDescendant(parents, "ct", "ct"));
+	CHECK_FALSE(cx::ElastixManager::isDescendant(parents, "ct", "pet"));
+	CHECK_FALSE(cx::ElastixManager::isDescendant(parents, "other", "ct"));
+	CHECK_FALSE(cx::ElastixManager::isDescendant(parents, "pet", ""));
+	CHECK_FALSE(cx::ElastixManager::isDescendant(parents, "a", "ct"));
+	CHECK(cx::ElastixManager::isDescendant(parents, "a", "b"));
+}

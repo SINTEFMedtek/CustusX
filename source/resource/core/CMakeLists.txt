@@ -119,6 +119,7 @@ cx_add_class_qt_moc(cxResource_SOURCE
   settings/cxWorkflowState
 
   algorithms/cxTimedAlgorithm.h
+  algorithms/cxBackgroundTasks.h
   algorithms/cxThreadedTimedAlgorithm.h
   algorithms/cxCompositeTimedAlgorithm.h
 
@@ -165,6 +166,7 @@ cx_add_class(cxResource_SOURCE
   Data/cxGPUImageBuffer
   Data/cxImageDefaultTFGenerator
   Data/cxImageParameters
+  Data/cxDicomImageInfo
   Data/cxFrameForest
   Data/cxDataFactory
   Data/cxErrorObserver
@@ -231,6 +233,7 @@ cx_add_class(cxResource_SOURCE
   algorithms/cxImageAlgorithms
   algorithms/cxMeshParts
   algorithms/cxTimedAlgorithm
+  algorithms/cxBackgroundTasks
   algorithms/cxThreadedTimedAlgorithm
   algorithms/cxCompositeTimedAlgorithm
 

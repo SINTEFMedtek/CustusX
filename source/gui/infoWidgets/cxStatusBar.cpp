@@ -16,6 +16,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <QHBoxLayout>
 #include <QAction>
 #include <QToolButton>
+#include <QProgressBar>
 #include <QPixmap>
 #include <QMetaObject>
 
@@ -36,6 +37,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxMessageListener.h"
 #include "cxVLCRecorder.h"
 #include "cxSettings.h"
+#include "cxBackgroundTasks.h"
 
 
 namespace cx
@@ -45,6 +47,8 @@ StatusBar::StatusBar(TrackingServicePtr trackingService, ViewServicePtr viewServ
 	mGrabbingInfoLabel(new QLabel(this)),
 	mRecordFullscreenLabel(new QLabel(this)),
 	mTpsLabel(new QLabel(this)),
+	mBackgroundLabel(new QLabel(this)),
+	mBackgroundProgress(new QProgressBar(this)),
 	mTrackingService(trackingService)
 {
 	mMessageListener = MessageListener::create();
@@ -68,6 +72,27 @@ StatusBar::StatusBar(TrackingServicePtr trackingService, ViewServicePtr viewServ
 	fixFlickeringBar();
 //	this->addPermanentWidget(mMessageLevelLabel);
 	this->addPermanentWidget(mRenderingFpsLabel);
+
+	mBackgroundProgress->setRange(0, 0);
+	mBackgroundProgress->setTextVisible(false);
+	mBackgroundProgress->setMaximumWidth(60);
+	mBackgroundProgress->setMaximumHeight(12);
+	this->addPermanentWidget(mBackgroundLabel);
+	this->addPermanentWidget(mBackgroundProgress);
+	connect(BackgroundTasks::getInstance(), &BackgroundTasks::changed, this, &StatusBar::updateBackgroundTasks);
+	this->updateBackgroundTasks();
+}
+
+void StatusBar::updateBackgroundTasks()
+{
+	QStringList names = BackgroundTasks::getInstance()->getNames();
+	QString text = BackgroundTasks::summarize(names);
+	QString tooltip = names.isEmpty() ? QString() : "Running in the background:\n" + names.join("\n");
+	mBackgroundLabel->setText(text);
+	mBackgroundLabel->setToolTip(tooltip);
+	mBackgroundProgress->setToolTip(tooltip);
+	mBackgroundLabel->setVisible(!names.isEmpty());
+	mBackgroundProgress->setVisible(!names.isEmpty());
 }
 
 StatusBar::~StatusBar()

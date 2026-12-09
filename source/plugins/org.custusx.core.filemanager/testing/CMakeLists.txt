@@ -9,6 +9,7 @@ if(BUILD_TESTING)
         cxtestTestToolMesh.cpp
         cxtestDataReaderWriter.cpp
         cxtestImportWidget.cpp
+        cxtestImportSeriesSelection.cpp
         )
 
     qt5_wrap_cpp(CX_TEST_CATCH_org_custusx_core_filemanager_MOC_SOURCE_FILES ${CX_TEST_CATCH_org_custusx_core_filemanager_MOC_SOURCE_FILES})
@@ -25,6 +26,7 @@ if(BUILD_TESTING)
         PRIVATE
         cxtestUtilities
         cxtestResource
+        cxtest_org_custusx_core_patientmodel
         org_custusx_core_filemanager
         cxResource
         cxLogicManager

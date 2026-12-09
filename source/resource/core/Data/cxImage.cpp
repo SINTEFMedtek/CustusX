@@ -109,6 +109,7 @@ Image::Image(const QString& uid, const vtkImageDataPtr& data, const QString& nam
 {
 	mInitialWindowWidth = -1;
 	mInitialWindowLevel = -1;
+	mImageType = istEMPTY;
 
 	mInterpolationType = VTK_LINEAR_INTERPOLATION;
 	mUseCropping = false;
@@ -133,6 +134,7 @@ ImagePtr Image::copy()
 
 	retval->mUnsigned = mUnsigned;
 	retval->mImageType = mImageType;
+	retval->mDicomImageInfo = mDicomImageInfo;
 	retval->mOrganType = mOrganType;
 	retval->mMaxRGBIntensity = mMaxRGBIntensity;
 	retval->mInterpolationType = mInterpolationType;
@@ -511,6 +513,26 @@ QString Image::getDicomSeriesNumber()
 	return mDicomSeriesNumber;
 }
 
+void Image::setDicomFrameOfReferenceUid(QString uid)
+{
+	mDicomFrameOfReferenceUid = uid;
+}
+
+void Image::setDicomImageInfo(DicomImageInfo info)
+{
+	mDicomImageInfo = info;
+}
+
+DicomImageInfo Image::getDicomImageInfo() const
+{
+	return mDicomImageInfo;
+}
+
+QString Image::getDicomFrameOfReferenceUid() const
+{
+	return mDicomFrameOfReferenceUid;
+}
+
 void Image::addXml(QDomNode& dataNode)
 {
 	Data::addXml(dataNode);
@@ -557,6 +579,10 @@ void Image::addXml(QDomNode& dataNode)
 	QDomElement imageTypeNode = doc.createElement("imageType");
 	imageTypeNode.appendChild(doc.createTextNode(enum2string(mImageType)));
 	imageNode.appendChild(imageTypeNode);
+	if (!mDicomImageInfo.isEmpty())
+	{
+		mDicomImageInfo.addXml(imageNode);
+	}
 
 	QDomElement interpolationNode = doc.createElement("vtk_interpolation");
 	interpolationNode.setAttribute("type", mInterpolationType);
@@ -648,6 +674,7 @@ void Image::parseXml(QDomNode& dataNode)
 
 	mModality = convertToModality(dataNode.namedItem("modality").toElement().text());
 	mImageType = convertToImageSubType(dataNode.namedItem("imageType").toElement().text());
+	mDicomImageInfo.parseXml(dataNode);
 
 	QDomElement interpoationNode = dataNode.namedItem("vtk_interpolation").toElement();
 	if (!interpoationNode.isNull())

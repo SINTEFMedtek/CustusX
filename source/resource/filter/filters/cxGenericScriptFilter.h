@@ -65,6 +65,8 @@ class cxResourceFilter_EXPORT GenericScriptFilter : public FilterImpl
 {
 	Q_OBJECT
 public:
+	void setScriptOutputAsDebug(bool debug); ///< Log the script's output at debug level, and the end of its error output if it fails
+	static QString getLastLines(QString text, int count);
 	GenericScriptFilter(VisServicesPtr services);
 	virtual ~GenericScriptFilter();
 
@@ -167,6 +169,8 @@ protected:
 
 	vtkImageDataPtr mRawResult;
 	QString mOutputChannelName;
+	bool mScriptOutputAsDebug = false;
+	QString mErrorOutput; ///< The end of the script's error output
 	// mCommandLine is created, used and reset on the worker thread running
 	// execute(): createProcess(), deleteProcess(), and the process slots, which
 	// use direct connections for this reason. The main thread never holds a
