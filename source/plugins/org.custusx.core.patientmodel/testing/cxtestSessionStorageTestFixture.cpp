@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 #include "cxDataLocations.h"
 #include "cxLogicManager.h"
+#include "cxProfile.h"
 #include "cxSessionStorageServiceProxy.h"
 #include "cxPatientModelServiceProxy.h"
 #include "cxVisServices.h"
@@ -24,6 +25,7 @@ SessionStorageTestFixture::SessionStorageTestFixture() :
 	mSessionsCreated(false)
 {
 	cx::DataLocations::setTestMode();
+	cx::ProfileManager::shutdown();
 	cx::LogicManager::initialize();
     mContext = cx::LogicManager::getInstance()->getPluginContext();
     mSessionStorageService = cx::SessionStorageServiceProxy::create(mContext);

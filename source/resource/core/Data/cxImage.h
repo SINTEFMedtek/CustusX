@@ -14,6 +14,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #define CXIMAGE_H_
 
 #include "cxResourceExport.h"
+#include "cxDicomImageInfo.h"
 #include "cxPrecompiledHeader.h"
 
 #include <map>
@@ -158,6 +159,10 @@ public:
 	bool is2D();
 	void setDicomSeriesNumber(QString seriesNumber);
 	QString getDicomSeriesNumber();
+	void setDicomFrameOfReferenceUid(QString uid); ///< Kept in memory only, not saved with the patient
+	QString getDicomFrameOfReferenceUid() const;
+	void setDicomImageInfo(DicomImageInfo info); ///< Saved with the patient
+	DicomImageInfo getDicomImageInfo() const;
 
 signals:
 	void vtkImageDataChanged(QString uid = QString()); ///< emitted when the vktimagedata are invalidated and must be retrieved anew.
@@ -219,6 +224,8 @@ private:
 	ImageLUT2DPtr mTresholdPreviewLookupTable2D;
 
 	QString mDicomSeriesNumber;
+	QString mDicomFrameOfReferenceUid;
+	DicomImageInfo mDicomImageInfo;
 };
 
 } // end namespace cx

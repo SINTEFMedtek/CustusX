@@ -107,9 +107,11 @@ function(cx_append_plugins_external_to_core PLUGINS_VARIABLE)
             # Skip plugins that are already in the list, e.g. a plugin that has moved into
             # CustusX while an app still passes its old external path (CustusX#55).
             set(ALREADY_IN_LIST FALSE)
+            get_filename_component(_external_folder "${FULL_NAME}" NAME)
             foreach(_existing IN LISTS plugins_list)
                     string(REGEX REPLACE ":[^:]*$" "" _existing_name "${_existing}")
-                    if("${_existing_name}" STREQUAL "${REL_NAME}")
+                    get_filename_component(_existing_folder "${_existing_name}" NAME)
+                    if(("${_existing_name}" STREQUAL "${REL_NAME}") OR ("${_existing_folder}" STREQUAL "${_external_folder}"))
                             set(ALREADY_IN_LIST TRUE)
                     endif()
             endforeach()

@@ -15,17 +15,23 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxFileReaderWriterService.h"
 #include "org_custusx_core_filemanager_Export.h"
 class QProgressDialog;
+class QLockFile;
+#include <functional>
+#include <memory>
+#include <vector>
 
 typedef QSharedPointer<class ctkDICOMDatabase> ctkDICOMDatabasePtr;
 
 namespace cx {
 
+class DicomConverter;
+
 class org_custusx_core_filemanager_EXPORT DICOMReader : public FileReaderWriterImplService
 {
 public:
 	Q_INTERFACES(cx::FileReaderWriterService)
-	DICOMReader(PatientModelServicePtr patientModelService);
-	virtual ~DICOMReader() {}
+	DICOMReader(PatientModelServicePtr patientModelService, bool deleteLeftoverDatabases = true); ///< false for a reader created while another may be reading
+	virtual ~DICOMReader();
 
 	bool isNull(){return false;}
 
@@ -52,24 +58,40 @@ public:
 
 	virtual vtkImageDataPtr loadVtkImageData(QString filename);
 
+	typedef std::function<bool(QString text, int value, int maximum)> ProgressCallback; ///< Returns false to cancel
+	QStringList startReadingSeries(QString fileName, ProgressCallback progress = ProgressCallback()); ///< Finds the DICOM files and returns the uids of their series. Shows a progress dialog without a callback
+	bool wasReadingCancelled() const; ///< The last startReadingSeries() was cancelled
+	ImagePtr readSeries(QString seriesUid, std::function<void()> fileCallback = std::function<void()>());
+	void finishReadingSeries(); ///< Logs a summary and deletes the temporary DICOM database
+
 protected:
 	std::vector<ImagePtr> importSeries(QString fileName, bool readBestSeries);
 	QString getBestDICOMSeries(ctkDICOMDatabasePtr database);
 	QStringList getAllDICOMSeries(ctkDICOMDatabasePtr database);
 	std::vector<ImagePtr> importBestSeries(ctkDICOMDatabasePtr database);
-	std::vector<ImagePtr> importAllSeries(ctkDICOMDatabasePtr database, QProgressDialog &progress);
+	std::vector<ImagePtr> importAllSeries(QStringList seriesUids);
 	void stopDCMTKMessages();
 	bool canReadDir(QString dirname, bool checkSubDirs);
 	bool canReadFile(QString filename);
-	void addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString folder, QProgressDialog &progress);
-	QStringList findAllSubfoldersWithDicomFiles(QString folder, QProgressDialog &progress);
+	void addFolderToDicomDatabase(ctkDICOMDatabasePtr database, QString folder, ProgressCallback progress, int value, int maximum);
+	QStringList findAllSubfoldersWithDicomFiles(QString folder, ProgressCallback progress);
 	QStringList findAllSubDirs(QString folder);
 	void indexingCompleteSlot(int patientsAdded, int studiesAdded, int seriesAdded, int imagesAdded);
 	QString getDICOMDatabaseDirectory();
 	void setupDatabaseDirectory();
-	void deleteDatabase(ctkDICOMDatabasePtr database);
+	bool deleteDatabase(ctkDICOMDatabasePtr database);
 	QString setupDatabaseFiles();
 	void stopQtMessages(bool stopMessages);
+	void deleteLeftoverDatabases(); ///< Databases left behind by a crash, not those another program is reading with
+	static QString getLockFileName(QString databaseFolder); ///< Held while the database is in use
+
+	ctkDICOMDatabasePtr mSeriesDatabase;
+	std::shared_ptr<DicomConverter> mConverter;
+	QStringList mDatabaseFolders; ///< One folder for each reading, so readers don't delete each other's database
+	std::vector<std::shared_ptr<QLockFile> > mDatabaseLocks;
+	int mSeriesCount = 0;
+	int mReadSeriesCount = 0;
+	bool mReadingCancelled = false;
 };
 
 } //cx

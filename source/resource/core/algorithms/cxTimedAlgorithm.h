@@ -84,12 +84,15 @@ protected slots:
 
 private slots:
   void timeoutSlot();
+  void beginBackgroundTask();
+  void endBackgroundTask();
 
 private:
   QTime getTimePassed();
 
   QTimer*    mTimer;
   QDateTime mStartTime;
+  int mBackgroundTaskId = 0;
 };
 typedef std::shared_ptr<TimedBaseAlgorithm> TimedAlgorithmPtr;
 

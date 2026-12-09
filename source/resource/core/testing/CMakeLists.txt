@@ -7,6 +7,7 @@ if(BUILD_TESTING)
     set(RESOURCE_TEST_CATCH_SOURCE_FILES
         cxtestXmlOptionFile.cpp
         cxtestProfile.cpp
+        cxtestBackgroundTasks.cpp
         cxtestCatchStringHelpers.cpp
         cxtestCatchSliceComputer.cpp
         cxtestCatchBoundingBox3D.cpp

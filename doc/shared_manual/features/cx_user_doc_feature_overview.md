@@ -15,6 +15,14 @@ to important functions. The most important is the Workflow Buttons, which can be
 the main window to a specific state. The Menu (not shown in the image) also contains important 
 functions. 
  
+Background processing {#feature_overview_background_processing}
+-----------------------------------------------------------
+Filters, segmentations, registrations, ultrasound reconstructions and the saving of recorded
+ultrasound run in the background, so the application can be used meanwhile. While anything runs,
+or DICOM series are read for import,
+the status bar at the bottom shows what is processing and a moving bar, also when the widget that
+started it is hidden. Hold the mouse over it to see all the running tasks.
+
 Patients {#feature_overview_patients}
 -----------------------------------------------------------
 All data is stored in a patient folder. Create one with `File->New Patient`, or load one with

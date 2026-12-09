@@ -7,6 +7,7 @@ if(BUILD_TESTING)
         cxElastixSingleThreadedRunner.h
         cxElastixSingleThreadedRunner.cpp
         cxtestCatchElastix.cpp
+        cxtestLungAlignment.cpp
     )
 
     qt5_wrap_cpp(CXTEST_SOURCES_TO_MOC ${CXTEST_SOURCES_TO_MOC})
