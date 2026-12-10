@@ -77,7 +77,7 @@ the next system starts.
    * Browse to use any other tool configuration file.
    The tracking system in the configuration doesn't matter, it is replaced for each system.
 3. Select the tracking systems to compare: igstk, ndi and/or openigtlink. Only the systems that are
-   built into this CustusX are available: usually either IGSTK or NDI.
+   built into this CustusX are available: igstk only in a build made with --igstk.
 4. For openigtlink, either start an OpenIGTLink tracking server yourself, or enter the server
    application and its arguments to have it started and stopped for you, for example:
    * OpenIGTLink server: /path/to/openigtlink_tracking_server

@@ -144,7 +144,7 @@ CS/CS, FX/FX (public), and FraxinusExcelsior (private) all build the same pinned
 
 This lookup needs `$CX_SOURCE_PATH/install/cx/build/cxLibVersionHash.py` to even compute what to look up — i.e. CX must already be checked out locally. Each consumer's `build.yml` therefore runs a cheap `--checkout`-only pass (no `--configure`/`--make`) immediately before the lookup, specifically to guarantee this on a cold `BASE_DIR` (first run on a runner, or an ephemeral/non-persistent one) — without it, every library is unconditionally treated as a cache miss and built from source every time, even when CX's registry already has a matching package (CustusX#46; found via FraxinusExcelsior's build-ubuntu20 IGSTK-variant job falling through to a from-scratch VTK clone). Don't remove that checkout step as apparently-redundant — it's not a leftover, it's what makes the registry lookup work at all on a cold runner.
 
-`BASE_DIR` differs per app/variant and is *not* namespaced by public-vs-private the way it once was: e.g. FraxinusExcelsior's IGSTK ubuntu20 build job uses `BASE_DIR=/builds/Ubuntu2004igstk`, the same path shape CX/CX's own igstk variant uses (not a `FraxinusPrivate`-prefixed path) — check the actual `variables:` block in the relevant `.gitlab/ci/build.yml` rather than assuming a naming convention.
+`BASE_DIR` must be the folder CX's library packages were built in, as their CMake configs contain absolute paths: `/builds/$OS` in CX, CustusS and FraxinusExcelsior. Fraxinus defaults to `/builds/Fraxinus/$OS`, so each of its build jobs sets `BASE_DIR: /builds/$OS` itself. No job builds the igstk variant any more; its old `/builds/Ubuntu20xxigstk` folders are removed from the runners once unused for 14 days. Check the actual `variables:` block in the relevant `.gitlab/ci/build.yml` rather than assuming a naming convention.
 
 Third-party file mirror (CustusS#715):
 
@@ -171,7 +171,7 @@ git -C FX/FX remote set-url origin git@gitlab.sintef.no:custusx/Fraxinus.git
 
 **Never commit directly to `develop`/`master`**
 
-Always commit to a branch other than `develop`/`master` in any of these repos: CustusX, CustusS, Fraxinus (public or private), or any private plugin repo (`org.custusx.core.tracking.system.ndi`, etc) — a feature branch (`cxNN-description`) or a release branch (`release/vYY.MM`) are both fine, and several unrelated fixes/issues can share the same branch. Commits go to `develop`/`master` only via review/merge (e.g. an MR), never directly.
+Always commit to a branch other than `develop`/`master` in any of these repos: CustusX, CustusS, Fraxinus (public or private), or any private plugin repo (`org.custusx.liver`, etc) — a feature branch (`cxNN-description`) or a release branch (`release/vYY.MM`) are both fine, and several unrelated fixes/issues can share the same branch. Commits go to `develop`/`master` only via review/merge (e.g. an MR), never directly.
 
 **Only push when explicitly told to**
 
@@ -332,7 +332,7 @@ cx::LogicManager::shutdown();
 vtk_module_autoinit(TARGETS cxtest_my_filter MODULES VTK::FiltersCore VTK::FiltersGeneral)
 ```
 
-### Private plugin repos (separate git repo, e.g. org.custusx.core.tracking.system.ndi)
+### Private plugin repos (separate git repo, e.g. org.custusx.liver)
 
 A private plugin living in its own git repo (rather than directly under `source/plugins/` in
 this repo) joins the coordinated multi-repo release process (CustusS's `script/cxRelease.py` /
@@ -344,7 +344,7 @@ this repo) joins the coordinated multi-repo release process (CustusS's `script/c
 **Create both `master` and `develop` (and push them) before adding a new private plugin repo
 to `_getAllRepositories()`**, even if the repo only has a few commits so far. A repo missing
 `master` was silently mishandled during the v26.08 final release
-(`org.custusx.core.tracking.system.ndi`): the release script found the repo fine, but its
+(`org.custusx.core.tracking.system.ndi`, before that plugin moved into this repo): the release script found the repo fine, but its
 per-repo git commands failed with no visible summary, so `git checkout master` silently left
 it on the wrong branch for every subsequent step (pull/merge/tag/push) -- the branch had to be
 created and backfilled by hand after the fact.

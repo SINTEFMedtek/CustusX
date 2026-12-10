@@ -35,6 +35,15 @@
     - .build-variables
     - .create-installer
   before_script:
+  # No job builds IGSTK any more: remove its build folders on the runners, once nothing in them
+  # has changed for 14 days (release branches may still use them).
+  - |
+    for d in /builds/Ubuntu2004igstk /builds/Ubuntu2204igstk; do
+      if [ -d "$d" ] && [ -z "$(find "$d" -mmin -20160 -print -quit 2>/dev/null)" ]; then
+        echo "Removing retired build folder $d (unchanged for 14 days)"
+        rm -rf "$d"
+      fi
+    done
   - ls $BASE_DIR
   # Manual escape hatch: set FORCE_CLEAN_APP_BUILD=true (CI/CD > Run pipeline variables)
   # to wipe this runner's incrementally-reused CustusX build tree and force a from-scratch
@@ -139,11 +148,6 @@ build-ubuntu20:
   image: $IMAGE_UBUNTU2004
   variables:
     OS: Ubuntu2004
-    BUILD_IGSTK: "true"
-    # BASE_DIR must match build-external-libs-ubuntu20-igstk's BASE_DIR: VTK/ITK's
-    # generated CMake config files embed absolute paths and are not relocatable.
-    BASE_DIR: $BASE_DIR_UBUNTU2004_IGSTK
-    GIT_CLONE_PATH: $BASE_DIR_UBUNTU2004_IGSTK/CX/CX
 
 build-ubuntu22:
   extends:
@@ -153,11 +157,6 @@ build-ubuntu22:
   image: $IMAGE_UBUNTU2204
   variables:
     OS: Ubuntu2204
-    BUILD_IGSTK: "true"
-    # BASE_DIR must match build-external-libs-ubuntu22-igstk's BASE_DIR: VTK/ITK's
-    # generated CMake config files embed absolute paths and are not relocatable.
-    BASE_DIR: $BASE_DIR_UBUNTU2204_IGSTK
-    GIT_CLONE_PATH: $BASE_DIR_UBUNTU2204_IGSTK/CX/CX
 
 build-ubuntu24:
   extends:
