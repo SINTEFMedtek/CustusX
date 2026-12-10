@@ -205,8 +205,8 @@ cleanup-old-external-libs:
           '''
           A prefix (LIB_VERSION without its trailing -HASH) can only ever be
           produced again by a live job if it ends with one of today's Docker
-          image tags, and -- right before that -- the IGSTK_VARIANT segment
-          "plain" (no job builds "igstk" any more). A prefix that doesn't match -- an old image
+          image tags, and -- right before that -- an IGSTK_VARIANT segment
+          ("plain" or "igstk"). A prefix that doesn't match -- an old image
           tag left behind by a Docker image bump, or an older key format like
           the pre-CustusX#50-variant-split one that omitted IGSTK_VARIANT
           entirely (seen on eigen's very first per-library package, created
@@ -219,7 +219,7 @@ cleanup-old-external-libs:
           '''
           for tag in valid_image_tags:
               suffix = '-' + tag
-              if prefix.endswith(suffix) and prefix[:-len(suffix)].endswith('-plain'):
+              if prefix.endswith(suffix) and prefix[:-len(suffix)].endswith(('-plain', '-igstk')):
                   return True
           return False
 

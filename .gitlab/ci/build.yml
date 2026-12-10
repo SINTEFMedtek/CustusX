@@ -35,9 +35,7 @@
     - .build-variables
     - .create-installer
   before_script:
-  # Remove build folders no job uses any more, once nothing in them has changed for 14 days (release
-  # branches may still use them): the IGSTK builds, and the Fraxinus builds here, as each application has its
-  # own CustusX folder now.
+  # Remove build folders no job uses any more, once unchanged for 14 days (release branches may still use them)
   - |
     for d in /builds/Ubuntu2004igstk /builds/Ubuntu2204igstk $BASE_DIR/CX/build_Release_FX $BASE_DIR/CX/build_Release_FXPriv; do
       if [ -d "$d" ] && [ -z "$(find "$d" -mmin -20160 -print -quit 2>/dev/null)" ]; then
@@ -45,10 +43,10 @@
         rm -rf "$d"
       fi
     done
-  # Start from scratch if another application (CustusS before it got its own CustusX folder, or an older
-  # release branch of it) has built in this folder: its plugins would end up in the CustusX package
+  # Start from scratch, unless in use, if another application has built here: its plugins would be packaged
   - |
-    if grep -qs '^CX_APP_CustusX:BOOL=OFF' "$BASE_DIR/CX/build_Release/CMakeCache.txt"; then
+    if grep -qs '^CX_APP_CustusX:BOOL=OFF' "$BASE_DIR/CX/build_Release/CMakeCache.txt" \
+        && [ -z "$(find "$BASE_DIR/CX/build_Release" -mmin -120 -print -quit 2>/dev/null)" ]; then
       echo "Removing $BASE_DIR/CX/build_Release, which another application has built in"
       rm -rf "$BASE_DIR/CX/build_Release"
     fi
