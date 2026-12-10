@@ -71,5 +71,17 @@ class ResetTestResultsTest(unittest.TestCase):
         self.assertTrue(os.path.exists(unrelated_file))
 
 
+class TestDataPathTest(unittest.TestCase):
+    def test_data_paths_are_in_the_custusx_checkout_not_in_root_CX_CX(self):
+        installation = CustusXTestInstallation(
+            target_platform=None,
+            root_dir='/builds/Ubuntu2404',
+            install_root='/builds/Ubuntu2404/Installed',
+            system_base_name='CustusS',
+            source_custusx_path='/builds/Ubuntu2404/CX_CS/CX')
+        self.assertEqual(installation.getTestDataPath(), '/builds/Ubuntu2404/CX_CS/CX/data')
+        self.assertEqual(installation.getLargeTestDataPath(), '/builds/Ubuntu2404/CX_CS/CX/largedata')
+
+
 if __name__ == '__main__':
     unittest.main()
