@@ -16,6 +16,8 @@
     - cd $BUILD_DIR
     # Remove old installer
     - rm -f CustusX*.tar.gz
+    # Remove files that earlier builds here made but this build doesn't, or they are packaged
+    - ninja -t cleandead
     - cpack
     # The file CustusX*.tar.gz should now be in ../build_Release, and html_pure and html_dev in ../build_Release/doc
     - cd $CI_PROJECT_DIR
@@ -50,6 +52,13 @@
       echo "Removing $BASE_DIR/CX/build_Release, which another application has built in"
       rm -rf "$BASE_DIR/CX/build_Release"
     fi
+  # Start from scratch once on each runner: the folder may hold files from IGSTK and CustusS builds
+  - |
+    if [ -d "$BASE_DIR/CX/build_Release" ] && [ ! -f "$BASE_DIR/CX/build_Release/.cleaned-fx56" ]; then
+      echo "Removing $BASE_DIR/CX/build_Release once, for files from earlier IGSTK and CustusS builds"
+      rm -rf "$BASE_DIR/CX/build_Release"
+    fi
+    mkdir -p "$BASE_DIR/CX/build_Release" && touch "$BASE_DIR/CX/build_Release/.cleaned-fx56"
   - ls $BASE_DIR
   # Manual escape hatch: set FORCE_CLEAN_APP_BUILD=true (CI/CD > Run pipeline variables)
   # to wipe this runner's incrementally-reused CustusX build tree and force a from-scratch
