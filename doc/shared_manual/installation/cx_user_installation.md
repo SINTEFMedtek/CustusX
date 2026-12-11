@@ -5,14 +5,14 @@ The easiest way to install is to use the installers from the [releases page](htt
 
 Hardware setup:
 ---------------
-- \subpage cx_tracking_setup (using IGSTK)
+- \subpage cx_tracking_setup (NDI Polaris and Aurora)
 - \subpage cx_video_setup
 - \subpage cx_probe_setup
 
 Tracking using PlusToolkit
 ---------------
 
-Instead of using the integrated tracking based on IGSTK, the PlusToolkit may be used instead.
+Instead of the integrated NDI tracking, the PlusToolkit may be used.
 See \ref org_custusx_core_openigtlink_plus_install for installation instructions.
 
 CustusX communicates with the PlusServer through OpenIGTLink.

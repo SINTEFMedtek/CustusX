@@ -42,6 +42,7 @@ FisheyePass::FisheyePass() :
 	Supersampling(2),
 	mFrameBufferObject(nullptr),
 	mColorTexture(nullptr),
+	mDepthTexture(nullptr),
 	mQuadHelper(nullptr)
 {
 	mSceneSteps = vtkSmartPointer<vtkRenderStepsPass>::New();
@@ -49,12 +50,14 @@ FisheyePass::FisheyePass() :
 	mSceneSteps->SetOverlayPass(nullptr);
 	mOverlayPass = vtkSmartPointer<vtkOverlayPass>::New();
 
-	// Same translucent passes as vtkOpenGLRenderer uses when no render pass is set
+	// Translucent actors as vtkOpenGLRenderer renders them: with dual depth peeling if the renderer uses depth peeling,
+	// else order independent. Both copy the depth of the scene framebuffer, which therefore has the depth format of the window.
 	vtkSmartPointer<vtkTranslucentPass> translucent = vtkSmartPointer<vtkTranslucentPass>::New();
 	mDepthPeelingPass = vtkSmartPointer<vtkDualDepthPeelingPass>::New();
 	mDepthPeelingPass->SetTranslucentPass(translucent);
-	mTranslucentPass = vtkSmartPointer<vtkOrderIndependentTranslucentPass>::New();
-	mTranslucentPass->SetTranslucentPass(translucent);
+	mOrderIndependentPass = vtkSmartPointer<vtkOrderIndependentTranslucentPass>::New();
+	mOrderIndependentPass->SetTranslucentPass(translucent);
+	mSceneSteps->SetTranslucentPass(mDepthPeelingPass);
 
 	this->SetDelegatePass(mSceneSteps);
 }
@@ -70,20 +73,22 @@ FisheyePass::~FisheyePass()
 	{
 		mColorTexture->Delete();
 	}
+	if (mDepthTexture)
+	{
+		mDepthTexture->Delete();
+	}
 }
 
+/** The translucent pass and depth peeling settings of the renderer */
 void FisheyePass::updateTranslucentPass(vtkRenderer* renderer)
 {
-	if (renderer->GetUseDepthPeeling())
+	vtkRenderPass* translucentPass = renderer->GetUseDepthPeeling() ? static_cast<vtkRenderPass*>(mDepthPeelingPass) : mOrderIndependentPass;
+	if (mSceneSteps->GetTranslucentPass() != translucentPass)
 	{
-		mDepthPeelingPass->SetMaximumNumberOfPeels(renderer->GetMaximumNumberOfPeels());
-		mDepthPeelingPass->SetOcclusionRatio(renderer->GetOcclusionRatio());
-		mSceneSteps->SetTranslucentPass(mDepthPeelingPass);
+		mSceneSteps->SetTranslucentPass(translucentPass);
 	}
-	else
-	{
-		mSceneSteps->SetTranslucentPass(mTranslucentPass);
-	}
+	mDepthPeelingPass->SetMaximumNumberOfPeels(renderer->GetMaximumNumberOfPeels());
+	mDepthPeelingPass->SetOcclusionRatio(renderer->GetOcclusionRatio());
 }
 
 void FisheyePass::Render(const vtkRenderState* s)
@@ -100,21 +105,14 @@ void FisheyePass::Render(const vtkRenderState* s)
 	vtkOpenGLState::ScopedglEnableDisable dsaver(ostate, GL_DEPTH_TEST);
 
 	this->updateTranslucentPass(r);
+	// As vtkOpenGLRenderer does itself: else depth peeling is taken as unsupported and turned off for good
+	this->SetLastRenderingUsedDepthPeeling(r, r->GetUseDepthPeeling() != 0);
 
 	int x, y, w, h;
 	r->GetTiledSizeAndOrigin(&w, &h, &x, &y);
 	if (w > 0 && h > 0 && this->createWarpShader(renWin))
 	{
-		this->createRenderTarget(renWin);
-
-		// Render the scene into the texture. Using the same size as both old and new size keeps the view angle.
-		double scale = this->getSceneScale(renWin, w, h);
-		int sceneWidth = static_cast<int>(w * scale);
-		int sceneHeight = static_cast<int>(h * scale);
-		ostate->PushFramebufferBindings();
-		this->RenderDelegate(s, sceneWidth, sceneHeight, sceneWidth, sceneHeight, mFrameBufferObject, mColorTexture);
-		ostate->PopFramebufferBindings();
-
+		this->renderSceneToTexture(s, renWin, w, h);
 		this->renderWarp(r, renWin, x, y, w, h);
 	}
 	else if (w > 0 && h > 0)
@@ -134,6 +132,32 @@ void FisheyePass::Render(const vtkRenderState* s)
 	vtkOpenGLCheckErrorMacro("failed after Render");
 }
 
+/** Render the scene, supersampled, into the color texture of the scene framebuffer */
+void FisheyePass::renderSceneToTexture(const vtkRenderState* s, vtkOpenGLRenderWindow* renWin, int w, int h)
+{
+	this->createRenderTarget(renWin);
+	// Using the same size as both old and new size keeps the view angle.
+	double scale = this->getSceneScale(renWin, w, h);
+	int sceneWidth = static_cast<int>(w * scale);
+	int sceneHeight = static_cast<int>(h * scale);
+	vtkOpenGLState* ostate = renWin->GetState();
+	ostate->PushFramebufferBindings();
+	this->updateDepthAttachment(renWin, sceneWidth, sceneHeight);
+	// The scene framebuffer is not multisampled, and depth peeling needs the window to say so too.
+	// Normally 0 already, set by the camera style, as changing it modifies the window.
+	int multiSamples = renWin->GetMultiSamples();
+	if(multiSamples)
+	{
+		renWin->SetMultiSamples(0);
+	}
+	this->renderScene(s, sceneWidth, sceneHeight);
+	if(multiSamples)
+	{
+		renWin->SetMultiSamples(multiSamples);
+	}
+	ostate->PopFramebufferBindings();
+}
+
 void FisheyePass::createRenderTarget(vtkOpenGLRenderWindow* renWin)
 {
 	if (!mColorTexture)
@@ -150,6 +174,68 @@ void FisheyePass::createRenderTarget(vtkOpenGLRenderWindow* renWin)
 		mFrameBufferObject = vtkOpenGLFramebufferObject::New();
 		mFrameBufferObject->SetContext(renWin);
 	}
+}
+
+/** Depth buffer of the scene framebuffer in the window's depth format, which the volume mapper's depth copy (glBlitFramebuffer) requires */
+void FisheyePass::updateDepthAttachment(vtkOpenGLRenderWindow* renWin, int width, int height)
+{
+	if (!mDepthTexture)
+	{
+		mDepthTexture = vtkTextureObject::New();
+		mDepthTexture->SetContext(renWin);
+		mDepthTexture->SetWrapS(vtkTextureObject::ClampToEdge);
+		mDepthTexture->SetWrapT(vtkTextureObject::ClampToEdge);
+		mDepthTexture->SetMinificationFilter(vtkTextureObject::Nearest);
+		mDepthTexture->SetMagnificationFilter(vtkTextureObject::Nearest);
+	}
+	if (!mDepthTexture->GetHandle()) // new, or released with the window's resources
+	{
+		// As vtkOpenGLRenderWindow::CreateFramebuffers and vtkOpenGLGPUVolumeRayCastMapper
+		if (renWin->GetStencilCapable())
+		{
+			mDepthTexture->AllocateDepthStencil(width, height);
+		}
+		else
+		{
+			mDepthTexture->AllocateDepth(width, height, vtkTextureObject::Fixed32);
+		}
+	}
+	else
+	{
+		mDepthTexture->Resize(width, height);
+	}
+	mFrameBufferObject->Bind();
+	mFrameBufferObject->AddDepthAttachment(mDepthTexture);
+}
+
+/** Render the scene into the scene framebuffer. As vtkImageProcessingPass::RenderDelegate, but without its copy of the camera,
+ *  as setting the active camera modifies the renderer every frame. */
+void FisheyePass::renderScene(const vtkRenderState* s, int width, int height)
+{
+	vtkRenderer* r = s->GetRenderer();
+	vtkOpenGLState* ostate = static_cast<vtkOpenGLRenderWindow*>(r->GetVTKWindow())->GetState();
+	vtkRenderState sceneState(r);
+	sceneState.SetPropArrayAndCount(s->GetPropArray(), s->GetPropArrayCount());
+	sceneState.SetFrameBuffer(mFrameBufferObject);
+
+	if(mColorTexture->GetWidth() != static_cast<unsigned int>(width) || mColorTexture->GetHeight() != static_cast<unsigned int>(height))
+	{
+		mColorTexture->Create2D(width, height, 4, VTK_UNSIGNED_CHAR, false);
+	}
+	mFrameBufferObject->Bind();
+	mFrameBufferObject->AddColorAttachment(0, mColorTexture);
+	mFrameBufferObject->ActivateBuffer(0);
+	mFrameBufferObject->StartNonOrtho(width, height);
+	if(r->Transparent())
+	{
+		ostate->vtkglClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+		ostate->vtkglClear(GL_COLOR_BUFFER_BIT);
+	}
+	ostate->vtkglViewport(0, 0, width, height);
+	ostate->vtkglScissor(0, 0, width, height);
+	ostate->vtkglEnable(GL_DEPTH_TEST);
+	this->DelegatePass->Render(&sceneState);
+	this->NumberOfRenderedProps += this->DelegatePass->GetNumberOfRenderedProps();
 }
 
 /** Supersampling factor, reduced if the scene texture would exceed the maximum texture size. */
@@ -229,9 +315,8 @@ void FisheyePass::ReleaseGraphicsResources(vtkWindow* w)
 {
 	this->Superclass::ReleaseGraphicsResources(w);
 
-	// Only one of the translucent passes is in use by the delegate at a time
 	mDepthPeelingPass->ReleaseGraphicsResources(w);
-	mTranslucentPass->ReleaseGraphicsResources(w);
+	mOrderIndependentPass->ReleaseGraphicsResources(w);
 	mOverlayPass->ReleaseGraphicsResources(w);
 
 	delete mQuadHelper;
@@ -246,6 +331,11 @@ void FisheyePass::ReleaseGraphicsResources(vtkWindow* w)
 	{
 		mColorTexture->Delete();
 		mColorTexture = nullptr;
+	}
+	if (mDepthTexture)
+	{
+		mDepthTexture->Delete();
+		mDepthTexture = nullptr;
 	}
 }
 

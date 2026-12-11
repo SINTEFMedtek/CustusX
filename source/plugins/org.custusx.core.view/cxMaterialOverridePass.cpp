@@ -43,10 +43,52 @@ void MaterialOverridePass::SetDelegatePass(vtkRenderPass* delegatePass)
 	this->Modified();
 }
 
+vtkRenderPass* MaterialOverridePass::GetDelegatePass() const
+{
+	return mDelegatePass;
+}
+
+/** The current values that equal the from values replaced by the to values */
+MaterialOverridePass::Material MaterialOverridePass::replaceValues(const Material& current, const Material& from, const Material& to)
+{
+	Material retval = current;
+	if (current.ambient == from.ambient)
+	{
+		retval.ambient = to.ambient;
+	}
+	if (current.diffuse == from.diffuse)
+	{
+		retval.diffuse = to.diffuse;
+	}
+	if (current.specular == from.specular)
+	{
+		retval.specular = to.specular;
+	}
+	if (current.specularPower == from.specularPower)
+	{
+		retval.specularPower = to.specularPower;
+	}
+	return retval;
+}
+
 void MaterialOverridePass::setMaterial(double ambient, double diffuse, double specular, double specularPower)
 {
-	mMaterial = {ambient, diffuse, specular, specularPower};
-	this->Modified();
+	Material material = {ambient, diffuse, specular, specularPower};
+	if (!(material == mMaterial))
+	{
+		// Change the overridden values at once, so that the next render doesn't take an old override for a value set by the owner.
+		// Value by value, as the owner may have reset some of them since.
+		for (std::map<vtkProperty*, OriginalMaterial>::iterator iter = mOriginalMaterials.begin(); iter != mOriginalMaterials.end(); ++iter)
+		{
+			vtkProperty* property = iter->second.property;
+			if (property)
+			{
+				applyMaterial(property, replaceValues(getMaterial(property), mMaterial, material));
+			}
+		}
+		mMaterial = material;
+		this->Modified();
+	}
 }
 
 MaterialOverridePass::Material MaterialOverridePass::getMaterial(vtkProperty* property)
@@ -107,9 +149,10 @@ void MaterialOverridePass::restoreMaterials()
 	for (std::map<vtkProperty*, OriginalMaterial>::iterator iter = mOriginalMaterials.begin(); iter != mOriginalMaterials.end(); ++iter)
 	{
 		vtkProperty* property = iter->second.property;
-		if (property && getMaterial(property) == mMaterial)
+		if (property)
 		{
-			applyMaterial(property, iter->second.material);
+			// Value by value: values the owner has set since are kept
+			applyMaterial(property, replaceValues(getMaterial(property), mMaterial, iter->second.material));
 		}
 	}
 	mOriginalMaterials.clear();

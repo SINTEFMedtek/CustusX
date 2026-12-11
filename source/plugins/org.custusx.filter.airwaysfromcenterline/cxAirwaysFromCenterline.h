@@ -34,6 +34,7 @@ public:
 	void setBranches(BranchListPtr branches);
 	void setSegmentedVolume(vtkImageDataPtr segmentedVolume, Transform3D rMd = Transform3D::Identity());
 	void processCenterline(MeshPtr airwaysCenterlineMesh);
+	void processCenterline(vtkPolyDataPtr airwaysCenterline_r); ///< without the Mesh, e.g. from a copy of its data in another thread
 	BranchListPtr getBranchList();
 	vtkImageDataPtr getFilteredSegmentedVolume();
 	vtkPolyDataPtr generateTubes(double staticRadius = 0, bool mergeWithOriginalAirways = false);

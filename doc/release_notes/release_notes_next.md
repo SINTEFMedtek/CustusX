@@ -63,6 +63,7 @@ _Changes since v26.09. The version (v26.11 or v26.12) is not decided yet: rename
 | [CustusS#716](https://gitlab.sintef.no/custusx/custuss/-/issues/716) | Tinted gray is not angio | Angio reconstruction no longer takes ultrasound gray values with a tint as color. A pixel is angio when its color channels differ by more than the new US reconstruction setting Angio color difference (default 0.12, about 30 of 255). Lower it if faint Doppler colors are missing from angio volumes. |
 | [CustusS#716](https://gitlab.sintef.no/custusx/custuss/-/issues/716) | Sphere metric radius | The radius of a sphere metric can be set up to 100 mm, not only 50 mm. |
 | [CustusX#76](https://gitlab.sintef.no/custusx/custusx/-/issues/76) | Liver plugin moved | The liver plugin is no longer part of CustusX. It is developed further as a closed plugin used by CustusS. |
+| [Fraxinus#56](https://gitlab.sintef.no/custusx/fraxinus/-/issues/56) | No IGSTK | The installers no longer include IGSTK. NDI Polaris and Aurora are tracked with the NDI tracking in CustusX. |
 | [CustusX#78](https://gitlab.sintef.no/custusx/custusx/-/issues/78) | Ubuntu 20.04 again | CustusX is built, tested and released for Ubuntu 20.04 again, for computers that can't be upgraded yet. TotalSegmentator can't be installed on Ubuntu 20.04, as it needs Python 3.10 or newer. |
 
 ## Known Issues

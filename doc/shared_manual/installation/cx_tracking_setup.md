@@ -3,35 +3,16 @@ Tracking Setup {#cx_tracking_setup}
 
 [TOC]
 
-IGSTK Setup {#cx_igstk_setup}
+NDI Setup {#cx_ndi_setup}
 ===================
 
-CustusX supports the NDI Polaris and Aurora tracking systems though IGSTK, <http://www.igstk.com>. It is assumed that the NDI driver are installed as described here:
+CustusX tracks the NDI Polaris and Aurora tracking systems with its NDI plugin, which uses the NDI Combined API.
+Install the NDI driver as described here:
 
 \subpage install_ndi_driver .
 
-
-Platform-specific issues {#cx_tracking_setup_platform_issues}
------------------------------------------------------------
-### Mac and Linux
-
-Setup connection between CustusX and IGSTK:
-
-The folder
-
-	/Library/CustusX/igstk.links
-
-is required to exist and be writable.
-
-You can run the shell commands below after installing the Track application, or create it and set permissions in the Finder.
-
-	sudo mkdir -p /Library/CustusX/igstk.links
-	sudo chmod a+rwx /Library/CustusX/igstk.links
-
-
-### Windows
-CustusX assumes that NDI connects through `COM-port` 9. If this is not the case, change the port manually. Go to the device manager in the control panel and
-find the NDI USB port under COM Ports. Change the port number in the advanced settings.
+The plugin finds a tracker on a USB serial port by itself. That page also lists the settings for other ports,
+network devices and logging.
 
 
 Tool File setup {#cx_tool_file}

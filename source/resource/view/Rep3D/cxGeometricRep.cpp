@@ -11,9 +11,11 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 
 
 #include "cxGeometricRep.h"
+#include "cxAirwayMucosaShader.h"
 
 #include <vtkPolyData.h>
 #include <vtkPointData.h>
+#include <vtkCellData.h>
 #include <vtkProperty.h>
 #include <vtkActor.h>
 #include <vtkRenderer.h>
@@ -104,6 +106,18 @@ void GraphicalGeometric::setTransformOffset(Transform3D rMrr)
 	this->transformChangedSlot();
 }
 
+namespace
+{
+/// RGB(A) colors as point scalars, not other point scalars such as the contour value, and no cell colors, which are used then
+bool hasPointColors(vtkPolyDataPtr polyData)
+{
+	vtkDataArray* scalars = polyData ? polyData->GetPointData()->GetScalars() : nullptr;
+	int components = scalars ? scalars->GetNumberOfComponents() : 0;
+	bool hasCellColors = polyData && polyData->GetCellData()->GetScalars();
+	return scalars && !hasCellColors && scalars->GetDataType() == VTK_UNSIGNED_CHAR && (components == 3 || components == 4);
+}
+} // namespace
+
 void GraphicalGeometric::meshChangedSlot()
 {
 	mGraphicalGlyph3DDataPtr->setVisibility(mMesh->showGlyph());
@@ -120,12 +134,12 @@ void GraphicalGeometric::meshChangedSlot()
 	mMesh->updateVtkPolyDataWithTexture();
 	mGraphicalPolyDataPtr->setData(mMesh->getVtkPolyData());
 	mGraphicalPolyDataPtr->setTexture(mMesh->getVtkTexture());
-	
+
 	mGraphicalPolyDataPtr->setOpacity(1.0);
 	if(mMesh->getUseColorFromPolydataScalars())
 	{
 		mGraphicalPolyDataPtr->setScalarVisibility(true);
-		mGraphicalPolyDataPtr->setScalarModeToUseCellData();
+		this->updateScalarMode();
 	}
 	else
 	{
@@ -149,6 +163,58 @@ void GraphicalGeometric::meshChangedSlot()
 	dest->SetSpecular(src.mSpecular->getValue());
 	dest->SetSpecularPower(src.mSpecularPower->getValue());
     dest->SetLineWidth(src.mLineWidth->getValue());
+
+	this->updateMucosaShader(); // after the properties, which decide if it can be used
+}
+
+/** Point colors give smooth color transitions on the detailed airway walls. Only there, so other meshes look as before. */
+void GraphicalGeometric::updateScalarMode()
+{
+	if(mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasPointColors(mMesh->getVtkPolyData()))
+	{
+		mGraphicalPolyDataPtr->setScalarModeToUsePointData();
+	}
+	else
+	{
+		mGraphicalPolyDataPtr->setScalarModeToUseCellData();
+	}
+}
+
+/** The mucosa shader is for the detailed airway walls, drawn as a plain, lit surface with normals */
+bool GraphicalGeometric::canUseMucosaShader() const
+{
+	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
+	// The shader projects the vessels along the normals
+	bool hasNormals = polyData && polyData->GetPointData()->GetNormals();
+	// VTK's shaders for edges, wide lines and vertices leave out the shader's values, and VTK would also apply its own textures
+	const MeshPropertyData& properties = mMesh->getProperties();
+	vtkProperty* property = mGraphicalPolyDataPtr->getProperty();
+	bool plainSurface = properties.mRepresentation->getValue().toInt() == VTK_SURFACE && !properties.mEdgeVisibility->getValue()
+			&& !property->GetVertexVisibility() && polyData && !polyData->GetPointData()->GetTCoords();
+	// The shader uses VTK's lighting code, which is left out without lighting or replaced by physically based rendering
+	bool lit = property->GetLighting() && property->GetInterpolation() != VTK_PBR;
+	return mMesh->getOrganType() == otAIRWAYS_ENHANCED_DETAILED && hasNormals && plainSurface && lit;
+}
+
+/** Blood vessels on the detailed airway walls of the virtual bronchoscopy */
+void GraphicalGeometric::updateMucosaShader()
+{
+	vtkPolyDataPtr polyData = mMesh->getVtkPolyData();
+	bool useMucosaShader = this->canUseMucosaShader();
+	bool newPolyData = polyData.Get() != mMucosaShaderPolyData;
+	if(useMucosaShader != mUseMucosaShader || (newPolyData && useMucosaShader))
+	{
+		mUseMucosaShader = useMucosaShader;
+		mMucosaShaderPolyData = polyData.Get();
+		if(mUseMucosaShader)
+		{
+			AirwayMucosaShader::apply(mGraphicalPolyDataPtr->getActor(), AirwayMucosaShaderParameters::withVideoTexture());
+		}
+		else
+		{
+			AirwayMucosaShader::remove(mGraphicalPolyDataPtr->getActor());
+		}
+	}
 }
 
 /**called when transform is changed

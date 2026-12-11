@@ -16,6 +16,8 @@
     - cd $BUILD_DIR
     # Remove old installer
     - rm -f CustusX*.tar.gz
+    # Remove files that earlier builds here made but this build doesn't, or they are packaged
+    - ninja -t cleandead
     - cpack
     # The file CustusX*.tar.gz should now be in ../build_Release, and html_pure and html_dev in ../build_Release/doc
     - cd $CI_PROJECT_DIR
@@ -35,6 +37,23 @@
     - .build-variables
     - .create-installer
   before_script:
+  # Remove build folders no job uses any more, once unchanged for 14 days (release branches may still use them)
+  - |
+    for d in /builds/Ubuntu2004igstk /builds/Ubuntu2204igstk $BASE_DIR/CX/build_Release_FX $BASE_DIR/CX/build_Release_FXPriv; do
+      if [ -d "$d" ] && [ -z "$(find "$d" -mmin -20160 -print -quit 2>/dev/null)" ]; then
+        echo "Removing retired build folder $d (unchanged for 14 days)"
+        rm -rf "$d"
+      fi
+    done
+  # Start from scratch, unless in use, if another application has built here: its plugins would be packaged
+  - |
+    if grep -qs '^CX_APP_CustusX:BOOL=OFF' "$BASE_DIR/CX/build_Release/CMakeCache.txt" \
+        && [ -z "$(find "$BASE_DIR/CX/build_Release" -mmin -120 -print -quit 2>/dev/null)" ]; then
+      echo "Removing $BASE_DIR/CX/build_Release, which another application has built in"
+      rm -rf "$BASE_DIR/CX/build_Release"
+    fi
+  # Free disk on this runner, for checking the space the per-application folders use
+  - df -h /builds || true
   - ls $BASE_DIR
   # Manual escape hatch: set FORCE_CLEAN_APP_BUILD=true (CI/CD > Run pipeline variables)
   # to wipe this runner's incrementally-reused CustusX build tree and force a from-scratch
@@ -45,9 +64,18 @@
       echo "FORCE_CLEAN_APP_BUILD set - wiping $BASE_DIR/CX/build_Release for a clean rebuild"
       rm -rf $BASE_DIR/CX/build_Release
     fi
+  # Start from scratch once on each runner, unless in use: the folder may hold files from IGSTK and CustusS builds
+  - |
+    if [ ! -d "$BASE_DIR/CX/build_Release" ]; then
+      mkdir -p "$BASE_DIR/CX/build_Release" && touch "$BASE_DIR/CX/build_Release/.cleaned-fx56"
+    elif [ ! -f "$BASE_DIR/CX/build_Release/.cleaned-fx56" ] \
+        && [ -z "$(find "$BASE_DIR/CX/build_Release" -mmin -120 -print -quit 2>/dev/null)" ]; then
+      echo "Removing $BASE_DIR/CX/build_Release once, for files from earlier IGSTK and CustusS builds"
+      rm -rf "$BASE_DIR/CX/build_Release"
+      mkdir -p "$BASE_DIR/CX/build_Release" && touch "$BASE_DIR/CX/build_Release/.cleaned-fx56"
+    fi
   - if [ $CI_COMMIT_TAG ]; then CX_COMMIT=$CI_COMMIT_TAG; else CX_COMMIT=${CI_COMMIT_BRANCH:-$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}; fi
   - !reference [.lib-package-vars, script]
-  - find $BASE_DIR/CX/build_Release -name "*igstk*" -delete 2>/dev/null || true
   # Per-library cache check (CustusX#50): each library is tried independently
   # (local sentinel first, then Package Registry), instead of one all-or-
   # nothing combined package -- an unrelated library's version bump no
@@ -94,12 +122,8 @@
         # stale-state cases on warm/persistent runners: (1) CTK's
         # ExternalProjects (DCMTK etc.) losing their .git dir from a prior
         # tarball extraction, which breaks DCMTK's git-update step; (2) a
-        # build_Release left over from before LIB_VERSION included
-        # IGSTK_VARIANT (CustusX#50), when a plain-built tarball could get
-        # extracted under the -igstk BASE_DIR (or vice versa), baking in the
-        # wrong absolute path and making CMake refuse to reconfigure
-        # ("directory ... is different than the directory ... where
-        # CMakeCache.txt was created"). Safe since it's about to be rebuilt.
+        # build_Release with the absolute paths of another BASE_DIR, which
+        # makes CMake refuse to reconfigure. Safe since it's about to be rebuilt.
         rm -rf $BASE_DIR/$LIB
         eval ./install/cxInstaller.py -s --full -j 4 -t Release $IGSTK_FLAG \
           --main_branch $CX_COMMIT \
@@ -139,11 +163,6 @@ build-ubuntu20:
   image: $IMAGE_UBUNTU2004
   variables:
     OS: Ubuntu2004
-    BUILD_IGSTK: "true"
-    # BASE_DIR must match build-external-libs-ubuntu20-igstk's BASE_DIR: VTK/ITK's
-    # generated CMake config files embed absolute paths and are not relocatable.
-    BASE_DIR: $BASE_DIR_UBUNTU2004_IGSTK
-    GIT_CLONE_PATH: $BASE_DIR_UBUNTU2004_IGSTK/CX/CX
 
 build-ubuntu22:
   extends:
@@ -153,11 +172,6 @@ build-ubuntu22:
   image: $IMAGE_UBUNTU2204
   variables:
     OS: Ubuntu2204
-    BUILD_IGSTK: "true"
-    # BASE_DIR must match build-external-libs-ubuntu22-igstk's BASE_DIR: VTK/ITK's
-    # generated CMake config files embed absolute paths and are not relocatable.
-    BASE_DIR: $BASE_DIR_UBUNTU2204_IGSTK
-    GIT_CLONE_PATH: $BASE_DIR_UBUNTU2204_IGSTK/CX/CX
 
 build-ubuntu24:
   extends:

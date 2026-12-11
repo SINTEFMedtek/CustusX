@@ -78,10 +78,16 @@ void AirwaysFromCenterline::setSegmentedVolume(vtkImageDataPtr segmentedVolume, 
 
 void AirwaysFromCenterline::processCenterline(MeshPtr airwaysCenterlineMesh)
 {
-	if (mBranchListPtr)
-		mBranchListPtr->deleteAllBranches();
+	this->processCenterline(airwaysCenterlineMesh->getTransformedPolyDataCopy(airwaysCenterlineMesh->get_rMd()));
+}
 
-	vtkPolyDataPtr airwaysCenterline_r = airwaysCenterlineMesh->getTransformedPolyDataCopy(airwaysCenterlineMesh->get_rMd());
+void AirwaysFromCenterline::processCenterline(vtkPolyDataPtr airwaysCenterline_r)
+{
+	if (mBranchListPtr)
+	{
+		mBranchListPtr->deleteAllBranches();
+	}
+
 	Eigen::MatrixXd airwayCenterlinePoints_r = getCenterlinePositions(airwaysCenterline_r);
 
 	mBranchListPtr->findBranchesInCenterline(airwayCenterlinePoints_r);

@@ -13,6 +13,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include <memory>
 
 #include <vtkRenderer.h>
+#include <vtkRendererCollection.h>
 #include <vtkCamera.h>
 #include <vtkLightCollection.h>
 #include <vtkLight.h>
@@ -37,6 +38,7 @@ See Lisence.txt (https://github.com/SINTEFMedtek/CustusX/blob/master/License.txt
 #include "cxDoubleRange.h"
 #include "cxFisheyePass.h"
 #include "cxMaterialOverridePass.h"
+#include "cxSettings.h"
 
 namespace cx
 {
@@ -64,6 +66,27 @@ CameraStyleForView::CameraStyleForView(CoreServicesPtr backend) :
 
 	connect(mBackend->tracking().get(), &TrackingService::activeToolChanged,
 			this, &CameraStyleForView::activeToolChangedSlot);
+	connect(settings(), &Settings::valueChangedFor, this, &CameraStyleForView::settingChangedSlot);
+}
+
+namespace
+{
+const double scopeLightFalloff = 20.0; ///< mm where the scope light has fallen to a third. Shorter makes distant branches darker
+const double scopeAmbient = 0.02; ///< light that reaches all walls, also the distant ones
+
+/** Brightness of the scope light at the distance d (mm), relative to the intensity */
+double scopeLightAttenuation(double d, double falloff)
+{
+	return 1.0/(1.0 + d/falloff + (d/falloff)*(d/falloff));
+}
+}
+
+void CameraStyleForView::settingChangedSlot(QString key)
+{
+	if (key == "View3D/depthPeeling" && mScopeLight)
+	{
+		this->setModified(); // check the window's multisampling, which the views set with the depth peeling
+	}
 }
 
 /** Views are reused by other view groups: leave the view with the default rendering. */
@@ -372,6 +395,54 @@ void CameraStyleForView::enableScopeRendering(vtkRendererPtr renderer)
 	{
 		renderer->SetPass(mScopeMaterialPass);
 	}
+	turnOffWindowMultiSamples(renderer, mFisheyePass);
+}
+
+/** The scene is supersampled into a framebuffer without multisampling. Turned off here, not by FisheyePass for each frame, as the
+ *  window is modified when it changes. Checked again when the depth peeling setting changes, which also sets it. */
+void CameraStyleForView::turnOffWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass)
+{
+	vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
+	if (renderWindow && renderWindow->GetMultiSamples())
+	{
+		fisheyePass->SetWindowMultiSamples(renderWindow->GetMultiSamples());
+		renderWindow->SetMultiSamples(0);
+	}
+}
+
+/** The fisheye pass of another view in the same window with the fly-through rendering, as views can share a window */
+FisheyePass* CameraStyleForView::otherScopeFisheyePass(vtkRenderWindow* renderWindow, vtkRenderer* renderer)
+{
+	FisheyePass* retval = nullptr;
+	vtkRendererCollection* renderers = renderWindow->GetRenderers();
+	renderers->InitTraversal();
+	for (vtkRenderer* other = renderers->GetNextItem(); other && !retval; other = renderers->GetNextItem())
+	{
+		MaterialOverridePass* pass = MaterialOverridePass::SafeDownCast(other->GetPass());
+		if (other != renderer && pass)
+		{
+			retval = FisheyePass::SafeDownCast(pass->GetDelegatePass());
+		}
+	}
+	return retval;
+}
+
+/** The last view in the window with the fly-through rendering restores the window's multisampling: the others hand it over.
+ *  Not with depth peeling, which needs the window without multisampling. */
+void CameraStyleForView::restoreWindowMultiSamples(vtkRenderer* renderer, FisheyePass* fisheyePass)
+{
+	vtkRenderWindow* renderWindow = renderer->GetRenderWindow();
+	int multiSamples = fisheyePass->GetWindowMultiSamples();
+	fisheyePass->SetWindowMultiSamples(0);
+	FisheyePass* other = renderWindow ? otherScopeFisheyePass(renderWindow, renderer) : nullptr;
+	if (other && !other->GetWindowMultiSamples())
+	{
+		other->SetWindowMultiSamples(multiSamples);
+	}
+	else if (!other && multiSamples && renderWindow && renderWindow->GetMultiSamples() == 0 && !renderer->GetUseDepthPeeling())
+	{
+		renderWindow->SetMultiSamples(multiSamples);
+	}
 }
 
 void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
@@ -387,6 +458,7 @@ void CameraStyleForView::disableScopeRendering(vtkRendererPtr renderer)
 		// The renderer only releases the pass that is set
 		mScopeMaterialPass->ReleaseGraphicsResources(renderer->GetRenderWindow());
 		renderer->SetPass(nullptr);
+		restoreWindowMultiSamples(renderer, mFisheyePass);
 	}
 }
 
@@ -396,7 +468,7 @@ void CameraStyleForView::createScopeRenderPasses()
 
 	// Wet mucosa: small, sharp specular highlights. Almost no ambient light inside the airways.
 	mScopeMaterialPass = vtkSmartPointer<MaterialOverridePass>::New();
-	mScopeMaterialPass->setMaterial(0.05, 0.85, 0.6, 60);
+	mScopeMaterialPass->setMaterial(scopeAmbient, 0.85, 0.6, 60);
 	mScopeMaterialPass->SetDelegatePass(mFisheyePass);
 }
 
@@ -410,13 +482,9 @@ vtkSmartPointer<vtkLight> CameraStyleForView::createScopeLight() const
 	light->SetPositional(true); // required for cone angle and attenuation to have effect
 	light->SetConeAngle(80); // half angle, must be < 90 to give a spotlight. Wider than the view to avoid a hard edge
 	light->SetExponent(1); // falloff towards the cone edge
-	// Brightness is 1/(1+d/r0+(d/r1)^2), with d the distance in mm. The constant term
-	// caps the brightness near the walls. Near the camera the linear term dominates
-	// (a video camera's gamma makes the physical 1/d^2 falloff look roughly like 1/d),
-	// while the quadratic term darkens branch openings far ahead, as in real endoscopy.
-	double r0 = 30.0;
-	double r1 = 30.0;
-	light->SetAttenuationValues(1, 1.0/r0, 1.0/(r1*r1));
+	// Brightness 1/(1+d/r+(d/r)^2) at distance d: capped near the walls, roughly 1/d nearby as a video camera's gamma shows it,
+	// and the quadratic term darkens the branch openings far ahead, as in real bronchoscopy.
+	light->SetAttenuationValues(1, 1.0/scopeLightFalloff, 1.0/(scopeLightFalloff*scopeLightFalloff));
 	light->SetColor(1.0, 0.96, 0.92); // slightly warm
 	return light;
 }
@@ -437,10 +505,14 @@ void CameraStyleForView::setScopeExposure(double exposure)
 	}
 }
 
+/** The intensity keeps the walls at the reference distance as bright as with the falloff the light was first tuned with */
 void CameraStyleForView::updateScopeLightIntensity()
 {
 	const double baseIntensity = 1.5;
-	mScopeLight->SetIntensity(baseIntensity * mScopeExposure);
+	const double tunedFalloff = 30.0;
+	const double referenceDistance = 10.0;
+	double compensation = scopeLightAttenuation(referenceDistance, tunedFalloff)/scopeLightAttenuation(referenceDistance, scopeLightFalloff);
+	mScopeLight->SetIntensity(baseIntensity * compensation * mScopeExposure);
 }
 
 /**

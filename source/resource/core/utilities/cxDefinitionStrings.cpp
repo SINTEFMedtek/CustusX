@@ -204,6 +204,7 @@ DEFINE_ENUM_STRING_CONVERTERS_BEGIN(cx, ORGAN_TYPE, organtypeCOUNT)
 	"PulmonaryVeins",
 	"AirwaysEnhanced",
 	"AirwaysEnhancedCopy",
+	"AirwaysEnhancedDetailed",
 	"Centerlines",
 	"AirwayCenterlines",
 	"RouteToTarget",

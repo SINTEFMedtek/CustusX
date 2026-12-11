@@ -16,6 +16,7 @@
 if(BUILD_TESTING)
     cx_add_class(CXTEST_SOURCES ${CXTEST_SOURCES}
         cxtestAirwaysFromCenterlineFilter.cpp
+        cxtestAirwayWallDetail.cpp
         cxtestExportDummyClassForLinkingOnWindowsInLibWithoutExportedClass.cpp
     )
     set(CXTEST_SOURCES_TO_MOC

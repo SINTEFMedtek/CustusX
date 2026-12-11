@@ -50,10 +50,10 @@ class CustusXTestInstallation(object):
         self.hasFailingTests = False
 
     def getTestDataPath(self):
-        return "%s/CX/CX/data" % self.root_dir
+        return "%s/data" % self.source_custusx_path
 
     def getLargeTestDataPath(self):
-        return "%s/CX/CX/largedata" % self.root_dir
+        return "%s/largedata" % self.source_custusx_path
 
     def testInstallation(self):
         PrintFormatter.printHeader('Test installation', level=2)

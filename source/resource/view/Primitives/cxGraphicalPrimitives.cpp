@@ -135,6 +135,11 @@ void GraphicalGeometricBase::setScalarModeToUseCellData()
 	getMapper()->SetScalarModeToUseCellData();
 }
 
+void GraphicalGeometricBase::setScalarModeToUsePointData()
+{
+	getMapper()->SetScalarModeToUsePointData();
+}
+
 Vector3D GraphicalGeometricBase::getPosition() const
 {
 	return Vector3D(mActor->GetPosition());

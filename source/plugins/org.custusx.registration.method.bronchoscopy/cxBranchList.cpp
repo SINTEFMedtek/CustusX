@@ -966,6 +966,13 @@ Eigen::MatrixXd BranchList::findMainConnectedAirwayTree(Eigen::MatrixXd position
 
 void BranchList::setRadius(ImagePtr segmentationVolume)
 {
+	vtkImageDataPtr segmentationImage = segmentationVolume ? segmentationVolume->getBaseVtkImageData() : vtkImageDataPtr();
+	Transform3D rMd = segmentationVolume ? segmentationVolume->get_rMd() : Transform3D::Identity();
+	this->setRadius(segmentationImage, rMd);
+}
+
+void BranchList::setRadius(vtkImageDataPtr segmentationImage, Transform3D rMd)
+{
 
 	std::vector<BranchPtr> branches = this->getBranches();
 
@@ -976,7 +983,7 @@ void BranchList::setRadius(ImagePtr segmentationVolume)
 		Eigen::VectorXd radius(positions.cols());
 
 		for (int j = 0; j < positions.cols(); j++)
-			radius(j) = calculateRadius(positions.col(j), orientations.col(j), segmentationVolume);
+			radius(j) = calculateRadius(positions.col(j), orientations.col(j), segmentationImage, rMd);
 
 		branches[i]->setRadius(radius);
 	}
@@ -985,14 +992,22 @@ void BranchList::setRadius(ImagePtr segmentationVolume)
 
 double BranchList::calculateRadius(Eigen::Vector3d position, Eigen::Vector3d orientation, ImagePtr segmentationVolume)
 {
-	double radius = 0;
-	if (!segmentationVolume)
-		return radius;
+	vtkImageDataPtr segmentationImage = segmentationVolume ? segmentationVolume->getBaseVtkImageData() : vtkImageDataPtr();
+	Transform3D rMd = segmentationVolume ? segmentationVolume->get_rMd() : Transform3D::Identity();
+	return this->calculateRadius(position, orientation, segmentationImage, rMd);
+}
 
-	vtkImageDataPtr segmentationImage = segmentationVolume->getBaseVtkImageData();
+double BranchList::calculateRadius(Eigen::Vector3d position, Eigen::Vector3d orientation, vtkImageDataPtr segmentationImage, Transform3D rMd)
+{
+	double radius = 0;
+	if (!segmentationImage)
+	{
+		return radius;
+	}
+
 	int* dim = segmentationImage->GetDimensions();
 	double* spacing = segmentationImage->GetSpacing();
-	Transform3D dMr = segmentationVolume->get_rMd().inverse();
+	Transform3D dMr = rMd.inverse();
 	Eigen::Vector3d position_r = dMr.coord(position);
 	int x = (int) boost::math::round( position_r[0]/spacing[0] );
 	int y = (int) boost::math::round( position_r[1]/spacing[1] );

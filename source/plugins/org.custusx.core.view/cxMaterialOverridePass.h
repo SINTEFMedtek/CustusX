@@ -46,6 +46,7 @@ public:
 	void ReleaseGraphicsResources(vtkWindow* w) override;
 
 	void SetDelegatePass(vtkRenderPass* delegatePass);
+	vtkRenderPass* GetDelegatePass() const;
 
 	void setMaterial(double ambient, double diffuse, double specular, double specularPower);
 	/** Set the original material back on all actors changed by this pass. */
@@ -71,6 +72,7 @@ private:
 	static void applyMaterial(vtkProperty* property, Material material);
 	void overrideMaterial(vtkProperty* property);
 	void updateOriginalMaterial(Material& original, const Material& current) const;
+	static Material replaceValues(const Material& current, const Material& from, const Material& to);
 
 	vtkSmartPointer<vtkRenderPass> mDelegatePass;
 	Material mMaterial;
