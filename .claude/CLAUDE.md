@@ -199,6 +199,8 @@ Each repo has a draft for the next release in `doc/release_notes/release_notes_n
 
 When the release number is decided, rename each draft to `release_notes_vYY.MM.md` before the first release candidate (`vYY.MM-rc01`) is tagged: the CI deploy job publishes `doc/release_notes/release_notes_vYY.MM.md` for the release candidates too, and falls back to `release_notes_test.md` without it. Check the notes against CustusS's `script/cxGenerateReleaseNotes.py` output for missing issues, resolve the `To check before the release` comments, fill in the `Internal changes` block, and start a new empty draft (CustusX#75).
 
+The release page on GitLab shows only the text between the title and the first `## ` heading of the notes, with a link to the whole file at the tag, so the installers stay near the top. Keep that text to one or two important points, as plain text. The notes can still be corrected on the release branch after the first release candidate: each later tag links to its own version of the file. The short text of a release already created is only changed by editing the release in GitLab.
+
 **Squashing/amending unpushed commits**
 
 If you need to correct or fold together commits you just made, it's fine to squash or amend them as long as none of them have been pushed to the remote yet (check with `git status`/`git log @{u}..HEAD`, or the fact that the branch was just created locally). Never do this to a commit that has already been pushed — that rewrites history other clones, MRs, or CI may already have fetched; add a new commit on top instead.
