@@ -2,6 +2,8 @@
 
 _Changes since v26.09_
 
+NDI tracking (Aurora and Polaris) is now part of CustusX, and CustusX is released for Ubuntu 20.04 again.
+
 ## New Features
 
 | Key | Summary | Release Note |

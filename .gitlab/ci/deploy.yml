@@ -97,6 +97,7 @@ create-release:
         # pushed to test the installers still gets a clearly-marked release page.
         echo "$NOTES_MD not found for tag ${CI_COMMIT_TAG} -- using generic test-release notes."
         NOTES_MD="doc/release_notes/release_notes_test.md"
+        TEST_NOTES=true
       fi
       if [ ! -f "$NOTES_MD" ]; then
         echo "WARNING: fallback $NOTES_MD not found either. Skipping release creation."
@@ -120,7 +121,14 @@ create-release:
           {name: ("CustusX installer script, " + $tag + " (all Ubuntu versions)"), url: ($base + "/installCustusX-" + $tag + ".sh"), link_type: "package", filepath: ("/installCustusX-" + $tag + ".sh")}
         ]')
 
-      DESCRIPTION=$(jq -Rs . < "$NOTES_MD")
+      # Only the text between the title and the first "## " heading, and a link to the whole notes
+      if [ "$TEST_NOTES" = true ]; then
+        DESCRIPTION=$(cat "$NOTES_MD")
+      else
+        DESCRIPTION=$(awk '/^## / { exit } /^# / { next } { print }' "$NOTES_MD")
+        DESCRIPTION=$(printf '%s\n\n**[Full release notes](%s)**\n' "$DESCRIPTION" "${CI_PROJECT_URL}/-/blob/${CI_COMMIT_TAG}/${NOTES_MD}")
+      fi
+      DESCRIPTION=$(printf '%s\n' "$DESCRIPTION" | jq -Rs .)
 
       # GitLab's permalink/latest orders releases purely by released_at, with
       # no special-casing for pre-release tags -- so an rc tag's own release
